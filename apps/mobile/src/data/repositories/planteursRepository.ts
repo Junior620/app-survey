@@ -40,6 +40,8 @@ export type ParcelleListItem = {
   planteurId: string;
   siteId: string;
   superficieDeclareeHa: number | null;
+  superficieMesureeHa: number | null;
+  methodeMesure: string | null;
   anneePlantation: number | null;
   mappingStatus: string;
   status: string;
@@ -73,6 +75,8 @@ type ParcelleDbRow = {
   name: string;
   annee_plantation: number | null;
   superficie_declaree_ha: number | null;
+  superficie_mesuree_ha: number | null;
+  methode_mesure: string | null;
   mapping_status: string;
   status: string;
   created_at: string;
@@ -108,6 +112,8 @@ function mapParcelle(row: ParcelleDbRow): ParcelleListItem {
     planteurId: row.planteur_id,
     siteId: row.site_id,
     superficieDeclareeHa: row.superficie_declaree_ha,
+    superficieMesureeHa: row.superficie_mesuree_ha,
+    methodeMesure: row.methode_mesure,
     anneePlantation: row.annee_plantation,
     mappingStatus: row.mapping_status,
     status: row.status,
@@ -508,11 +514,26 @@ export async function updateParcelle(
         planteurId: row.planteur_id,
         siteId: row.site_id,
         superficieDeclareeHa: input.superficieDeclareeHa ?? null,
+        superficieMesureeHa: row.superficie_mesuree_ha,
+        methodeMesure: row.methode_mesure,
         anneePlantation: input.anneePlantation ?? null,
         mappingStatus: row.mapping_status,
         status: 'active',
       };
-      await enqueueOutboxInTx(tx, accountId, 'parcelle', parcelleId, 'update', updated, revision);
+      // The server keeps a validated status only while this id is unchanged (migration 013).
+      const geometry = await tx.getFirstAsync<{ id: string }>(
+        `SELECT id FROM geometry_versions WHERE parcelle_id = ? ORDER BY created_at DESC LIMIT 1`,
+        [parcelleId]
+      );
+      await enqueueOutboxInTx(
+        tx,
+        accountId,
+        'parcelle',
+        parcelleId,
+        'update',
+        { ...updated, geometryVersionId: geometry?.id ?? null },
+        revision
+      );
     });
   } catch (e: unknown) {
     if (

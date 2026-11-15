@@ -11,6 +11,7 @@ import {
   type PullMirrorTable,
 } from './syncConstants';
 import { getConflict, markConflictStatus, upsertOpenConflict } from './syncConflicts';
+import { parseParcelFeature } from '../mapping/geometry';
 
 /** Tables applied to local SQLite. Others keep their cursor at zero so a later version backfills them. */
 const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
@@ -25,6 +26,7 @@ const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
   'survey_responses_remote',
   'questionnaires_remote',
   'attachments_meta',
+  'geometry_versions_remote',
 ]);
 
 const PULL_PAGE_SIZE = 100;
@@ -209,6 +211,10 @@ async function resolveSiteCodeClash(
   await db.runAsync(`UPDATE missions SET site_id = ? WHERE site_id = ?`, [remoteId, clash.id]);
   await db.runAsync(`UPDATE formations SET site_id = ? WHERE site_id = ?`, [remoteId, clash.id]);
   await db.runAsync(`UPDATE parcelles SET site_id = ? WHERE site_id = ?`, [remoteId, clash.id]);
+  await db.runAsync(`UPDATE geometry_versions SET site_id = ? WHERE site_id = ?`, [
+    remoteId,
+    clash.id,
+  ]);
   await db.runAsync(`UPDATE survey_responses SET site_id = ? WHERE site_id = ?`, [
     remoteId,
     clash.id,
@@ -483,17 +489,36 @@ async function applyRemoteRow(
       const area = payload.superficieDeclareeHa ?? payload.superficie_declaree_ha;
       const year = payload.anneePlantation ?? payload.annee_plantation;
       const mapping = payload.mappingStatus ?? payload.mapping_status;
+      // A point capture clears the measured area: apply an explicit null, not only values.
+      const hasMeasured = 'superficieMesureeHa' in payload;
+      const measured = payload.superficieMesureeHa;
+      const method = payload.methodeMesure ?? payload.methode_mesure;
       if (await rowExists('parcelles', id)) {
         // Archive payloads carry only id + status: keep the other fields.
         await db.runAsync(
           `UPDATE parcelles SET
             code = COALESCE(?, code), name = COALESCE(?, name),
             superficie_declaree_ha = COALESCE(?, superficie_declaree_ha),
+            superficie_mesuree_ha = CASE WHEN ? = 1 THEN ? ELSE superficie_mesuree_ha END,
+            methode_mesure = COALESCE(?, methode_mesure),
             annee_plantation = COALESCE(?, annee_plantation),
             mapping_status = COALESCE(?, mapping_status),
             status = ?, updated_at = ?, revision = ?
            WHERE id = ?`,
-          [code, name, bind(area), bind(year), bind(mapping), status, ts, remoteRev, id]
+          [
+            code,
+            name,
+            bind(area),
+            hasMeasured ? 1 : 0,
+            bind(measured),
+            bind(method),
+            bind(year),
+            bind(mapping),
+            status,
+            ts,
+            remoteRev,
+            id,
+          ]
         );
         return 'applied';
       }
@@ -507,8 +532,9 @@ async function applyRemoteRow(
       await db.runAsync(
         `INSERT INTO parcelles (
           id, account_id, planteur_id, site_id, code, name, annee_plantation,
-          superficie_declaree_ha, mapping_status, status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          superficie_declaree_ha, superficie_mesuree_ha, methode_mesure, mapping_status,
+          status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           ownerAccount,
@@ -518,6 +544,8 @@ async function applyRemoteRow(
           name,
           bind(year),
           bind(area),
+          bind(measured),
+          bind(method),
           String(mapping ?? 'not_started'),
           status,
           created,
@@ -718,6 +746,53 @@ async function applyRemoteRow(
           bind(payload.publishedVersion ?? payload.published_version),
           created,
           ts,
+          remoteRev,
+        ]
+      );
+      return 'applied';
+    }
+    case 'geometry_versions_remote': {
+      const parcelleId = String(row.parcelle_id ?? payload.parcelleId ?? '');
+      if (!parcelleId || !(await rowExists('parcelles', parcelleId))) {
+        // Kept in sync_pull_failures and retried once the plot is pulled.
+        throw new Error(`géométrie ${id}: parcelle inconnue localement (${parcelleId || '∅'})`);
+      }
+      const raw = payload.geojson;
+      const geojson = typeof raw === 'string' ? raw : JSON.stringify(raw ?? null);
+      // Not a parcel geometry: retrying cannot fix it.
+      if (!parseParcelFeature(geojson)) return 'skipped';
+      const mode = String(payload.mode ?? '') === 'point' ? 'point' : 'walked_contour';
+      const flags = Array.isArray(payload.flags) ? JSON.stringify(payload.flags) : null;
+      await db.runAsync(
+        `INSERT INTO geometry_versions (
+          id, account_id, parcelle_id, site_id, geojson, mode, area_ha, point_count, accuracy_m,
+          flags_json, review_status, validated_by, validated_at, created_at, updated_at,
+          author_id, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          site_id = COALESCE(excluded.site_id, geometry_versions.site_id),
+          review_status = excluded.review_status,
+          validated_by = excluded.validated_by,
+          validated_at = excluded.validated_at,
+          updated_at = excluded.updated_at,
+          revision = excluded.revision`,
+        [
+          id,
+          ownerAccount,
+          parcelleId,
+          bind(row.site_id ?? payload.siteId),
+          geojson,
+          mode,
+          bind(payload.areaHa),
+          bind(payload.pointCount),
+          bind(payload.accuracyM),
+          flags,
+          String(payload.reviewStatus ?? 'pending_validation'),
+          bind(payload.validatedBy),
+          bind(payload.validatedAt),
+          String(payload.createdAt ?? created),
+          ts,
+          String(payload.authorId ?? ownerAccount),
           remoteRev,
         ]
       );

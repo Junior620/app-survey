@@ -1,0 +1,587 @@
+/**
+ * Parcel geometry: pure functions, no React Native or Expo import (tested with node:test).
+ *
+ * Coordinates are WGS84 `[longitude, latitude]` in degrees, the GeoJSON order.
+ * Areas are computed on the WGS84 ellipsoid (equal-area cylindrical projection through
+ * the authalic latitude), so they hold at any latitude without a basemap or a library.
+ */
+
+export type LngLat = [number, number];
+
+/** One position reported by the GPS. */
+export type GpsFix = {
+  latitude: number;
+  longitude: number;
+  /** Horizontal accuracy in metres (68 % radius), null when the device does not report it. */
+  accuracy: number | null;
+  timestamp: number;
+  /** Android reports positions coming from a mock-location app. */
+  mocked?: boolean;
+};
+
+export type CaptureMode = 'point' | 'walked_contour';
+
+/** EUDR: a point is enough under 4 ha, a polygon is required from 4 ha. */
+export const EUDR_POLYGON_THRESHOLD_HA = 4;
+/** Worst accepted horizontal accuracy for a point or a vertex. */
+export const MAX_ACCURACY_M = 10;
+/** Distinct vertices (closing vertex not counted) a contour needs. */
+export const MIN_POLYGON_VERTICES = 4;
+/** Measured vs declared area gap above which the plot is flagged for the validator. */
+export const AREA_GAP_RATIO = 0.3;
+/** Averaged point: minimum and maximum sampling time. */
+export const POINT_MIN_DURATION_MS = 10_000;
+export const POINT_MAX_DURATION_MS = 30_000;
+/** Walked contour: a vertex is added automatically after this distance. */
+export const DEFAULT_VERTEX_SPACING_M = 5;
+/** GeoJSON coordinate precision: 6 decimals ≈ 0.11 m, the EUDR recommendation. */
+export const COORDINATE_DECIMALS = 6;
+
+// WGS84
+const A = 6378137;
+const F = 1 / 298.257223563;
+const E2 = F * (2 - F);
+const E = Math.sqrt(E2);
+
+const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+/** Authalic `q` term: the equal-area projection maps latitude φ to y = a·q(φ)/2. */
+function authalicQ(latDeg: number): number {
+  const s = Math.sin(toRad(latDeg));
+  return (1 - E2) * (s / (1 - E2 * s * s) - (1 / (2 * E)) * Math.log((1 - E * s) / (1 + E * s)));
+}
+
+/** Meridian (M) and prime-vertical (N) radii of curvature at a latitude, in metres. */
+function radiiAt(latDeg: number): { m: number; n: number } {
+  const s = Math.sin(toRad(latDeg));
+  const w = 1 - E2 * s * s;
+  return { m: (A * (1 - E2)) / Math.pow(w, 1.5), n: A / Math.sqrt(w) };
+}
+
+export function roundCoord(value: number, decimals = COORDINATE_DECIMALS): number {
+  const k = Math.pow(10, decimals);
+  return Math.round(value * k) / k;
+}
+
+/** Drops the closing vertex if the ring repeats its first vertex. */
+export function openRing(ring: LngLat[]): LngLat[] {
+  if (ring.length >= 2) {
+    const first = ring[0]!;
+    const last = ring[ring.length - 1]!;
+    if (first[0] === last[0] && first[1] === last[1]) return ring.slice(0, -1);
+  }
+  return ring.slice();
+}
+
+/** Returns the ring with its first vertex repeated at the end (GeoJSON linear ring). */
+export function closeRing(ring: LngLat[]): LngLat[] {
+  const open = openRing(ring);
+  if (open.length === 0) return [];
+  return [...open, [open[0]![0], open[0]![1]]];
+}
+
+/** Area of a ring on the WGS84 ellipsoid, in square metres (always positive). */
+export function ellipsoidalAreaM2(ring: LngLat[]): number {
+  const pts = openRing(ring);
+  if (pts.length < 3) return 0;
+  const lon0 = pts[0]![0];
+  let sum = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const p = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    // Longitudes relative to the first vertex so a plot across ±180° stays small.
+    const x1 = toRad(normalizeLonDelta(p[0] - lon0));
+    const x2 = toRad(normalizeLonDelta(q[0] - lon0));
+    sum += x1 * authalicQ(q[1]) - x2 * authalicQ(p[1]);
+  }
+  return Math.abs(((A * A) / 2) * sum) / 2;
+}
+
+export function ellipsoidalAreaHa(ring: LngLat[]): number {
+  return ellipsoidalAreaM2(ring) / 10_000;
+}
+
+function normalizeLonDelta(d: number): number {
+  let v = d;
+  while (v > 180) v -= 360;
+  while (v < -180) v += 360;
+  return v;
+}
+
+/** Local plane in metres around an origin (east, north). Good to a few cm over a plot. */
+export function makeLocalProjection(origin: LngLat): (p: LngLat) => [number, number] {
+  const { m, n } = radiiAt(origin[1]);
+  const cosLat = Math.cos(toRad(origin[1]));
+  return (p) => [
+    toRad(normalizeLonDelta(p[0] - origin[0])) * n * cosLat,
+    toRad(p[1] - origin[1]) * m,
+  ];
+}
+
+/** Inverse of {@link makeLocalProjection}: metres east/north of an origin → lng/lat. */
+export function offsetMetres(origin: LngLat, east: number, north: number): LngLat {
+  const { m, n } = radiiAt(origin[1]);
+  const cosLat = Math.cos(toRad(origin[1]));
+  return [origin[0] + (east / (n * cosLat)) * (180 / Math.PI), origin[1] + (north / m) * (180 / Math.PI)];
+}
+
+/** Distance between two nearby positions, in metres. */
+export function distanceM(a: LngLat, b: LngLat): number {
+  const mid: LngLat = [a[0], (a[1] + b[1]) / 2];
+  const project = makeLocalProjection(mid);
+  const pa = project(a);
+  const pb = project(b);
+  return Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+}
+
+/** Length of the open path, plus the closing edge when `closed`. */
+export function pathLengthM(points: LngLat[], closed = false): number {
+  const pts = openRing(points);
+  let total = 0;
+  for (let i = 1; i < pts.length; i += 1) total += distanceM(pts[i - 1]!, pts[i]!);
+  if (closed && pts.length > 2) total += distanceM(pts[pts.length - 1]!, pts[0]!);
+  return total;
+}
+
+type Vec = [number, number];
+
+function orient(a: Vec, b: Vec, c: Vec): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function onSegment(a: Vec, b: Vec, p: Vec, eps: number): boolean {
+  return (
+    Math.min(a[0], b[0]) - eps <= p[0] &&
+    p[0] <= Math.max(a[0], b[0]) + eps &&
+    Math.min(a[1], b[1]) - eps <= p[1] &&
+    p[1] <= Math.max(a[1], b[1]) + eps
+  );
+}
+
+/** True if segments ab and cd share at least one point (touching and collinear overlap count). */
+export function segmentsIntersect(a: Vec, b: Vec, c: Vec, d: Vec, eps = 1e-9): boolean {
+  const o1 = orient(a, b, c);
+  const o2 = orient(a, b, d);
+  const o3 = orient(c, d, a);
+  const o4 = orient(c, d, b);
+  const s = (v: number) => (Math.abs(v) <= eps ? 0 : Math.sign(v));
+  if (s(o1) * s(o2) < 0 && s(o3) * s(o4) < 0) return true;
+  if (s(o1) === 0 && onSegment(a, b, c, eps)) return true;
+  if (s(o2) === 0 && onSegment(a, b, d, eps)) return true;
+  if (s(o3) === 0 && onSegment(c, d, a, eps)) return true;
+  if (s(o4) === 0 && onSegment(c, d, b, eps)) return true;
+  return false;
+}
+
+/**
+ * Edge pairs of the closed ring that cross or touch, other than neighbours sharing a vertex.
+ * Returns the index pairs (edge i goes from vertex i to vertex i+1).
+ */
+export function findSelfIntersections(ring: LngLat[]): Array<[number, number]> {
+  const pts = openRing(ring);
+  const n = pts.length;
+  if (n < 4) return [];
+  const project = makeLocalProjection(pts[0]!);
+  const xy = pts.map(project);
+  const hits: Array<[number, number]> = [];
+  // 1 mm tolerance in the local plane.
+  const eps = 1e-6;
+  for (let i = 0; i < n; i += 1) {
+    const a = xy[i]!;
+    const b = xy[(i + 1) % n]!;
+    for (let j = i + 1; j < n; j += 1) {
+      const adjacent = j === i + 1 || (i === 0 && j === n - 1);
+      if (adjacent) continue;
+      const c = xy[j]!;
+      const d = xy[(j + 1) % n]!;
+      if (segmentsIntersect(a, b, c, d, eps)) hits.push([i, j]);
+    }
+  }
+  return hits;
+}
+
+/** Removes consecutive vertices closer than `minSpacingM` (GPS jitter while standing). */
+export function dropDuplicateVertices(points: LngLat[], minSpacingM = 0.5): LngLat[] {
+  const out: LngLat[] = [];
+  for (const p of openRing(points)) {
+    const last = out[out.length - 1];
+    if (!last || distanceM(last, p) >= minSpacingM) out.push(p);
+  }
+  if (out.length > 1 && distanceM(out[out.length - 1]!, out[0]!) < minSpacingM) out.pop();
+  return out;
+}
+
+/**
+ * Cleans a walked contour before it is closed: drops vertices within `duplicateM` of the
+ * previous one (a tap on top of an automatic vertex), then trailing vertices within
+ * `closingToleranceM` of the start (the walker steps past the starting corner). Either would
+ * otherwise read as a self-intersection. Never goes below {@link MIN_POLYGON_VERTICES}.
+ */
+export function cleanContour<T extends { position: LngLat }>(
+  vertices: T[],
+  closingToleranceM = DEFAULT_VERTEX_SPACING_M,
+  duplicateM = 0.5
+): T[] {
+  const out: T[] = [];
+  for (const v of vertices) {
+    const last = out[out.length - 1];
+    if (!last || distanceM(last.position, v.position) >= duplicateM) out.push(v);
+  }
+  while (
+    out.length > MIN_POLYGON_VERTICES &&
+    distanceM(out[out.length - 1]!.position, out[0]!.position) < closingToleranceM
+  ) {
+    out.pop();
+  }
+  return out;
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((x, y) => x - y);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+export type AveragedPoint = {
+  position: LngLat;
+  /** Median accuracy reported by the fixes used. Averaging is not claimed to improve it. */
+  accuracyM: number | null;
+  /** RMS distance of the fixes used from the averaged position. */
+  spreadM: number;
+  sampleCount: number;
+  rejectedCount: number;
+  durationMs: number;
+  mocked: boolean;
+};
+
+/**
+ * Averages a series of fixes into one point. Fixes worse than `maxAccuracyM` are left out
+ * when better ones exist; each kept fix is weighted by 1/accuracy².
+ */
+export function averageFixes(fixes: GpsFix[], maxAccuracyM = MAX_ACCURACY_M): AveragedPoint | null {
+  if (fixes.length === 0) return null;
+  const good = fixes.filter((f) => f.accuracy != null && f.accuracy <= maxAccuracyM);
+  const used = good.length > 0 ? good : fixes;
+  let wSum = 0;
+  let lat = 0;
+  let lon = 0;
+  for (const f of used) {
+    const w = 1 / Math.pow(Math.max(f.accuracy ?? maxAccuracyM * 2, 1), 2);
+    wSum += w;
+    lat += f.latitude * w;
+    lon += f.longitude * w;
+  }
+  const position: LngLat = [lon / wSum, lat / wSum];
+  const spread = Math.sqrt(
+    used.reduce((acc, f) => acc + Math.pow(distanceM(position, [f.longitude, f.latitude]), 2), 0) /
+      used.length
+  );
+  const times = fixes.map((f) => f.timestamp);
+  return {
+    position,
+    accuracyM: median(used.map((f) => f.accuracy).filter((a): a is number => a != null)),
+    spreadM: spread,
+    sampleCount: used.length,
+    rejectedCount: fixes.length - used.length,
+    durationMs: Math.max(...times) - Math.min(...times),
+    mocked: fixes.some((f) => f.mocked === true),
+  };
+}
+
+/** Walked contour: should this fix become the next vertex? */
+export function shouldAddVertex(
+  lastVertex: LngLat | null,
+  fix: GpsFix,
+  spacingM = DEFAULT_VERTEX_SPACING_M,
+  maxAccuracyM = MAX_ACCURACY_M
+): boolean {
+  if (fix.accuracy == null || fix.accuracy > maxAccuracyM) return false;
+  if (!lastVertex) return true;
+  return distanceM(lastVertex, [fix.longitude, fix.latitude]) >= spacingM;
+}
+
+/** Default mode from the declared area. Unknown area: contour, the form that always complies. */
+export function defaultCaptureMode(declaredHa: number | null | undefined): CaptureMode {
+  if (declaredHa == null || !Number.isFinite(declaredHa)) return 'walked_contour';
+  return declaredHa < EUDR_POLYGON_THRESHOLD_HA ? 'point' : 'walked_contour';
+}
+
+export type IssueCode =
+  | 'no_position'
+  | 'too_few_vertices'
+  | 'self_intersection'
+  | 'accuracy_unknown'
+  | 'accuracy_too_low'
+  | 'point_too_short'
+  | 'mocked_location'
+  | 'polygon_required'
+  | 'area_gap';
+
+export type CaptureIssue = {
+  code: IssueCode;
+  /** `error`: the capture cannot be sent for validation. `warning`: shown to the validator. */
+  severity: 'error' | 'warning';
+  message: string;
+};
+
+export type Vertex = { position: LngLat; accuracy: number | null; mocked?: boolean };
+
+export type CaptureDraft =
+  | { mode: 'point'; point: AveragedPoint | null }
+  | { mode: 'walked_contour'; vertices: Vertex[] };
+
+export type CaptureEvaluation = {
+  issues: CaptureIssue[];
+  /** No error: the capture goes to validation. */
+  ready: boolean;
+  /** The geometry itself is usable (stored even if accuracy or EUDR rules block validation). */
+  storable: boolean;
+  areaHa: number | null;
+  /** Measured vs declared, signed: 0.5 = measured 50 % above declared. */
+  areaGapRatio: number | null;
+  accuracyM: number | null;
+};
+
+const fmt = (v: number, digits = 1) => v.toFixed(digits).replace('.', ',');
+
+/** Applies every rule to a capture in progress or finished. */
+export function evaluateCapture(
+  draft: CaptureDraft,
+  declaredHa: number | null | undefined
+): CaptureEvaluation {
+  const issues: CaptureIssue[] = [];
+  let areaHa: number | null = null;
+  let accuracyM: number | null = null;
+  let storable = true;
+
+  if (draft.mode === 'point') {
+    const p = draft.point;
+    if (!p) {
+      return {
+        issues: [{ code: 'no_position', severity: 'error', message: 'Aucune position GPS reçue.' }],
+        ready: false,
+        storable: false,
+        areaHa: null,
+        areaGapRatio: null,
+        accuracyM: null,
+      };
+    }
+    accuracyM = p.accuracyM;
+    if (p.durationMs < POINT_MIN_DURATION_MS) {
+      issues.push({
+        code: 'point_too_short',
+        severity: 'error',
+        message: `Mesure trop courte : ${Math.round(p.durationMs / 1000)} s (minimum ${POINT_MIN_DURATION_MS / 1000} s).`,
+      });
+      storable = false;
+    }
+    if (p.mocked) {
+      issues.push({
+        code: 'mocked_location',
+        severity: 'error',
+        message: 'Position simulée détectée (application de fausse localisation).',
+      });
+      storable = false;
+    }
+    if (declaredHa != null && declaredHa >= EUDR_POLYGON_THRESHOLD_HA) {
+      issues.push({
+        code: 'polygon_required',
+        severity: 'error',
+        message: `Parcelle déclarée à ${fmt(declaredHa, 2)} ha : le contour est obligatoire à partir de ${EUDR_POLYGON_THRESHOLD_HA} ha.`,
+      });
+    }
+  } else {
+    const vertices = draft.vertices;
+    const ring = vertices.map((v) => v.position);
+    if (ring.length < MIN_POLYGON_VERTICES) {
+      issues.push({
+        code: 'too_few_vertices',
+        severity: 'error',
+        message: `${ring.length} sommet(s) : il en faut au moins ${MIN_POLYGON_VERTICES}.`,
+      });
+      storable = false;
+    } else {
+      areaHa = ellipsoidalAreaHa(ring);
+      if (findSelfIntersections(ring).length > 0) {
+        issues.push({
+          code: 'self_intersection',
+          severity: 'error',
+          message: 'Le contour se croise : reprenez le tracé dans un seul sens.',
+        });
+        storable = false;
+      }
+    }
+    const accuracies = vertices.map((v) => v.accuracy);
+    const known = accuracies.filter((a): a is number => a != null);
+    accuracyM = known.length ? Math.max(...known) : null;
+    if (vertices.some((v) => v.mocked)) {
+      issues.push({
+        code: 'mocked_location',
+        severity: 'error',
+        message: 'Position simulée détectée (application de fausse localisation).',
+      });
+      storable = false;
+    }
+    if (known.length < accuracies.length) {
+      issues.push({
+        code: 'accuracy_unknown',
+        severity: 'error',
+        message: 'Précision inconnue pour certains sommets.',
+      });
+    }
+  }
+
+  if (accuracyM == null && draft.mode === 'point') {
+    issues.push({ code: 'accuracy_unknown', severity: 'error', message: 'Précision GPS inconnue.' });
+  } else if (accuracyM != null && accuracyM > MAX_ACCURACY_M) {
+    issues.push({
+      code: 'accuracy_too_low',
+      severity: 'error',
+      message: `Précision ${fmt(accuracyM)} m : il faut ${MAX_ACCURACY_M} m ou mieux. Attendez un meilleur signal, à découvert si possible.`,
+    });
+  }
+
+  let areaGapRatio: number | null = null;
+  if (areaHa != null && declaredHa != null && declaredHa > 0) {
+    areaGapRatio = (areaHa - declaredHa) / declaredHa;
+    if (Math.abs(areaGapRatio) > AREA_GAP_RATIO) {
+      issues.push({
+        code: 'area_gap',
+        severity: 'warning',
+        message: `Surface mesurée ${fmt(areaHa, 2)} ha contre ${fmt(declaredHa, 2)} ha déclarés (${areaGapRatio > 0 ? '+' : ''}${Math.round(areaGapRatio * 100)} %).`,
+      });
+    }
+  }
+
+  return {
+    issues,
+    ready: storable && !issues.some((i) => i.severity === 'error'),
+    storable,
+    areaHa,
+    areaGapRatio,
+    accuracyM,
+  };
+}
+
+/** Plot mapping status after a capture is saved. */
+export function mappingStatusAfterCapture(
+  mode: CaptureMode,
+  evaluation: Pick<CaptureEvaluation, 'ready'>
+): 'point_only' | 'contour_complete' | 'pending_validation' {
+  if (evaluation.ready) return 'pending_validation';
+  return mode === 'point' ? 'point_only' : 'contour_complete';
+}
+
+export type ParcelFeature = {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: LngLat } | { type: 'Polygon'; coordinates: LngLat[][] };
+  properties: Record<string, unknown>;
+};
+
+/** GeoJSON Feature stored in `geometry_versions.geojson` (WGS84, 6 decimals, ring closed). */
+export function buildParcelFeature(
+  draft: CaptureDraft,
+  evaluation: CaptureEvaluation,
+  meta: { parcelleId: string; capturedAt: string }
+): ParcelFeature {
+  const flags = evaluation.issues.map((i) => i.code);
+  if (draft.mode === 'point') {
+    const p = draft.point;
+    if (!p) throw new Error('Aucune position à enregistrer.');
+    return {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [roundCoord(p.position[0]), roundCoord(p.position[1])],
+      },
+      properties: {
+        parcelle_id: meta.parcelleId,
+        mode: 'point',
+        captured_at: meta.capturedAt,
+        accuracy_m: p.accuracyM,
+        spread_m: Math.round(p.spreadM * 10) / 10,
+        sample_count: p.sampleCount,
+        duration_s: Math.round(p.durationMs / 1000),
+        flags,
+      },
+    };
+  }
+  const ring = closeRing(
+    draft.vertices.map((v) => [roundCoord(v.position[0]), roundCoord(v.position[1])] as LngLat)
+  );
+  return {
+    type: 'Feature',
+    geometry: { type: 'Polygon', coordinates: [ring] },
+    properties: {
+      parcelle_id: meta.parcelleId,
+      mode: 'walked_contour',
+      captured_at: meta.capturedAt,
+      area_ha: evaluation.areaHa == null ? null : Math.round(evaluation.areaHa * 10_000) / 10_000,
+      max_accuracy_m: evaluation.accuracyM,
+      vertex_count: ring.length - 1,
+      perimeter_m: Math.round(pathLengthM(ring, true)),
+      flags,
+    },
+  };
+}
+
+/** Reads a stored Feature back (null if the JSON is not a parcel geometry). */
+export function parseParcelFeature(json: string): ParcelFeature | null {
+  try {
+    const f = JSON.parse(json) as ParcelFeature;
+    if (f?.type !== 'Feature' || !f.geometry) return null;
+    if (f.geometry.type === 'Point' && Array.isArray(f.geometry.coordinates)) return f;
+    if (f.geometry.type === 'Polygon' && Array.isArray(f.geometry.coordinates?.[0])) return f;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export type ViewBoxProjection = {
+  points: Array<[number, number]>;
+  /** Pixels per metre. */
+  scale: number;
+  widthM: number;
+  heightM: number;
+};
+
+/**
+ * Fits positions into a `width`×`height` box (y down) keeping the aspect ratio, for the
+ * offline SVG preview. A lone point is centred with a scale of `singlePointMetres` per box.
+ */
+export function fitToViewBox(
+  positions: LngLat[],
+  width: number,
+  height: number,
+  padding = 16,
+  singlePointMetres = 40
+): ViewBoxProjection {
+  if (positions.length === 0) return { points: [], scale: 1, widthM: 0, heightM: 0 };
+  const project = makeLocalProjection(positions[0]!);
+  const xy = positions.map(project);
+  const xs = xy.map((p) => p[0]);
+  const ys = xy.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const widthM = Math.max(maxX - minX, 0);
+  const heightM = Math.max(maxY - minY, 0);
+  const span = Math.max(widthM, heightM);
+  const innerW = Math.max(width - 2 * padding, 1);
+  const innerH = Math.max(height - 2 * padding, 1);
+  const scale =
+    span < 1e-6
+      ? Math.min(innerW, innerH) / singlePointMetres
+      : Math.min(innerW / Math.max(widthM, 1e-6), innerH / Math.max(heightM, 1e-6));
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return {
+    points: xy.map(([x, y]) => [width / 2 + (x - cx) * scale, height / 2 - (y - cy) * scale]),
+    scale,
+    widthM,
+    heightM,
+  };
+}

@@ -34,6 +34,7 @@ import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { consentResumeStep } from '../../src/data/repositories/surveyConsentsRepository';
 import type { ConsentStep } from '../../src/survey/consentPolicy';
 import { haptics } from '../../src/utils/haptics';
+import { mappingStatusLabel } from '../../src/mapping/labels';
 
 export default function PlanteurDetailScreen() {
   const { t } = useTranslation();
@@ -261,7 +262,7 @@ export default function PlanteurDetailScreen() {
                         ? `${p.superficieDeclareeHa} ha`
                         : 'Superficie —'}
                       {p.anneePlantation ? ` · ${p.anneePlantation}` : ''}
-                      {` · ${p.mappingStatus}`}
+                      {` · ${mappingStatusLabel(p.mappingStatus)}`}
                     </Text>
                   </View>
                   <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />

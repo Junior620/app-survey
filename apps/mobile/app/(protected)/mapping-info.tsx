@@ -1,73 +1,193 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { AppScreen, AppHeader, SemanticIcon } from '../../src/components/common';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  AppHeader,
+  AppScreen,
+  EmptyState,
+  SemanticIcon,
+  StatusChip,
+} from '../../src/components/common';
 import { colors, radius, spacing, typography } from '../../src/theme';
-import { useSmartBack } from '../../src/navigation';
+import { useAuthStore } from '../../src/stores/useAuthStore';
+import { useSiteContext } from '../../src/stores/useSiteContext';
+import { canValidateMapping, listParcellesForMapping, type MappingListItem } from '../../src/data';
+import { useSmartBack, useSmartNavigation } from '../../src/navigation';
+import { formatHa, mappingStatusChip, mappingStatusLabel } from '../../src/mapping/labels';
+import { haptics } from '../../src/utils/haptics';
+
+type Filter = 'todo' | 'pending' | 'all';
 
 /**
- * Mapping Phase 6 — readiness screen.
- * No map engine was present in Expo; Android CameraX/Location deps unused.
- * GPS collection will be independent of basemap. Background continuity NOT promised.
+ * Site mapping: the active plots of the site with their mapping status. Opens the plot,
+ * where the GPS capture and (for site managers) the validation are.
  */
-export default function MappingInfoScreen() {
+export default function MappingSiteScreen() {
   const { goBack } = useSmartBack();
+  const nav = useSmartNavigation();
+  const params = useLocalSearchParams<{ siteId?: string }>();
+  const currentSiteId = useSiteContext((s) => s.currentSiteId);
+  const siteId = params.siteId || currentSiteId || null;
+  const role = useAuthStore((s) => s.userRole);
+  const validator = canValidateMapping(role);
+
+  const [items, setItems] = useState<MappingListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<Filter>(validator ? 'pending' : 'todo');
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      (async () => {
+        setLoading(true);
+        try {
+          const rows = await listParcellesForMapping(siteId);
+          if (alive) setItems(rows);
+        } finally {
+          if (alive) setLoading(false);
+        }
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [siteId])
+  );
+
+  const counts = useMemo(
+    () => ({
+      todo: items.filter((i) => i.mappingStatus !== 'validated' && i.mappingStatus !== 'pending_validation').length,
+      pending: items.filter((i) => i.mappingStatus === 'pending_validation').length,
+      all: items.length,
+    }),
+    [items]
+  );
+  const visible = items.filter((i) =>
+    filter === 'all'
+      ? true
+      : filter === 'pending'
+        ? i.mappingStatus === 'pending_validation'
+        : i.mappingStatus !== 'validated' && i.mappingStatus !== 'pending_validation'
+  );
+
+  const filters: Array<{ id: Filter; label: string }> = [
+    { id: 'todo', label: `À relever (${counts.todo})` },
+    { id: 'pending', label: `À valider (${counts.pending})` },
+    { id: 'all', label: `Toutes (${counts.all})` },
+  ];
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Mapping" subtitle="Capacités et limites" onBack={goBack} />
+      <AppHeader title="Cartographie" subtitle="Point ou contour GPS des parcelles" onBack={goBack} />
       <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.card}>
-          <SemanticIcon name="parcel" size={28} color={colors.vert} />
-          <Text style={styles.title}>Collecte GPS (prévue)</Text>
-          <Text style={styles.body}>
-            Modes : point de localisation, contour en marchant, sommets manuels. La surface
-            utilisera une méthode géographique adaptée (ex. ellipsoïde). Les points seront
-            sauvegardés régulièrement pour reprendre une session interrompue.
+        <View style={styles.note}>
+          <SemanticIcon name="info" size={18} color={colors.info} />
+          <Text style={styles.noteText}>
+            Hors connexion, sans fond de carte. Point moyenné sous 4 ha, contour marché à partir de
+            4 ha (EUDR). Gardez l’application ouverte pendant un relevé.
           </Text>
         </View>
-        <View style={styles.card}>
-          <SemanticIcon name="warning" size={24} color={colors.attention} />
-          <Text style={styles.title}>Limites actuelles</Text>
-          <Text style={styles.body}>
-            • Aucun moteur cartographique n’est encore branché dans Expo.{'\n'}
-            • Le fond de carte hors connexion n’est pas disponible.{'\n'}
-            • Si l’application passe en arrière-plan, la continuité du relevé n’est pas
-            garantie tant que le mode arrière-plan n’est pas implémenté — ce sera indiqué
-            clairement à l’utilisateur.{'\n'}
-            • Un tracé imprécis ne sera jamais présenté comme relevé certifié.
-          </Text>
+        <View style={styles.filters}>
+          {filters.map((f) => (
+            <Pressable
+              key={f.id}
+              onPress={() => {
+                haptics.selection();
+                setFilter(f.id);
+              }}
+              style={[styles.filter, filter === f.id && styles.filterActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === f.id }}
+            >
+              <Text style={[styles.filterText, filter === f.id && styles.filterTextActive]}>{f.label}</Text>
+            </Pressable>
+          ))}
         </View>
-        <Text style={styles.footer}>
-          Module « Bientôt » — pas de faux bouton de cartographie active.
-        </Text>
+        {loading ? (
+          <ActivityIndicator color={colors.vert} />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            semanticIcon="map"
+            title={filter === 'pending' ? 'Aucun relevé à valider' : 'Aucune parcelle'}
+            description={
+              siteId
+                ? 'Les parcelles se créent depuis la fiche du planteur.'
+                : 'Choisissez un site pour voir ses parcelles.'
+            }
+          />
+        ) : (
+          visible.map((p) => (
+            <Pressable
+              key={p.id}
+              style={styles.row}
+              onPress={() => {
+                haptics.selection();
+                void nav.openParcelle({ planteurId: p.planteurId, parcelleId: p.id, siteId: p.siteId });
+              }}
+              accessibilityRole="button"
+            >
+              <SemanticIcon name="parcel" size={20} color={colors.vert} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.title}>
+                  {p.code} — {p.name}
+                </Text>
+                <Text style={styles.meta}>
+                  {p.planteurName || 'Planteur —'} · déclarée {formatHa(p.superficieDeclareeHa)}
+                  {p.superficieMesureeHa != null ? ` · mesurée ${formatHa(p.superficieMesureeHa)}` : ''}
+                </Text>
+                <StatusChip
+                  status={mappingStatusChip(p.mappingStatus)}
+                  label={mappingStatusLabel(p.mappingStatus)}
+                  style={{ alignSelf: 'flex-start' }}
+                />
+              </View>
+              <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+            </Pressable>
+          ))
+        )}
       </ScrollView>
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.m, paddingBottom: spacing.xxl, gap: spacing.m },
-  card: {
-    backgroundColor: colors.blanc,
+  container: { padding: spacing.m, paddingBottom: spacing.xxl, gap: spacing.s },
+  note: {
+    flexDirection: 'row',
+    gap: spacing.s,
+    padding: spacing.m,
     borderRadius: radius.m,
+    backgroundColor: colors.blanc,
     borderWidth: 1,
     borderColor: colors.bordure,
+  },
+  noteText: { ...typography.presets.bodySmall, color: colors.texteSecondaire, flex: 1, lineHeight: 20 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, marginVertical: spacing.s },
+  filter: {
+    minHeight: 40,
+    paddingHorizontal: spacing.m,
+    borderRadius: radius.l,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
+    justifyContent: 'center',
+  },
+  filterActive: { backgroundColor: colors.vertClair, borderColor: colors.vert },
+  filterText: { ...typography.presets.labelMedium, color: colors.texte },
+  filterTextActive: { color: colors.vertFonce, fontFamily: typography.fontFamily.bold },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.m,
     padding: spacing.m,
-    gap: spacing.s,
+    borderRadius: radius.m,
+    backgroundColor: colors.blanc,
+    borderWidth: 1,
+    borderColor: colors.bordure,
   },
   title: {
     ...typography.presets.titleSmall,
     fontFamily: typography.fontFamily.bold,
     color: colors.texte,
   },
-  body: {
-    ...typography.presets.bodySmall,
-    color: colors.texteSecondaire,
-    lineHeight: 20,
-  },
-  footer: {
-    ...typography.presets.labelSmall,
-    color: colors.texteSecondaire,
-    textAlign: 'center',
-  },
+  meta: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
 });

@@ -8,19 +8,34 @@ import {
   PrimaryButton,
   SecondaryButton,
   KeyboardAwareScrollView,
+  StatusChip,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
-import { colors, spacing, typography } from '../../src/theme';
+import { ParcelTracePreview } from '../../src/components/mapping/ParcelTracePreview';
+import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
 import {
   archiveParcelle,
+  canValidateMapping,
   createParcelle,
+  getLatestGeometry,
   getParcelleById,
   updateParcelle,
+  validateParcelMapping,
+  type GeometryVersion,
+  type ParcelleListItem,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
-import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
+import { Routes, promptUnsavedExit, useSmartBack } from '../../src/navigation';
+import {
+  CAPTURE_FLAG_LABEL,
+  MEASUREMENT_METHOD_LABEL,
+  formatHa,
+  mappingStatusChip,
+  mappingStatusLabel,
+} from '../../src/mapping/labels';
+import { openRing, type LngLat } from '../../src/mapping/geometry';
 
 export default function ParcelleFormScreen() {
   const router = useRouter();
@@ -32,7 +47,7 @@ export default function ParcelleFormScreen() {
   }>();
   const isEdit = params.mode === 'edit' || !!params.parcelleId;
 
-  const { user, profile } = useAuthStore();
+  const { user, profile, userRole } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const accountId = user?.id || profile?.id || 'local-account';
 
@@ -44,6 +59,9 @@ export default function ParcelleFormScreen() {
   const [siteId, setSiteId] = useState(params.siteId || '');
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [mapping, setMapping] = useState<ParcelleListItem | null>(null);
+  const [geometry, setGeometry] = useState<GeometryVersion | null>(null);
+  const [validating, setValidating] = useState(false);
   const baselineRef = useRef<string | null>(null);
   const skipDirtyRef = useRef(false);
   const saveAndQuitRef = useRef<(() => Promise<void>) | null>(null);
@@ -86,6 +104,8 @@ export default function ParcelleFormScreen() {
           setAnnee(p.anneePlantation != null ? String(p.anneePlantation) : '');
           setPlanteurId(p.planteurId);
           setSiteId(p.siteId);
+          setMapping(p);
+          setGeometry(await getLatestGeometry(p.id));
           baselineRef.current = JSON.stringify({
             code: p.code,
             name: p.name,
@@ -176,6 +196,63 @@ export default function ParcelleFormScreen() {
 
   saveAndQuitRef.current = onSave;
 
+  const isDirty = () => baselineRef.current != null && baselineRef.current !== formSnapshot();
+
+  const openCapture = () => {
+    if (!params.parcelleId) return;
+    if (isDirty()) {
+      Alert.alert('Modifications non enregistrées', 'Enregistrez la parcelle avant le relevé GPS.');
+      return;
+    }
+    haptics.selection();
+    router.push({
+      pathname: Routes.parcelleMapping,
+      params: { parcelleId: params.parcelleId },
+    } as never);
+  };
+
+  const onValidate = () => {
+    if (!params.parcelleId || !geometry) return;
+    const what =
+      geometry.mode === 'point'
+        ? `Point GPS (précision ${geometry.accuracyM ?? '—'} m)`
+        : `Contour de ${formatHa(geometry.areaHa, 3)} (${geometry.pointCount ?? '—'} sommets)`;
+    Alert.alert(
+      'Valider la cartographie',
+      `${what}.\nConfirmez-vous que ce relevé correspond à la parcelle ?`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Valider',
+          onPress: async () => {
+            setValidating(true);
+            try {
+              await validateParcelMapping(accountId, userRole, params.parcelleId!, geometry.id);
+              haptics.notificationSuccess();
+              setMapping(await getParcelleById(accountId, params.parcelleId!));
+              setGeometry(await getLatestGeometry(params.parcelleId!));
+            } catch (e: unknown) {
+              Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec');
+            } finally {
+              setValidating(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const geometryPositions: LngLat[] = !geometry?.feature
+    ? []
+    : geometry.feature.geometry.type === 'Point'
+      ? [geometry.feature.geometry.coordinates]
+      : openRing(geometry.feature.geometry.coordinates[0] ?? []);
+  const geometryFlags = (geometry?.flags ?? []).filter((f) => CAPTURE_FLAG_LABEL[f]);
+  const canValidate =
+    canValidateMapping(userRole) &&
+    mapping?.mappingStatus === 'pending_validation' &&
+    geometry?.reviewStatus === 'pending_validation';
+
   const onArchive = () => {
     if (!params.parcelleId) return;
     Alert.alert('Archiver la parcelle', 'Retirer cette parcelle de la liste active ?', [
@@ -200,7 +277,7 @@ export default function ParcelleFormScreen() {
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
         title={isEdit ? 'Modifier la parcelle' : 'Nouvelle parcelle'}
-        subtitle="Déclaration locale (sans GPS)"
+        subtitle={isEdit ? 'Déclaration et cartographie' : 'Déclaration locale'}
         onBack={goBack}
       />
       <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -229,6 +306,57 @@ export default function ParcelleFormScreen() {
               loading={saving}
               style={{ marginTop: spacing.m }}
             />
+            {isEdit && mapping ? (
+              <View style={styles.mappingCard}>
+                <Text style={styles.mappingTitle}>Cartographie GPS</Text>
+                <StatusChip
+                  status={mappingStatusChip(mapping.mappingStatus)}
+                  label={mappingStatusLabel(mapping.mappingStatus)}
+                  style={{ alignSelf: 'flex-start' }}
+                />
+                <Text style={styles.hint}>
+                  Surface déclarée {formatHa(mapping.superficieDeclareeHa)} · mesurée{' '}
+                  {formatHa(mapping.superficieMesureeHa, 3)}
+                  {mapping.methodeMesure
+                    ? ` · ${MEASUREMENT_METHOD_LABEL[mapping.methodeMesure] ?? mapping.methodeMesure}`
+                    : ''}
+                </Text>
+                {geometry ? (
+                  <>
+                    <ParcelTracePreview
+                      positions={geometryPositions}
+                      kind={geometry.mode === 'point' ? 'point' : 'contour'}
+                      closed
+                      pointAccuracyM={geometry.mode === 'point' ? geometry.accuracyM : null}
+                      height={200}
+                    />
+                    <Text style={styles.hint}>
+                      Relevé du {new Date(geometry.createdAt).toLocaleString('fr-FR')}
+                      {geometry.accuracyM != null ? ` · précision ${geometry.accuracyM} m` : ''}
+                      {geometry.validatedAt
+                        ? ` · validé le ${new Date(geometry.validatedAt).toLocaleDateString('fr-FR')}`
+                        : ''}
+                    </Text>
+                    {geometryFlags.map((f) => (
+                      <Text key={f} style={styles.flag}>
+                        {`⚠ ${CAPTURE_FLAG_LABEL[f]}`}
+                      </Text>
+                    ))}
+                  </>
+                ) : null}
+                <SecondaryButton
+                  title={geometry ? 'Refaire le relevé GPS' : 'Relever la parcelle (GPS)'}
+                  onPress={openCapture}
+                />
+                {canValidate ? (
+                  <PrimaryButton
+                    title="Valider la cartographie"
+                    onPress={onValidate}
+                    loading={validating}
+                  />
+                ) : null}
+              </View>
+            ) : null}
             {isEdit ? (
               <View style={styles.archiveBlock}>
                 <SecondaryButton title="Archiver la parcelle" onPress={onArchive} />
@@ -245,6 +373,21 @@ export default function ParcelleFormScreen() {
 const styles = StyleSheet.create({
   container: { padding: spacing.m, paddingBottom: spacing.xxl },
   archiveBlock: { marginTop: spacing.l, gap: spacing.s },
+  mappingCard: {
+    marginTop: spacing.l,
+    gap: spacing.s,
+    padding: spacing.m,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
+  },
+  mappingTitle: {
+    ...typography.presets.titleSmall,
+    fontFamily: typography.fontFamily.bold,
+    color: colors.texte,
+  },
+  flag: { ...typography.presets.labelSmall, color: colors.attentionFonce },
   hint: {
     ...typography.presets.labelSmall,
     color: colors.texteSecondaire,

@@ -39,6 +39,7 @@ export function resolveFallback(
         : Routes.agentPlanteurs;
 
     case 'parcelle-form':
+    case 'parcelle-mapping':
       if (planteurId) {
         return `${Routes.planteurDetail}?planteurId=${encodeURIComponent(planteurId)}`;
       }

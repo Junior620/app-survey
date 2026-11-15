@@ -32,6 +32,7 @@ export const Routes = {
   planteurForm: '/(protected)/planteur-form',
   nouveauPlanteur: '/(protected)/nouveau-planteur',
   parcelleForm: '/(protected)/parcelle-form',
+  parcelleMapping: '/(protected)/parcelle-mapping',
   formations: '/(protected)/formations',
   formationDetail: '/(protected)/formation-detail',
   seanceDetail: '/(protected)/seance-detail',

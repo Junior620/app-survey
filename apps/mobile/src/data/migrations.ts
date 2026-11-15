@@ -3,7 +3,7 @@ import type { AppDatabase } from './db';
 import { runTransaction } from './sqliteQueue';
 
 /** Schema migrations only — never seed sample data here. */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 11;
 
 export async function runMigrations(db: AppDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -665,6 +665,31 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
         );
       }
       await tx.execAsync(`PRAGMA user_version = 10`);
+    });
+  }
+
+  if (version < 11) {
+    // Parcel mapping: geometry versions carry their plot's site (site sharing) and review state.
+    await runTransaction(db, async (tx) => {
+      await tx.execAsync(`ALTER TABLE geometry_versions ADD COLUMN site_id TEXT`);
+      await tx.execAsync(`ALTER TABLE geometry_versions ADD COLUMN accuracy_m REAL`);
+      await tx.execAsync(`ALTER TABLE geometry_versions ADD COLUMN flags_json TEXT`);
+      // not_submitted (stored, rules not met) / pending_validation / validated
+      await tx.execAsync(
+        `ALTER TABLE geometry_versions ADD COLUMN review_status TEXT NOT NULL DEFAULT 'pending_validation'`
+      );
+      await tx.execAsync(`ALTER TABLE geometry_versions ADD COLUMN validated_by TEXT`);
+      await tx.execAsync(`ALTER TABLE geometry_versions ADD COLUMN validated_at TEXT`);
+      await tx.execAsync(`ALTER TABLE geometry_versions ADD COLUMN updated_at TEXT`);
+      await tx.execAsync(`
+        UPDATE geometry_versions
+        SET site_id = (SELECT p.site_id FROM parcelles p WHERE p.id = geometry_versions.parcelle_id),
+            updated_at = COALESCE(updated_at, created_at)
+        WHERE site_id IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_geometry_versions_parcelle
+          ON geometry_versions(parcelle_id, created_at);
+      `);
+      await tx.execAsync(`PRAGMA user_version = 11`);
     });
   }
 }

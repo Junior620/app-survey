@@ -80,6 +80,7 @@ export default function ProtectedLayout() {
       <Stack.Screen name="mission-form" />
       <Stack.Screen name="mission-detail" />
       <Stack.Screen name="mapping-info" />
+      <Stack.Screen name="parcelle-mapping" />
       <Stack.Screen name="s21-dashboard" />
       <Stack.Screen name="s21-sommaire" />
       <Stack.Screen name="s22-sections" />
