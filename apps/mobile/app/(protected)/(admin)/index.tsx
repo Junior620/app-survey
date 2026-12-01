@@ -409,6 +409,12 @@ export default function AdminHomeScreen() {
                 onPress={() => router.push('/(protected)/(admin)/questionnaires' as never)}
               />
               <AdminModuleRow
+                icon="map"
+                title="Cartographie GPS"
+                description="Précision demandée, points automatiques, récepteur externe, contrôles des parcelles"
+                onPress={() => router.push('/(protected)/(admin)/cartographie-reglages' as never)}
+              />
+              <AdminModuleRow
                 icon="profile"
                 title={t('admin.users')}
                 description={t('admin.usersDesc')}

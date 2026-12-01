@@ -42,6 +42,7 @@ export const Routes = {
   parcellesCarte: '/(protected)/parcelles-carte',
   cartesHorsLigne: '/(protected)/cartes-hors-ligne',
   geoCapture: '/(protected)/geo-capture',
+  mapFeatureForm: '/(protected)/map-feature-form',
   enquetesDisponibles: '/(protected)/enquetes-disponibles',
   surveyRun: '/(protected)/survey-run',
   surveyConsent: '/(protected)/survey-consent',

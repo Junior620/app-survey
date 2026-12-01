@@ -26,6 +26,7 @@ import {
   archivePlanteur,
   getPlanteurById,
   getPlanteurDependencies,
+  listMapFeatures,
   listParcellesForPlanteur,
   type ParcelleListItem,
   type PlanteurDetail,
@@ -35,6 +36,7 @@ import { consentResumeStep } from '../../src/data/repositories/surveyConsentsRep
 import type { ConsentStep } from '../../src/survey/consentPolicy';
 import { haptics } from '../../src/utils/haptics';
 import { mappingStatusLabel } from '../../src/mapping/labels';
+import { mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
 
 export default function PlanteurDetailScreen() {
   const { t } = useTranslation();
@@ -48,6 +50,7 @@ export default function PlanteurDetailScreen() {
 
   const [planteur, setPlanteur] = useState<PlanteurDetail | null>(null);
   const [parcelles, setParcelles] = useState<ParcelleListItem[]>([]);
+  const [features, setFeatures] = useState<MapFeature[]>([]);
   const [loading, setLoading] = useState(true);
   const [consentStep, setConsentStep] = useState<ConsentStep | null>(null);
 
@@ -57,6 +60,7 @@ export default function PlanteurDetailScreen() {
     try {
       setPlanteur(await getPlanteurById(accountId, planteurId));
       setParcelles(await listParcellesForPlanteur(accountId, planteurId));
+      setFeatures(await listMapFeatures({ planteurId }).catch(() => []));
       setConsentStep((await consentResumeStep(accountId, planteurId)).step);
     } finally {
       setLoading(false);
@@ -270,6 +274,55 @@ export default function PlanteurDetailScreen() {
               ))
             )}
 
+            <View style={styles.rowBetween}>
+              <Text style={styles.section}>Repères (maison, point d’eau…)</Text>
+              {planteur.status === 'active' ? (
+                <Pressable
+                  onPress={() => {
+                    haptics.selection();
+                    router.push({
+                      pathname: Routes.mapFeatureForm,
+                      params: {
+                        planteurId: planteur.id,
+                        siteId: planteur.siteId,
+                        planteurName: `${planteur.prenoms} ${planteur.nom}`.trim() || planteur.code,
+                      },
+                    } as never);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ajouter un point d’intérêt"
+                >
+                  <Text style={styles.link}>+ Ajouter</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {features.length === 0 ? (
+              <Text style={styles.hint}>
+                Aucun repère. Relevez la maison du planteur, l’entrée de la plantation, un point d’eau ou une piste.
+              </Text>
+            ) : (
+              features.map((f) => {
+                const info = mapFeatureTypeInfo(f.featureType);
+                return (
+                  <Pressable
+                    key={f.id}
+                    style={styles.parcelleCard}
+                    onPress={() => {
+                      haptics.selection();
+                      router.push({ pathname: Routes.mapFeatureForm, params: { featureId: f.id } } as never);
+                    }}
+                  >
+                    <View style={[styles.poiDot, { backgroundColor: info.color }]} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.title}>{info.label}</Text>
+                      {f.label ? <Text style={styles.meta}>{f.label}</Text> : null}
+                    </View>
+                    <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+                  </Pressable>
+                );
+              })
+            )}
+
             {planteur.status === 'active' ? (
               <View style={styles.archiveBlock}>
                 <SecondaryButton title="Archiver le planteur" onPress={onArchive} />
@@ -293,6 +346,7 @@ export default function PlanteurDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  poiDot: { width: 16, height: 16, borderRadius: 8 },
   body: { padding: spacing.m, paddingBottom: spacing.xxl },
   headerBtn: {
     minHeight: 44,

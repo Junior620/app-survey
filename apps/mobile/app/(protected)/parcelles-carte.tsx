@@ -2,17 +2,25 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AppHeader, AppScreen, SemanticIcon, StatusChip } from '../../src/components/common';
-import { ParcelMap, PLOT_STATUS_COLOR, type MapPlot } from '../../src/components/mapping/ParcelMap';
+import { ParcelMap, PLOT_STATUS_COLOR, type MapPlot, type MapPoi } from '../../src/components/mapping/ParcelMap';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
-import { getSiteById, listSiteMapPlots, type SiteMapPlot } from '../../src/data';
+import { getSiteById, listMapFeatures, listSiteMapPlots, type SiteMapPlot } from '../../src/data';
+import { mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { formatHa, mappingStatusChip, mappingStatusLabel } from '../../src/mapping/labels';
 import { shareParcelExport } from '../../src/mapping/exportPlots';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
-import type { ExportFormat } from '../../src/mapping/geoExport';
+import type { ExportFormat, ExportPoi } from '../../src/mapping/geoExport';
 import { haptics } from '../../src/utils/haptics';
+
+const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string; hint: string }> = [
+  { id: 'kml', label: 'KML', hint: 'Google Earth' },
+  { id: 'geojson', label: 'GeoJSON', hint: 'QGIS, dossiers EUDR' },
+  { id: 'gpx', label: 'GPX', hint: 'GPS Waypoints, OsmAnd, Garmin' },
+  { id: 'csv', label: 'CSV', hint: 'Excel : un point par ligne' },
+];
 
 const LEGEND: Array<{ status: string; label: string }> = [
   { status: 'validated', label: 'Validée' },
@@ -36,6 +44,9 @@ export default function ParcellesCarteScreen() {
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [features, setFeatures] = useState<MapFeature[]>([]);
+  const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   const gps = useGpsStream();
 
   useFocusEffect(
@@ -44,12 +55,14 @@ export default function ParcellesCarteScreen() {
       (async () => {
         setLoading(true);
         try {
-          const [rows, site] = await Promise.all([
+          const [rows, site, poi] = await Promise.all([
             listSiteMapPlots(siteId),
             siteId ? getSiteById(accountId, siteId).catch(() => null) : Promise.resolve(null),
+            listMapFeatures({ siteId }).catch(() => [] as MapFeature[]),
           ]);
           if (!alive) return;
           setPlots(rows);
+          setFeatures(poi);
           setSiteName(site?.name ?? null);
         } finally {
           if (alive) setLoading(false);
@@ -72,6 +85,38 @@ export default function ParcellesCarteScreen() {
     [plots]
   );
   const selected = plots.find((p) => p.id === selectedId) ?? null;
+  const mapPois: MapPoi[] = useMemo(
+    () =>
+      features.map((f) => ({
+        id: f.id,
+        label: f.label || mapFeatureTypeInfo(f.featureType).label,
+        color: mapFeatureTypeInfo(f.featureType).color,
+        geometry: f.geometry,
+      })),
+    [features]
+  );
+  const exportPois: ExportPoi[] = useMemo(
+    () =>
+      features.map((f) => ({
+        id: f.id,
+        featureType: f.featureType,
+        typeLabel: mapFeatureTypeInfo(f.featureType).label,
+        label: f.label,
+        geometry: f.geometry,
+        accuracyM: f.accuracyM,
+        altitudeM: f.altitudeM,
+        capturedAt: f.capturedAt,
+      })),
+    [features]
+  );
+  const selectedPoi = features.find((f) => f.id === selectedPoiId) ?? null;
+  const usedTypes = useMemo(
+    () => Array.from(new Set(features.map((f) => f.featureType))).map((t) => mapFeatureTypeInfo(t)),
+    [features]
+  );
+
+  const addPoi = () =>
+    router.push({ pathname: Routes.mapFeatureForm, params: siteId ? { siteId } : {} } as never);
   const current = gps.lastFix
     ? { position: [gps.lastFix.longitude, gps.lastFix.latitude] as [number, number], accuracy: gps.lastFix.accuracy }
     : null;
@@ -79,7 +124,8 @@ export default function ParcellesCarteScreen() {
   const runExport = async (format: ExportFormat) => {
     setExporting(true);
     try {
-      const n = await shareParcelExport(plots, format, siteName);
+      setExportOpen(false);
+      const n = await shareParcelExport(plots, format, siteName, exportPois);
       haptics.notificationSuccess();
       if (n < plots.length) {
         Alert.alert('Export', `${n} parcelle(s) exportée(s). ${plots.length - n} ne sont pas encore cartographiées.`);
@@ -91,12 +137,8 @@ export default function ParcellesCarteScreen() {
     }
   };
 
-  const askExport = () =>
-    Alert.alert('Exporter les parcelles', 'GeoJSON pour QGIS et les dossiers EUDR, KML pour Google Earth.', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'KML', onPress: () => void runExport('kml') },
-      { text: 'GeoJSON', onPress: () => void runExport('geojson') },
-    ]);
+  // Android alerts take three buttons at most: the four formats go in a small sheet.
+  const askExport = () => setExportOpen((o) => !o);
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
@@ -113,6 +155,7 @@ export default function ParcellesCarteScreen() {
                 router.push({ pathname: Routes.cartesHorsLigne, params: siteId ? { siteId } : {} } as never)
               }
             />
+            <HeaderButton icon="add" label="Ajouter un point d’intérêt" onPress={addPoi} />
             <HeaderButton icon="exportFile" label="Exporter" onPress={askExport} disabled={exporting} />
           </View>
         }
@@ -124,8 +167,19 @@ export default function ParcellesCarteScreen() {
           <ParcelMap
             height="fill"
             plots={mapPlots}
-            onPlotPress={setSelectedId}
-            onMapPress={() => setSelectedId(null)}
+            pois={mapPois}
+            onPlotPress={(id) => {
+              setSelectedPoiId(null);
+              setSelectedId(id);
+            }}
+            onPoiPress={(id) => {
+              setSelectedId(null);
+              setSelectedPoiId(id);
+            }}
+            onMapPress={() => {
+              setSelectedId(null);
+              setSelectedPoiId(null);
+            }}
             current={current}
             fitKey={siteId ?? 'all'}
           />
@@ -136,8 +190,54 @@ export default function ParcellesCarteScreen() {
                 <Text style={styles.legendText}>{l.label}</Text>
               </View>
             ))}
+            {usedTypes.map((t) => (
+              <View key={t.id} style={styles.legendItem}>
+                <View style={[styles.legendDot, styles.legendPoi, { backgroundColor: t.color }]} />
+                <Text style={styles.legendText}>{t.label}</Text>
+              </View>
+            ))}
           </View>
-          {mapPlots.length === 0 ? (
+          {exportOpen ? (
+            <View style={styles.sheet}>
+              <Text style={styles.sheetTitle}>Exporter les parcelles et les repères</Text>
+              {EXPORT_FORMATS.map((f) => (
+                <Pressable
+                  key={f.id}
+                  style={styles.formatRow}
+                  onPress={() => void runExport(f.id)}
+                  disabled={exporting}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.formatLabel}>{f.label}</Text>
+                  <Text style={styles.meta}>{f.hint}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {selectedPoi ? (
+            <View style={styles.sheet}>
+              <Text style={styles.sheetTitle}>
+                {mapFeatureTypeInfo(selectedPoi.featureType).label}
+                {selectedPoi.label ? ` — ${selectedPoi.label}` : ''}
+              </Text>
+              <Text style={styles.meta}>
+                {selectedPoi.geometry.type === 'Point'
+                  ? `${selectedPoi.geometry.coordinates[1].toFixed(6)}, ${selectedPoi.geometry.coordinates[0].toFixed(6)}`
+                  : `${selectedPoi.geometry.coordinates.length} points`}
+                {selectedPoi.accuracyM != null ? ` · ± ${selectedPoi.accuracyM} m` : ''}
+              </Text>
+              <Pressable
+                style={styles.open}
+                onPress={() =>
+                  router.push({ pathname: Routes.mapFeatureForm, params: { featureId: selectedPoi.id } } as never)
+                }
+                accessibilityRole="button"
+              >
+                <Text style={styles.openText}>Modifier le repère</Text>
+                <SemanticIcon name="next" size={18} color={colors.blanc} />
+              </Pressable>
+            </View>
+          ) : mapPlots.length === 0 ? (
             <View style={styles.sheet}>
               <Text style={styles.sheetTitle}>Aucune parcelle cartographiée</Text>
               <Text style={styles.meta}>
@@ -182,7 +282,7 @@ export default function ParcellesCarteScreen() {
 }
 
 function HeaderButton(props: {
-  icon: 'layers' | 'exportFile';
+  icon: 'layers' | 'exportFile' | 'add';
   label: string;
   onPress: () => void;
   disabled?: boolean;
@@ -210,6 +310,17 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.m, paddingHorizontal: spacing.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 12, height: 12, borderRadius: 6 },
+  legendPoi: { borderWidth: 2, borderColor: colors.blanc },
+  formatRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingVertical: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.bordure,
+  },
+  formatLabel: { ...typography.presets.labelLarge, color: colors.texte, fontFamily: typography.fontFamily.bold, width: 80 },
   legendText: { ...typography.presets.labelSmall, color: colors.texteSecondaire },
   sheet: {
     backgroundColor: colors.blanc,

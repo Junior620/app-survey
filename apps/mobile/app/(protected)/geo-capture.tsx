@@ -8,8 +8,6 @@ import { colors, radius, spacing, typography } from '../../src/theme';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import {
-  DEFAULT_VERTEX_SPACING_M,
-  MAX_ACCURACY_M,
   ellipsoidalAreaHa,
   pathLengthM,
   shouldAddVertex,
@@ -17,6 +15,7 @@ import {
   type LngLat,
 } from '../../src/mapping/geometry';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
+import { useMappingSettings } from '../../src/mapping/useMappingSettings';
 import { formatHa } from '../../src/mapping/labels';
 import {
   MIN_GEO_VERTICES,
@@ -50,6 +49,10 @@ export default function GeoCaptureScreen() {
   const requestId = params.requestId ?? '';
   const initial = useGeoCaptureStore((s) => s.initial[requestId] ?? null);
   const finish = useGeoCaptureStore((s) => s.finish);
+  const settings = useMappingSettings();
+  const MAX_ACCURACY_M = settings.accuracyAcceptableM;
+  const spacingRef = useRef(settings.autoDistanceM);
+  spacingRef.current = settings.autoDistanceM;
 
   const [vertices, setVertices] = useState<GeoVertex[]>(() => geoAnswerVertices(decodeGeoAnswer(initial)));
   const [selected, setSelected] = useState<number | null>(null);
@@ -66,7 +69,7 @@ export default function GeoCaptureScreen() {
       if (!autoRef.current || kind === 'geopoint') return;
       setVertices((prev) => {
         const last = prev[prev.length - 1]?.position ?? null;
-        if (!shouldAddVertex(last, fix, DEFAULT_VERTEX_SPACING_M)) return prev;
+        if (!shouldAddVertex(last, fix, spacingRef.current)) return prev;
         setDirty(true);
         return [...prev, { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, fromGps: !fix.mocked }];
       });
@@ -125,11 +128,18 @@ export default function GeoCaptureScreen() {
       Alert.alert('Pas de position', 'Attendez la première position GPS.');
       return;
     }
-    if (fix.mocked) {
+    if (fix.mocked && !settings.allowExternalGnss) {
       Alert.alert('Position simulée', 'Désactivez l’application de fausse localisation.');
       return;
     }
     const v: GeoVertex = { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, fromGps: true };
+    if (accuracy == null || accuracy > settings.accuracyWeakM) {
+      Alert.alert(
+        'Précision trop faible',
+        `Précision actuelle ${fmtM(accuracy)} : il faut ${settings.accuracyWeakM} m ou mieux. Attendez quelques secondes, ou placez le point sur la carte.`
+      );
+      return;
+    }
     if (!accuracyOk) {
       Alert.alert(
         'Précision faible',
@@ -259,7 +269,7 @@ export default function GeoCaptureScreen() {
               >
                 <Text style={[styles.toggleText, auto && styles.toggleTextOn]}>
                   {auto
-                    ? `Enregistrement automatique en cours (tous les ${DEFAULT_VERTEX_SPACING_M} m)`
+                    ? `Enregistrement automatique en cours (tous les ${settings.autoDistanceM} m)`
                     : 'Enregistrer automatiquement en marchant'}
                 </Text>
               </Pressable>

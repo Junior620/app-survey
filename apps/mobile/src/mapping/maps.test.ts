@@ -14,7 +14,7 @@ import {
   satelliteBasemap,
   tileCount,
 } from './basemaps';
-import { escapeXml, exportFileName, toGeoJson, toKml, type ExportPlot } from './geoExport';
+import { escapeXml, exportFileName, toCsv, toGeoJson, toGpx, toKml, type ExportPlot, type ExportPoi } from './geoExport';
 import { distanceM, evaluateCapture, type LngLat, type Vertex } from './geometry';
 
 describe('basemaps', () => {
@@ -175,6 +175,72 @@ describe('geo export', () => {
     assert.match(kml, /<name>Site &amp; co<\/name>/);
     assert.match(kml, /-5\.3,6\.9,0 -5\.299,6\.9,0/);
     assert.equal(escapeXml(`"'`), '&quot;&apos;');
+  });
+
+  const pois: ExportPoi[] = [
+    {
+      id: 'f1',
+      featureType: 'point_eau',
+      typeLabel: 'Point d’eau',
+      label: 'Puits, "nord"',
+      geometry: { type: 'Point', coordinates: [-5.25, 6.85] },
+      accuracyM: 3.2,
+      altitudeM: 210.5,
+      capturedAt: '2026-11-30T09:00:00Z',
+    },
+    {
+      id: 'f2',
+      featureType: 'piste',
+      typeLabel: 'Piste',
+      label: '',
+      geometry: { type: 'LineString', coordinates: [[-5.2, 6.8], [-5.21, 6.81]] },
+      accuracyM: null,
+      altitudeM: null,
+      capturedAt: null,
+    },
+  ];
+  const withMeta: ExportPlot = {
+    ...plots[0]!,
+    feature: {
+      ...plots[0]!.feature!,
+      properties: {
+        vertices_meta: [
+          { t: '2026-11-30T10:00:00.000Z', acc: 4, alt: 200, src: 'auto' },
+          { t: '2026-11-30T10:01:00.000Z', acc: 12, alt: 201, src: 'manual', why: 'Couvert dense' },
+        ],
+      },
+    },
+  };
+
+  it('writes GPX waypoints and closed tracks, with time, altitude and accuracy', () => {
+    const gpx = toGpx([withMeta, plots[1]!, plots[2]!], { generatedAt: '2026-12-01', title: 'Site', pois });
+    assert.match(gpx, /<gpx version="1\.1"/);
+    assert.equal((gpx.match(/<wpt /g) ?? []).length, 2);
+    assert.equal((gpx.match(/<trk>/g) ?? []).length, 2);
+    // 4 vertices + closing point.
+    const firstTrk = gpx.slice(gpx.indexOf('<trk>'), gpx.indexOf('</trk>'));
+    assert.equal((firstTrk.match(/<trkpt /g) ?? []).length, 5);
+    assert.match(firstTrk, /<trkpt lat="6\.9" lon="-5\.3"><ele>200<\/ele><time>2026-11-30T10:00:00\.000Z<\/time><hdop>4<\/hdop>/);
+    assert.match(gpx, /<name>Point d’eau — Puits, &quot;nord&quot;<\/name>/);
+  });
+
+  it('writes one CSV line per vertex and per point of interest, quoted when needed', () => {
+    const csv = toCsv([withMeta, plots[1]!, plots[2]!], { pois });
+    const lines = csv.replace(/^﻿/, '').split('\r\n');
+    assert.equal(lines[0], 'type,code,nom,planteur,ordre,latitude,longitude,altitude_m,precision_m,heure,origine,justification');
+    // 4 vertices + 1 point plot + 1 water point + 2 track vertices.
+    assert.equal(lines.length, 1 + 4 + 1 + 1 + 2);
+    assert.match(lines[2]!, /,manual,Couvert dense$/);
+    assert.match(csv, /"Puits, ""nord"""/);
+  });
+
+  it('includes points of interest in GeoJSON and KML', () => {
+    const fc = JSON.parse(toGeoJson(plots, { generatedAt: '2026-12-01', pois }));
+    assert.equal(fc.features.length, 4);
+    assert.equal(fc.features[3].geometry.type, 'LineString');
+    const kml = toKml(plots, { generatedAt: '2026-12-01', title: 'x', pois });
+    assert.equal((kml.match(/<Placemark>/g) ?? []).length, 4);
+    assert.match(kml, /<LineString>/);
   });
 
   it('builds a safe file name', () => {

@@ -14,6 +14,7 @@ const IMMERSIVE_SEGMENTS = [
   'parcelles-carte',
   'cartes-hors-ligne',
   'geo-capture',
+  'map-feature-form',
   'formation-detail',
   'seance-detail',
   's22-sections',
