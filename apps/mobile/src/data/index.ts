@@ -22,4 +22,7 @@ export * from './repositories/questionnaireAssignmentsRepository';
 export * from './repositories/surveyResponsesRepository';
 export * from './repositories/surveyConsentsRepository';
 export * from './repositories/geometryRepository';
+export * from './repositories/mappingDraftsRepository';
+export * from './repositories/mappingSettingsRepository';
+export * from './repositories/mapFeaturesRepository';
 export * from './attachmentsPolicy';

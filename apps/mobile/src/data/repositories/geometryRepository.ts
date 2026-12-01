@@ -9,6 +9,7 @@ import {
   parseCaptureMode,
   parseParcelFeature,
   type CaptureDraft,
+  type EvaluateOptions,
   type CaptureEvaluation,
   type CaptureMode,
   type ParcelFeature,
@@ -199,7 +200,8 @@ export type SaveCaptureResult = {
 export async function saveParcelCapture(
   accountId: string,
   parcelleId: string,
-  draft: CaptureDraft
+  draft: CaptureDraft,
+  options: EvaluateOptions = {}
 ): Promise<SaveCaptureResult> {
   const db = await getDatabase();
   const ts = nowIso();
@@ -208,7 +210,7 @@ export async function saveParcelCapture(
 
   await runTransaction(db, async (tx) => {
     const parcelle = await readParcelle(tx, parcelleId);
-    const evaluation = evaluateCapture(draft, parcelle.superficie_declaree_ha);
+    const evaluation = evaluateCapture(draft, parcelle.superficie_declaree_ha, options);
     if (!evaluation.storable) {
       const first = evaluation.issues.find((i) => i.severity === 'error');
       throw new Error(first?.message ?? 'Relevé inutilisable.');

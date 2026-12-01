@@ -33,7 +33,9 @@ export type OutboxEntityType =
   | 'detection_result'
   | 'critical_case'
   | 'remediation_case'
-  | 'campaign';
+  | 'campaign'
+  | 'map_feature'
+  | 'mapping_settings';
 
 export type OutboxOperation = 'create' | 'update' | 'delete' | 'archive';
 

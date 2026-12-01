@@ -42,6 +42,9 @@ export const CAPTURE_FLAG_LABEL: Record<string, string> = {
   polygon_required: 'Contour requis (≥ 4 ha)',
   area_gap: 'Écart important avec la surface déclarée',
   drawn_on_map: 'Sommets placés à la main sur la carte',
+  weak_accuracy: 'Précision faible justifiée',
+  overlaps_neighbour: 'Chevauche une parcelle voisine',
+  external_receiver: 'Récepteur GNSS externe',
 };
 
 export function formatHa(value: number | null | undefined, digits = 2): string {

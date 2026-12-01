@@ -7,6 +7,7 @@ import { ATTACHMENTS_DIR } from './attachmentsPolicy';
 import {
   ATTACHMENTS_BUCKET,
   DEFAULT_COOPERATIVE_ID,
+  OPTIONAL_PULL_TABLES,
   PULL_MIRROR_TABLES,
   type PullMirrorTable,
 } from './syncConstants';
@@ -27,6 +28,8 @@ const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
   'questionnaires_remote',
   'attachments_meta',
   'geometry_versions_remote',
+  'mapping_settings',
+  'map_features',
 ]);
 
 const PULL_PAGE_SIZE = 100;
@@ -154,6 +157,8 @@ async function localRevision(
     geometry_version: 'geometry_versions',
     campaign: 'campaigns',
     survey_consent: 'survey_consents',
+    map_feature: 'map_features',
+    mapping_settings: 'mapping_settings',
   };
   const table = tableMap[entityType];
   if (!table) return null;
@@ -241,6 +246,8 @@ function entityTypeForTable(table: PullMirrorTable): string {
     geometry_versions_remote: 'geometry_version',
     campaigns: 'campaign',
     survey_consents_remote: 'survey_consent',
+    map_features: 'map_feature',
+    mapping_settings: 'mapping_settings',
   };
   return map[table] || table;
 }
@@ -798,6 +805,64 @@ async function applyRemoteRow(
       );
       return 'applied';
     }
+    case 'mapping_settings': {
+      const settings = coercePayload(row.payload);
+      await db.runAsync(
+        `INSERT INTO mapping_settings (
+          id, account_id, cooperative_id, payload_json, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          payload_json = excluded.payload_json,
+          updated_at = excluded.updated_at,
+          revision = excluded.revision`,
+        [id, ownerAccount, bind(row.cooperative_id), JSON.stringify(settings), created, ts, remoteRev]
+      );
+      return 'applied';
+    }
+    case 'map_features': {
+      const geometry = coercePayload(row.geojson);
+      const type = geometry.type;
+      // Not a point or a line: retrying cannot fix it.
+      if (type !== 'Point' && type !== 'LineString') return 'skipped';
+      await db.runAsync(
+        `INSERT INTO map_features (
+          id, account_id, site_id, planteur_id, parcelle_id, feature_type, label, geojson,
+          accuracy_m, altitude_m, captured_at, author_id, status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          site_id = excluded.site_id,
+          planteur_id = excluded.planteur_id,
+          parcelle_id = excluded.parcelle_id,
+          feature_type = excluded.feature_type,
+          label = excluded.label,
+          geojson = excluded.geojson,
+          accuracy_m = excluded.accuracy_m,
+          altitude_m = excluded.altitude_m,
+          captured_at = excluded.captured_at,
+          status = excluded.status,
+          updated_at = excluded.updated_at,
+          revision = excluded.revision`,
+        [
+          id,
+          ownerAccount,
+          bind(row.site_id),
+          bind(row.planteur_id),
+          bind(row.parcelle_id),
+          String(row.feature_type ?? 'autre'),
+          String(row.label ?? ''),
+          JSON.stringify(geometry),
+          bind(row.accuracy_m),
+          bind(row.altitude_m),
+          bind(row.captured_at),
+          String(payload.authorId ?? ownerAccount),
+          String(row.status ?? 'active'),
+          created,
+          ts,
+          remoteRev,
+        ]
+      );
+      return 'applied';
+    }
     default: {
       // Payload-only entities: skip deep local schema if columns diverge; still advance cursor
       return 'skipped';
@@ -872,7 +937,10 @@ export async function pullRemoteChanges(
         .limit(PULL_PAGE_SIZE);
 
       if (error) {
-        result.errors.push(`${table}: ${error.message}`);
+        // Server not migrated yet for a recent table: nothing to pull, not a sync error.
+        const missing =
+          error.code === 'PGRST205' || error.code === '42P01' || /does not exist|could not find the table/i.test(error.message);
+        if (!(missing && OPTIONAL_PULL_TABLES.has(table))) result.errors.push(`${table}: ${error.message}`);
         continue;
       }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Alert, ActivityIndicator, Image, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   AppScreen,
@@ -17,13 +17,16 @@ import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
 import {
+  absolutePathFor,
   archiveParcelle,
   canValidateMapping,
+  listAttachmentsForEntity,
   createParcelle,
   getLatestGeometry,
   getParcelleById,
   updateParcelle,
   validateParcelMapping,
+  type AttachmentRow,
   type GeometryVersion,
   type ParcelleListItem,
 } from '../../src/data';
@@ -62,6 +65,7 @@ export default function ParcelleFormScreen() {
   const [saving, setSaving] = useState(false);
   const [touchingMap, setTouchingMap] = useState(false);
   const [mapping, setMapping] = useState<ParcelleListItem | null>(null);
+  const [photos, setPhotos] = useState<AttachmentRow[]>([]);
   const [geometry, setGeometry] = useState<GeometryVersion | null>(null);
   const [validating, setValidating] = useState(false);
   const baselineRef = useRef<string | null>(null);
@@ -108,6 +112,8 @@ export default function ParcelleFormScreen() {
           setSiteId(p.siteId);
           setMapping(p);
           setGeometry(await getLatestGeometry(p.id));
+          const ph = await listAttachmentsForEntity(accountId, 'parcelle', p.id, null).catch(() => []);
+          if (alive) setPhotos(ph.filter((a) => a.mime_type?.startsWith('image/')));
           baselineRef.current = JSON.stringify({
             code: p.code,
             name: p.name,
@@ -363,6 +369,18 @@ export default function ParcelleFormScreen() {
                     ))}
                   </>
                 ) : null}
+                {photos.length > 0 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photos}>
+                    {photos.map((ph) => (
+                      <Image
+                        key={ph.id}
+                        source={{ uri: absolutePathFor(ph.relative_path) }}
+                        style={styles.photo}
+                        accessibilityLabel={ph.caption ?? 'Photo de la parcelle'}
+                      />
+                    ))}
+                  </ScrollView>
+                ) : null}
                 <SecondaryButton
                   title={geometry ? 'Refaire le relevé GPS' : 'Relever la parcelle (GPS)'}
                   onPress={openCapture}
@@ -407,6 +425,8 @@ const styles = StyleSheet.create({
     color: colors.texte,
   },
   flag: { ...typography.presets.labelSmall, color: colors.attentionFonce },
+  photos: { gap: spacing.s },
+  photo: { width: 96, height: 96, borderRadius: radius.m, backgroundColor: colors.bordure },
   hint: {
     ...typography.presets.labelSmall,
     color: colors.texteSecondaire,

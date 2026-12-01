@@ -17,12 +17,17 @@ import {
   parseParcelFeature,
   pathLengthM,
   isBackAtStart,
+  pointInRing,
+  ringOverlapM2,
   shouldAddVertex,
   shouldAutoAddVertex,
+  verticesMeta,
   type GpsFix,
   type LngLat,
+  type NeighbourPlot,
   type Vertex,
 } from './geometry';
+import { DEFAULT_MAPPING_SETTINGS } from './mappingSettings';
 
 // Daloa, Côte d'Ivoire: a typical cocoa latitude.
 const ORIGIN: LngLat = [-6.45, 6.88];
@@ -281,6 +286,87 @@ describe('capture evaluation', () => {
   it('accepts exactly 10 m', () => {
     const ev = evaluateCapture({ mode: 'walked_contour', vertices: vertices(hectareSquare, 10) }, 1);
     assert.equal(ev.ready, true);
+  });
+
+  it('accepts a weak vertex with a reason, and blocks one beyond 20 m', () => {
+    const v = vertices(hectareSquare);
+    v[1] = { ...v[1]!, accuracy: 15, justification: 'Couvert végétal dense' };
+    const justified = evaluateCapture({ mode: 'walked_contour', vertices: v }, 1);
+    assert.equal(justified.ready, true);
+    assert.equal(justified.issues.find((i) => i.code === 'weak_accuracy')?.severity, 'warning');
+
+    v[2] = { ...v[2]!, accuracy: 25 };
+    const blocked = evaluateCapture({ mode: 'walked_contour', vertices: v }, 1);
+    assert.equal(blocked.ready, false);
+    assert.ok(blocked.issues.some((i) => i.code === 'accuracy_too_low'));
+  });
+
+  it('needs a reason for a weak averaged point', () => {
+    const weak = averageFixes([fixAt(ORIGIN, 14, 0), fixAt(ORIGIN, 15, 6_000), fixAt(ORIGIN, 14, 12_000)], 20);
+    assert.equal(evaluateCapture({ mode: 'point', point: weak }, 1).ready, false);
+    const ok = evaluateCapture({ mode: 'point', point: weak, justification: 'Météo (nuages, pluie)' }, 1);
+    assert.equal(ok.ready, true);
+    assert.ok(ok.issues.some((i) => i.code === 'weak_accuracy'));
+  });
+
+  it('accepts an external receiver only when the settings allow it', () => {
+    const v = vertices(hectareSquare).map((x) => ({ ...x, mocked: true }));
+    assert.equal(evaluateCapture({ mode: 'walked_contour', vertices: v }, 1).ready, false);
+    const settings = { ...DEFAULT_MAPPING_SETTINGS, allowExternalGnss: true };
+    const ev = evaluateCapture({ mode: 'walked_contour', vertices: v }, 1, { settings });
+    assert.equal(ev.ready, true);
+    assert.ok(ev.issues.some((i) => i.code === 'external_receiver'));
+  });
+
+  it('flags an overlap with a neighbouring plot, ignoring a thin shared edge', () => {
+    const shifted = ringFromMetres([[80, 0], [180, 0], [180, 100], [80, 100]]);
+    const neighbours: NeighbourPlot[] = [
+      { id: 'n1', label: 'P-012', geometry: { type: 'Polygon', coordinates: [closeRing(shifted)] } },
+    ];
+    const ev = evaluateCapture({ mode: 'walked_contour', vertices: vertices(hectareSquare) }, 1, { neighbours });
+    assert.equal(ev.ready, true);
+    assert.equal(ev.overlaps.length, 1);
+    // 20 m × 100 m = 0.2 ha, 20 % of the plot (grid estimate).
+    assert.ok(Math.abs(ev.overlaps[0]!.overlapHa - 0.2) < 0.01);
+    assert.ok(Math.abs(ev.overlaps[0]!.overlapPct - 20) < 1);
+    assert.ok(ev.issues.some((i) => i.code === 'overlaps_neighbour' && i.severity === 'warning'));
+
+    const touching = ringFromMetres([[99.5, 0], [200, 0], [200, 100], [99.5, 100]]);
+    const edge = evaluateCapture({ mode: 'walked_contour', vertices: vertices(hectareSquare) }, 1, {
+      neighbours: [{ id: 'n2', label: 'P-013', geometry: { type: 'Polygon', coordinates: [touching] } }],
+    });
+    assert.equal(edge.overlaps.length, 0);
+
+    const apart = ringFromMetres([[300, 0], [400, 0], [400, 100], [300, 100]]);
+    assert.equal(ringOverlapM2(hectareSquare, apart), 0);
+  });
+
+  it('flags a point falling inside a mapped plot', () => {
+    const neighbours: NeighbourPlot[] = [
+      { id: 'n1', label: 'P-012', geometry: { type: 'Polygon', coordinates: [closeRing(hectareSquare)] } },
+    ];
+    const inside = averageFixes([
+      fixAt(offsetMetres(ORIGIN, 50, 50), 4, 0),
+      fixAt(offsetMetres(ORIGIN, 50, 50), 4, 12_000),
+    ]);
+    const ev = evaluateCapture({ mode: 'point', point: inside }, 1, { neighbours });
+    assert.equal(ev.overlaps.length, 1);
+    assert.equal(pointInRing(offsetMetres(ORIGIN, 150, 50), hectareSquare), false);
+  });
+
+  it('keeps the raw data of each vertex', () => {
+    const v: Vertex[] = [
+      { position: hectareSquare[0]!, accuracy: 3.24, altitude: 212.37, capturedAt: Date.UTC(2026, 11, 1, 10), source: 'auto' },
+      { position: hectareSquare[1]!, accuracy: 14, capturedAt: null, source: 'manual', justification: 'Relief' },
+      { position: hectareSquare[2]!, accuracy: null, edited: true, source: 'map' },
+      { position: hectareSquare[3]!, accuracy: 2, mocked: true },
+    ];
+    assert.deepEqual(verticesMeta(v), [
+      { t: '2026-12-01T10:00:00.000Z', acc: 3.2, alt: 212.4, src: 'auto' },
+      { t: null, acc: 14, alt: null, src: 'manual', why: 'Relief' },
+      { t: null, acc: null, alt: null, src: 'map' },
+      { t: null, acc: 2, alt: null, src: 'ext' },
+    ]);
   });
 
   it('flags a large gap with the declared area as a warning only', () => {

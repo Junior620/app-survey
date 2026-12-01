@@ -6,6 +6,8 @@
  * the authalic latitude), so they hold at any latitude without a basemap or a library.
  */
 
+import { DEFAULT_MAPPING_SETTINGS, accuracyLevel, type MappingSettings } from './mappingSettings';
+
 export type LngLat = [number, number];
 
 /** One position reported by the GPS. */
@@ -15,7 +17,9 @@ export type GpsFix = {
   /** Horizontal accuracy in metres (68 % radius), null when the device does not report it. */
   accuracy: number | null;
   timestamp: number;
-  /** Android reports positions coming from a mock-location app. */
+  /** Altitude above the WGS84 ellipsoid, in metres, when the device reports it. */
+  altitude?: number | null;
+  /** Android reports positions coming from a mock-location app (or an external GNSS receiver). */
   mocked?: boolean;
 };
 
@@ -268,6 +272,8 @@ export type AveragedPoint = {
   rejectedCount: number;
   durationMs: number;
   mocked: boolean;
+  /** Median altitude of the fixes used, when reported. */
+  altitudeM?: number | null;
 };
 
 /**
@@ -301,7 +307,14 @@ export function averageFixes(fixes: GpsFix[], maxAccuracyM = MAX_ACCURACY_M): Av
     rejectedCount: fixes.length - used.length,
     durationMs: Math.max(...times) - Math.min(...times),
     mocked: fixes.some((f) => f.mocked === true),
+    altitudeM: roundOrNull(median(used.map((f) => f.altitude).filter((a): a is number => a != null)), 1),
   };
+}
+
+function roundOrNull(v: number | null | undefined, decimals: number): number | null {
+  if (v == null || !Number.isFinite(v)) return null;
+  const k = Math.pow(10, decimals);
+  return Math.round(v * k) / k;
 }
 
 /** Walked contour: should this fix become the next vertex? */
@@ -368,7 +381,10 @@ export type IssueCode =
   | 'mocked_location'
   | 'polygon_required'
   | 'area_gap'
-  | 'drawn_on_map';
+  | 'drawn_on_map'
+  | 'weak_accuracy'
+  | 'overlaps_neighbour'
+  | 'external_receiver';
 
 export type CaptureIssue = {
   code: IssueCode;
@@ -377,17 +393,40 @@ export type CaptureIssue = {
   message: string;
 };
 
+export type VertexSource = 'auto' | 'manual' | 'map';
+
 export type Vertex = {
   position: LngLat;
   accuracy: number | null;
   mocked?: boolean;
   /** Placed or moved by hand on the map: no GPS accuracy, checked by the validator instead. */
   edited?: boolean;
+  /** Raw capture data, kept as proof of collection. */
+  altitude?: number | null;
+  /** Epoch milliseconds of the GPS fix (or of the tap, for a vertex placed on the map). */
+  capturedAt?: number | null;
+  source?: VertexSource;
+  /** Taken with a weak accuracy, with the agent's reason. */
+  justification?: string | null;
 };
 
 export type CaptureDraft =
-  | { mode: 'point'; point: AveragedPoint | null }
+  | { mode: 'point'; point: AveragedPoint | null; justification?: string | null }
   | { mode: ContourMode; vertices: Vertex[] };
+
+/** A mapped neighbouring plot, to detect overlaps. */
+export type NeighbourPlot = {
+  id: string;
+  label: string;
+  geometry: { type: 'Point'; coordinates: LngLat } | { type: 'Polygon'; coordinates: LngLat[][] };
+};
+
+export type OverlapHit = { id: string; label: string; overlapHa: number; overlapPct: number };
+
+export type EvaluateOptions = {
+  settings?: MappingSettings;
+  neighbours?: NeighbourPlot[];
+};
 
 export type CaptureEvaluation = {
   issues: CaptureIssue[];
@@ -399,19 +438,161 @@ export type CaptureEvaluation = {
   /** Measured vs declared, signed: 0.5 = measured 50 % above declared. */
   areaGapRatio: number | null;
   accuracyM: number | null;
+  /** Neighbouring plots this capture overlaps (or falls in, for a point). */
+  overlaps: OverlapHit[];
 };
 
 const fmt = (v: number, digits = 1) => v.toFixed(digits).replace('.', ',');
 
+// --- Overlaps with neighbouring plots ------------------------------------------------------
+
+function pointInPolygonXY(p: Vec, poly: Vec[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** True if a position lies inside a ring (WGS84, open or closed). */
+export function pointInRing(point: LngLat, ring: LngLat[]): boolean {
+  const pts = openRing(ring);
+  if (pts.length < 3) return false;
+  const project = makeLocalProjection(pts[0]!);
+  return pointInPolygonXY(project(point), pts.map(project));
+}
+
+const OVERLAP_GRID = 80;
+
+/**
+ * Area shared by two rings, in square metres. Exact detection (crossing edges, vertex inside),
+ * area estimated on an 80×80 grid over the common bounding box: a few % of error, enough to
+ * flag an overlap to the validator.
+ */
+export function ringOverlapM2(a: LngLat[], b: LngLat[]): number {
+  const pa = openRing(a);
+  const pb = openRing(b);
+  if (pa.length < 3 || pb.length < 3) return 0;
+  const project = makeLocalProjection(pa[0]!);
+  const xa = pa.map(project);
+  const xb = pb.map(project);
+  const box = (xy: Vec[]) => ({
+    minX: Math.min(...xy.map((p) => p[0])),
+    maxX: Math.max(...xy.map((p) => p[0])),
+    minY: Math.min(...xy.map((p) => p[1])),
+    maxY: Math.max(...xy.map((p) => p[1])),
+  });
+  const ba = box(xa);
+  const bb = box(xb);
+  const minX = Math.max(ba.minX, bb.minX);
+  const maxX = Math.min(ba.maxX, bb.maxX);
+  const minY = Math.max(ba.minY, bb.minY);
+  const maxY = Math.min(ba.maxY, bb.maxY);
+  if (minX >= maxX || minY >= maxY) return 0;
+
+  let touching = xa.some((p) => pointInPolygonXY(p, xb)) || xb.some((p) => pointInPolygonXY(p, xa));
+  for (let i = 0; !touching && i < xa.length; i += 1) {
+    for (let j = 0; j < xb.length; j += 1) {
+      if (segmentsIntersect(xa[i]!, xa[(i + 1) % xa.length]!, xb[j]!, xb[(j + 1) % xb.length]!, 1e-6)) {
+        touching = true;
+        break;
+      }
+    }
+  }
+  if (!touching) return 0;
+
+  const dx = (maxX - minX) / OVERLAP_GRID;
+  const dy = (maxY - minY) / OVERLAP_GRID;
+  let hits = 0;
+  for (let i = 0; i < OVERLAP_GRID; i += 1) {
+    for (let j = 0; j < OVERLAP_GRID; j += 1) {
+      const p: Vec = [minX + (i + 0.5) * dx, minY + (j + 0.5) * dy];
+      if (pointInPolygonXY(p, xa) && pointInPolygonXY(p, xb)) hits += 1;
+    }
+  }
+  return hits * dx * dy;
+}
+
+/**
+ * Neighbouring plots a capture overlaps. Polygon vs polygon: shared area, ignored under
+ * `tolerancePct` of the capture's area (GPS jitter along a shared edge). Point vs polygon (either
+ * way): the point lying inside the other plot.
+ */
+export function findOverlaps(
+  capture: { type: 'Point'; position: LngLat } | { type: 'Polygon'; ring: LngLat[] },
+  neighbours: NeighbourPlot[],
+  tolerancePct = DEFAULT_MAPPING_SETTINGS.overlapTolerancePct
+): OverlapHit[] {
+  const hits: OverlapHit[] = [];
+  for (const n of neighbours) {
+    const g = n.geometry;
+    if (capture.type === 'Point') {
+      if (g.type === 'Polygon' && pointInRing(capture.position, g.coordinates[0] ?? [])) {
+        hits.push({ id: n.id, label: n.label, overlapHa: 0, overlapPct: 100 });
+      }
+      continue;
+    }
+    if (capture.ring.length < 3) continue;
+    if (g.type === 'Point') {
+      if (pointInRing(g.coordinates, capture.ring)) hits.push({ id: n.id, label: n.label, overlapHa: 0, overlapPct: 0 });
+      continue;
+    }
+    const own = ellipsoidalAreaM2(capture.ring);
+    const shared = ringOverlapM2(capture.ring, g.coordinates[0] ?? []);
+    if (shared <= 0 || own <= 0) continue;
+    const pct = (shared / own) * 100;
+    if (pct < tolerancePct) continue;
+    hits.push({
+      id: n.id,
+      label: n.label,
+      overlapHa: Math.round((shared / 10_000) * 10_000) / 10_000,
+      overlapPct: Math.round(pct * 10) / 10,
+    });
+  }
+  return hits;
+}
+
+function overlapMessage(hit: OverlapHit, isPoint: boolean): string {
+  if (isPoint) return `Le point tombe dans la parcelle ${hit.label}, déjà relevée.`;
+  if (hit.overlapHa === 0) return `La parcelle ${hit.label} (relevée par un point) se trouve dans ce contour.`;
+  return `Chevauche la parcelle ${hit.label} sur ${fmt(hit.overlapHa, 2)} ha (${fmt(hit.overlapPct, 0)} %).`;
+}
+
+// --- Rules -----------------------------------------------------------------------------------
+
 /** Applies every rule to a capture in progress or finished. */
 export function evaluateCapture(
   draft: CaptureDraft,
-  declaredHa: number | null | undefined
+  declaredHa: number | null | undefined,
+  options: EvaluateOptions = {}
 ): CaptureEvaluation {
+  const s = options.settings ?? DEFAULT_MAPPING_SETTINGS;
   const issues: CaptureIssue[] = [];
   let areaHa: number | null = null;
   let accuracyM: number | null = null;
   let storable = true;
+  let overlaps: OverlapHit[] = [];
+
+  const mockedIssue = () => {
+    if (s.allowExternalGnss) {
+      issues.push({
+        code: 'external_receiver',
+        severity: 'warning',
+        message: 'Positions fournies par un récepteur GNSS externe (position fictive Android).',
+      });
+    } else {
+      issues.push({
+        code: 'mocked_location',
+        severity: 'error',
+        message: 'Position simulée détectée (application de fausse localisation).',
+      });
+      storable = false;
+    }
+  };
 
   if (draft.mode === 'point') {
     const p = draft.point;
@@ -423,24 +604,42 @@ export function evaluateCapture(
         areaHa: null,
         areaGapRatio: null,
         accuracyM: null,
+        overlaps: [],
       };
     }
     accuracyM = p.accuracyM;
-    if (p.durationMs < POINT_MIN_DURATION_MS) {
+    if (p.durationMs < s.pointMinS * 1000) {
       issues.push({
         code: 'point_too_short',
         severity: 'error',
-        message: `Mesure trop courte : ${Math.round(p.durationMs / 1000)} s (minimum ${POINT_MIN_DURATION_MS / 1000} s).`,
+        message: `Mesure trop courte : ${Math.round(p.durationMs / 1000)} s (minimum ${s.pointMinS} s).`,
       });
       storable = false;
     }
-    if (p.mocked) {
+    if (p.mocked) mockedIssue();
+    const level = accuracyLevel(accuracyM, s);
+    if (level === 'unknown') {
+      issues.push({ code: 'accuracy_unknown', severity: 'error', message: 'Précision GPS inconnue.' });
+    } else if (level === 'weak') {
+      if (draft.justification) {
+        issues.push({
+          code: 'weak_accuracy',
+          severity: 'warning',
+          message: `Précision faible (${fmt(accuracyM!)} m), justifiée : ${draft.justification}.`,
+        });
+      } else {
+        issues.push({
+          code: 'accuracy_too_low',
+          severity: 'error',
+          message: `Précision ${fmt(accuracyM!)} m : au-delà de ${s.accuracyAcceptableM} m, indiquez pourquoi.`,
+        });
+      }
+    } else if (level === 'blocked') {
       issues.push({
-        code: 'mocked_location',
+        code: 'accuracy_too_low',
         severity: 'error',
-        message: 'Position simulée détectée (application de fausse localisation).',
+        message: `Précision ${fmt(accuracyM!)} m : il faut ${s.accuracyWeakM} m ou mieux. Attendez un meilleur signal, à découvert si possible.`,
       });
-      storable = false;
     }
     if (declaredHa != null && declaredHa >= EUDR_POLYGON_THRESHOLD_HA) {
       issues.push({
@@ -448,6 +647,9 @@ export function evaluateCapture(
         severity: 'error',
         message: `Parcelle déclarée à ${fmt(declaredHa, 2)} ha : le contour est obligatoire à partir de ${EUDR_POLYGON_THRESHOLD_HA} ha.`,
       });
+    }
+    if (options.neighbours?.length) {
+      overlaps = findOverlaps({ type: 'Point', position: p.position }, options.neighbours, s.overlapTolerancePct);
     }
   } else {
     const vertices = draft.vertices;
@@ -469,6 +671,9 @@ export function evaluateCapture(
         });
         storable = false;
       }
+      if (options.neighbours?.length) {
+        overlaps = findOverlaps({ type: 'Polygon', ring }, options.neighbours, s.overlapTolerancePct);
+      }
     }
     const gpsVertices = vertices.filter((v) => !v.edited);
     const accuracies = gpsVertices.map((v) => v.accuracy);
@@ -488,14 +693,7 @@ export function evaluateCapture(
         message: `${editedCount} sommet(s) placé(s) ou déplacé(s) à la main sur la carte.`,
       });
     }
-    if (gpsVertices.some((v) => v.mocked)) {
-      issues.push({
-        code: 'mocked_location',
-        severity: 'error',
-        message: 'Position simulée détectée (application de fausse localisation).',
-      });
-      storable = false;
-    }
+    if (gpsVertices.some((v) => v.mocked)) mockedIssue();
     if (known.length < accuracies.length) {
       issues.push({
         code: 'accuracy_unknown',
@@ -503,22 +701,38 @@ export function evaluateCapture(
         message: 'Précision inconnue pour certains sommets.',
       });
     }
+    const levels = gpsVertices.map((v) => ({ v, level: accuracyLevel(v.accuracy, s) }));
+    const blocked = levels.filter((x) => x.level === 'blocked').length;
+    const weak = levels.filter((x) => x.level === 'weak');
+    const unjustified = weak.filter((x) => !x.v.justification).length;
+    if (blocked > 0 || unjustified > 0) {
+      issues.push({
+        code: 'accuracy_too_low',
+        severity: 'error',
+        message:
+          blocked > 0
+            ? `${blocked} sommet(s) au-delà de ${s.accuracyWeakM} m de précision : reprenez-les avec un meilleur signal.`
+            : `${unjustified} sommet(s) entre ${s.accuracyAcceptableM} et ${s.accuracyWeakM} m sans justification.`,
+      });
+    } else if (weak.length > 0) {
+      issues.push({
+        code: 'weak_accuracy',
+        severity: 'warning',
+        message: `${weak.length} sommet(s) pris avec une précision faible, justifiée (${[
+          ...new Set(weak.map((x) => x.v.justification)),
+        ].join(', ')}).`,
+      });
+    }
   }
 
-  if (accuracyM == null && draft.mode === 'point') {
-    issues.push({ code: 'accuracy_unknown', severity: 'error', message: 'Précision GPS inconnue.' });
-  } else if (accuracyM != null && accuracyM > MAX_ACCURACY_M) {
-    issues.push({
-      code: 'accuracy_too_low',
-      severity: 'error',
-      message: `Précision ${fmt(accuracyM)} m : il faut ${MAX_ACCURACY_M} m ou mieux. Attendez un meilleur signal, à découvert si possible.`,
-    });
+  for (const hit of overlaps) {
+    issues.push({ code: 'overlaps_neighbour', severity: 'warning', message: overlapMessage(hit, draft.mode === 'point') });
   }
 
   let areaGapRatio: number | null = null;
   if (areaHa != null && declaredHa != null && declaredHa > 0) {
     areaGapRatio = (areaHa - declaredHa) / declaredHa;
-    if (Math.abs(areaGapRatio) > AREA_GAP_RATIO) {
+    if (Math.abs(areaGapRatio) > s.areaGapPct / 100) {
       issues.push({
         code: 'area_gap',
         severity: 'warning',
@@ -534,6 +748,7 @@ export function evaluateCapture(
     areaHa,
     areaGapRatio,
     accuracyM,
+    overlaps,
   };
 }
 
@@ -551,6 +766,33 @@ export type ParcelFeature = {
   geometry: { type: 'Point'; coordinates: LngLat } | { type: 'Polygon'; coordinates: LngLat[][] };
   properties: Record<string, unknown>;
 };
+
+/**
+ * Raw data of each vertex, in ring order (closing vertex not repeated): kept as proof of
+ * collection and exported to CSV. `src`: auto (GPS, automatic), manual (GPS, on tap), map
+ * (placed on the imagery), ext (external GNSS receiver).
+ */
+export type VertexMeta = {
+  t: string | null;
+  acc: number | null;
+  alt: number | null;
+  src: VertexSource | 'ext';
+  why?: string;
+};
+
+export function verticesMeta(vertices: Vertex[]): VertexMeta[] {
+  return vertices.map((v) => {
+    const src: VertexMeta['src'] = v.edited ? 'map' : v.mocked ? 'ext' : (v.source ?? 'auto');
+    const meta: VertexMeta = {
+      t: v.capturedAt != null && Number.isFinite(v.capturedAt) ? new Date(v.capturedAt).toISOString() : null,
+      acc: v.edited ? null : roundOrNull(v.accuracy, 1),
+      alt: v.edited ? null : roundOrNull(v.altitude, 1),
+      src,
+    };
+    if (v.justification) meta.why = v.justification;
+    return meta;
+  });
+}
 
 /** GeoJSON Feature stored in `geometry_versions.geojson` (WGS84, 6 decimals, ring closed). */
 export function buildParcelFeature(
@@ -576,6 +818,8 @@ export function buildParcelFeature(
         spread_m: Math.round(p.spreadM * 10) / 10,
         sample_count: p.sampleCount,
         duration_s: Math.round(p.durationMs / 1000),
+        altitude_m: p.altitudeM ?? null,
+        accuracy_justification: draft.justification ?? null,
         flags,
       },
     };
@@ -595,6 +839,7 @@ export function buildParcelFeature(
       vertex_count: ring.length - 1,
       edited_vertex_count: draft.vertices.filter((v) => v.edited).length,
       perimeter_m: Math.round(pathLengthM(ring, true)),
+      vertices_meta: verticesMeta(draft.vertices),
       flags,
     },
   };

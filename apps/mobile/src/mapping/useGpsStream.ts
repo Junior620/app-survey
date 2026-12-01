@@ -11,11 +11,12 @@ export type GpsState =
   | 'watching'
   | 'error';
 
-function toFix(loc: Location.LocationObject): GpsFix {
+export function toFix(loc: Location.LocationObject): GpsFix {
   return {
     latitude: loc.coords.latitude,
     longitude: loc.coords.longitude,
     accuracy: loc.coords.accuracy ?? null,
+    altitude: loc.coords.altitude ?? null,
     timestamp: loc.timestamp,
     mocked: loc.mocked === true,
   };

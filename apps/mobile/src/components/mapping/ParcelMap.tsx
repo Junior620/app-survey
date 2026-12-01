@@ -14,6 +14,16 @@ export type MapPlot = {
   label: string;
   mappingStatus: string;
   feature: ParcelFeature;
+  /** Overrides the status colour (e.g. red for a plot the capture overlaps). */
+  color?: string;
+};
+
+/** Point of interest or track shown on the map (house, water point, path...). */
+export type MapPoi = {
+  id: string;
+  label: string;
+  color: string;
+  geometry: { type: 'Point'; coordinates: LngLat } | { type: 'LineString'; coordinates: LngLat[] };
 };
 
 export type MapTrace = {
@@ -29,6 +39,8 @@ export type ParcelMapProps = {
   height?: number | 'fill';
   plots?: MapPlot[];
   onPlotPress?: (id: string) => void;
+  pois?: MapPoi[];
+  onPoiPress?: (id: string) => void;
   trace?: MapTrace | null;
   /** Live GPS position with its accuracy radius. */
   current?: { position: LngLat; accuracy: number | null } | null;
@@ -82,8 +94,20 @@ function plotsCollection(plots: MapPlot[]): FC {
       properties: {
         id: p.id,
         label: p.label,
-        color: PLOT_STATUS_COLOR[p.mappingStatus] ?? colors.horsLigne,
+        color: p.color ?? PLOT_STATUS_COLOR[p.mappingStatus] ?? colors.horsLigne,
       },
+    })),
+  };
+}
+
+function poisCollection(pois: MapPoi[]): FC {
+  return {
+    type: 'FeatureCollection',
+    features: pois.map((p) => ({
+      type: 'Feature',
+      id: p.id,
+      geometry: p.geometry as GeoJSON.Geometry,
+      properties: { id: p.id, label: p.label, color: p.color },
     })),
   };
 }
@@ -225,6 +249,7 @@ export function ParcelMap(props: ParcelMapProps) {
   const basemap = resolveBasemap(basemapId, layers);
   const mapStyle = useMemo(() => rasterStyle(basemap), [basemap]);
   const plots = useMemo(() => plotsCollection(props.plots ?? []), [props.plots]);
+  const pois = useMemo(() => poisCollection(props.pois ?? []), [props.pois]);
   const trace = useMemo(() => traceCollection(props.trace), [props.trace]);
   const live = useMemo(() => currentCollection(props.current), [props.current]);
 
@@ -348,6 +373,42 @@ export function ParcelMap(props: ParcelMapProps) {
               filter={['==', ['geometry-type'], 'Point']}
               paint={{
                 'circle-radius': 7,
+                'circle-color': ['get', 'color'],
+                'circle-stroke-color': '#FFFFFF',
+                'circle-stroke-width': 2,
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
+
+        {props.pois?.length ? (
+          <GeoJSONSource
+            id="pois"
+            data={pois}
+            onPress={
+              props.onPoiPress
+                ? (e) => {
+                    const id = e.nativeEvent.features?.[0]?.properties?.id;
+                    if (typeof id === 'string') {
+                      haptics.selection();
+                      props.onPoiPress?.(id);
+                    }
+                  }
+                : undefined
+            }
+          >
+            <Layer
+              id="pois-line"
+              type="line"
+              filter={['==', ['geometry-type'], 'LineString']}
+              paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1] }}
+            />
+            <Layer
+              id="pois-point"
+              type="circle"
+              filter={['==', ['geometry-type'], 'Point']}
+              paint={{
+                'circle-radius': 6,
                 'circle-color': ['get', 'color'],
                 'circle-stroke-color': '#FFFFFF',
                 'circle-stroke-width': 2,

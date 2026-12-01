@@ -452,6 +452,34 @@ async function pushOne(
     return;
   }
 
+  if (entityType === 'mapping_settings') {
+    await upsertMirror('mapping_settings', {
+      ...base,
+      id: String(payload.cooperativeId ?? cooperativeId),
+      cooperative_id: String(payload.cooperativeId ?? cooperativeId),
+      payload: payload.settings ?? {},
+    });
+    return;
+  }
+
+  if (entityType === 'map_feature') {
+    await upsertMirror('map_features', {
+      ...base,
+      site_id: payload.siteId ?? null,
+      planteur_id: payload.planteurId ?? null,
+      parcelle_id: payload.parcelleId ?? null,
+      feature_type: String(payload.featureType ?? 'autre'),
+      label: String(payload.label ?? ''),
+      geojson: payload.geometry ?? null,
+      accuracy_m: payload.accuracyM ?? null,
+      altitude_m: payload.altitudeM ?? null,
+      captured_at: payload.capturedAt ?? null,
+      status: row.operation === 'delete' || row.operation === 'archive' ? 'archived' : String(payload.status ?? 'active'),
+      payload,
+    });
+    return;
+  }
+
   const table = MIRROR_TABLE_BY_ENTITY[entityType];
   if (!table) {
     await upsertMirror('outbox_ingest', {

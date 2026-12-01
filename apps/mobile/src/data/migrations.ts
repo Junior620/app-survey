@@ -3,7 +3,7 @@ import type { AppDatabase } from './db';
 import { runTransaction } from './sqliteQueue';
 
 /** Schema migrations only — never seed sample data here. */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 export async function runMigrations(db: AppDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -690,6 +690,55 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
           ON geometry_versions(parcelle_id, created_at);
       `);
       await tx.execAsync(`PRAGMA user_version = 11`);
+    });
+  }
+
+  if (version < 12) {
+    // Field mapping like GPS Waypoints: capture drafts (survive a crash or a closed app), the
+    // cooperative's mapping settings, and points of interest / tracks shared with the site.
+    await runTransaction(db, async (tx) => {
+      await tx.execAsync(`
+        CREATE TABLE IF NOT EXISTS mapping_drafts (
+          parcelle_id TEXT PRIMARY KEY NOT NULL,
+          account_id TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          draft_json TEXT NOT NULL,
+          started_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS mapping_settings (
+          id TEXT PRIMARY KEY NOT NULL,
+          account_id TEXT NOT NULL,
+          cooperative_id TEXT,
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          revision INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS map_features (
+          id TEXT PRIMARY KEY NOT NULL,
+          account_id TEXT NOT NULL,
+          site_id TEXT,
+          planteur_id TEXT,
+          parcelle_id TEXT,
+          feature_type TEXT NOT NULL,
+          label TEXT NOT NULL DEFAULT '',
+          geojson TEXT NOT NULL,
+          accuracy_m REAL,
+          altitude_m REAL,
+          captured_at TEXT,
+          author_id TEXT,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          revision INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS idx_map_features_site ON map_features(site_id, status);
+        CREATE INDEX IF NOT EXISTS idx_map_features_planteur ON map_features(planteur_id, status);
+      `);
+      await tx.execAsync(`PRAGMA user_version = 12`);
     });
   }
 }

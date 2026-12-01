@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
@@ -11,18 +12,30 @@ import {
 } from '../../src/components/common';
 import { ParcelTracePreview } from '../../src/components/mapping/ParcelTracePreview';
 import { ParcelMap, type MapPlot } from '../../src/components/mapping/ParcelMap';
+import { AccuracyGauge } from '../../src/components/mapping/AccuracyGauge';
+import { WeakAccuracyPrompt } from '../../src/components/mapping/WeakAccuracyPrompt';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
-import { getParcelleById, listSiteMapPlots, saveParcelCapture, type ParcelleListItem } from '../../src/data';
+import {
+  deleteMappingDraft,
+  getMappingDraft,
+  getParcelleById,
+  listAttachmentsForEntity,
+  listSiteMapPlots,
+  saveAttachmentFromUri,
+  saveMappingDraft,
+  saveParcelCapture,
+  type ParcelleListItem,
+} from '../../src/data';
+import { formatClock, formatDuration, type StoredCaptureDraft } from '../../src/mapping/captureDraft';
+import { accuracyLevel } from '../../src/mapping/mappingSettings';
+import { useMappingSettings } from '../../src/mapping/useMappingSettings';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import {
   DEFAULT_VERTEX_SPACING_M,
   EUDR_POLYGON_THRESHOLD_HA,
-  MAX_ACCURACY_M,
   MIN_POLYGON_VERTICES,
-  POINT_MAX_DURATION_MS,
-  POINT_MIN_DURATION_MS,
   averageFixes,
   cleanContour,
   defaultCaptureMode,
@@ -37,6 +50,7 @@ import {
   type CaptureMode,
   type GpsFix,
   type LngLat,
+  type NeighbourPlot,
   type Vertex,
 } from '../../src/mapping/geometry';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
@@ -64,6 +78,9 @@ export default function ParcelleMappingScreen() {
   const { parcelleId } = useLocalSearchParams<{ parcelleId: string }>();
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
+  const settings = useMappingSettings();
+  const pointMinMs = settings.pointMinS * 1000;
+  const pointMaxMs = settings.pointMaxS * 1000;
 
   const [parcelle, setParcelle] = useState<ParcelleListItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,6 +100,12 @@ export default function ParcelleMappingScreen() {
   const [autoKind, setAutoKind] = useState<AutoKind>('distance');
   const [intervalS, setIntervalS] = useState(DEFAULT_INTERVAL_S);
   const [autoPaused, setAutoPaused] = useState(false);
+  /** When the walk started (kept across pauses and resumes), for the timer. */
+  const [contourStartedAt, setContourStartedAt] = useState<number | null>(null);
+  const [pointJustification, setPointJustification] = useState<string | null>(null);
+  /** A weak fix waiting for the agent's reason (manual vertex), or the averaged point. */
+  const [weakPrompt, setWeakPrompt] = useState<{ fix: GpsFix } | { point: true } | null>(null);
+  const [photoCount, setPhotoCount] = useState(0);
 
   // Map
   const [neighbours, setNeighbours] = useState<MapPlot[]>([]);
@@ -97,8 +120,8 @@ export default function ParcelleMappingScreen() {
   modeRef.current = mode;
   const rule: AutoVertexRule =
     autoKind === 'distance' ? { kind: 'distance', spacingM } : { kind: 'time', intervalS };
-  const autoRef = useRef({ on: autoVertices && !autoPaused, rule });
-  autoRef.current = { on: autoVertices && !autoPaused, rule };
+  const autoRef = useRef({ on: autoVertices && !autoPaused, rule, maxAccuracyM: settings.accuracyAcceptableM });
+  autoRef.current = { on: autoVertices && !autoPaused, rule, maxAccuracyM: settings.accuracyAcceptableM };
   const verticesRef = useRef(vertices);
   verticesRef.current = vertices;
   /** When the last vertex was added, for the time-based rule. */
@@ -116,9 +139,16 @@ export default function ParcelleMappingScreen() {
     const prev = verticesRef.current;
     const lastPos = prev[prev.length - 1]?.position;
     const last = lastPos ? { position: lastPos, at: lastVertexAtRef.current } : null;
-    if (!shouldAutoAddVertex(last, fix, autoRef.current.rule)) return;
+    if (!shouldAutoAddVertex(last, fix, autoRef.current.rule, autoRef.current.maxAccuracyM)) return;
     lastVertexAtRef.current = fix.timestamp;
-    const vertex: Vertex = { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, mocked: fix.mocked };
+    const vertex: Vertex = {
+      position: [fix.longitude, fix.latitude],
+      accuracy: fix.accuracy,
+      mocked: fix.mocked,
+      altitude: fix.altitude ?? null,
+      capturedAt: fix.timestamp,
+      source: 'auto',
+    };
     verticesRef.current = [...prev, vertex];
     setVertices((v) => [...v, vertex]);
   }, []);
@@ -145,6 +175,11 @@ export default function ParcelleMappingScreen() {
                 .filter((x) => x.id !== p.id && x.feature)
                 .map((x) => ({ id: x.id, label: x.code, mappingStatus: x.mappingStatus, feature: x.feature! }))
             );
+            const photos = await listAttachmentsForEntity(accountId, 'parcelle', p.id, null).catch(() => []);
+            if (alive) setPhotoCount(photos.length);
+            // A walk interrupted earlier (app closed, crash, battery): offer to resume it.
+            const saved = await getMappingDraft(p.id).catch(() => null);
+            if (alive && saved && phaseRef.current === 'ready') offerResume(saved);
           }
         } finally {
           if (alive) setLoading(false);
@@ -174,13 +209,20 @@ export default function ParcelleMappingScreen() {
     const t = setInterval(() => {
       const n = Date.now();
       setNow(n);
-      if (n - startedAt >= POINT_MAX_DURATION_MS) {
+      if (n - startedAt >= pointMaxMs) {
         haptics.notificationSuccess();
         setPhase('review');
       }
     }, 250);
     return () => clearInterval(t);
-  }, [phase, mode, startedAt]);
+  }, [phase, mode, startedAt, pointMaxMs]);
+
+  // Walk timer.
+  useEffect(() => {
+    if (phase !== 'recording' || mode === 'point') return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [phase, mode]);
 
   // Leaving the app interrupts the GPS: a point restarts, a contour keeps its vertices.
   useEffect(() => {
@@ -192,14 +234,104 @@ export default function ParcelleMappingScreen() {
     }
   }, [gps.interrupted, phase, mode]);
 
-  const declared = parcelle?.superficieDeclareeHa ?? null;
-  const averaged = useMemo(() => averageFixes(fixes), [fixes]);
-  const draft: CaptureDraft = useMemo(
-    () => (mode === 'point' ? { mode, point: averaged } : { mode, vertices }),
-    [mode, averaged, vertices]
+  // --- Draft of the walk, saved on the phone so a closed app or a crash loses nothing.
+  const storedDraft: StoredCaptureDraft | null = useMemo(() => {
+    if (mode === 'point' || phase === 'ready' || vertices.length === 0) return null;
+    return {
+      v: 1,
+      mode,
+      vertices,
+      autoVertices,
+      autoKind,
+      spacingM,
+      intervalS,
+      startedAt: contourStartedAt ?? Date.now(),
+      lastVertexAt: lastVertexAtRef.current,
+    };
+  }, [mode, phase, vertices, autoVertices, autoKind, spacingM, intervalS, contourStartedAt]);
+  const storedDraftRef = useRef(storedDraft);
+  storedDraftRef.current = storedDraft;
+
+  useEffect(() => {
+    if (!storedDraft || !parcelleId || leavingRef.current) return;
+    const t = setTimeout(() => void saveMappingDraft(accountId, parcelleId, storedDraft).catch(() => undefined), 1500);
+    return () => clearTimeout(t);
+  }, [storedDraft, accountId, parcelleId]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      const d = storedDraftRef.current;
+      if (next !== 'active' && d && parcelleId && !leavingRef.current) {
+        void saveMappingDraft(accountId, parcelleId, d).catch(() => undefined);
+      }
+    });
+    return () => sub.remove();
+  }, [accountId, parcelleId]);
+
+  function offerResume(saved: StoredCaptureDraft) {
+    Alert.alert(
+      'Relevé en cours',
+      `Un relevé commencé à ${formatClock(saved.startedAt)} n’est pas terminé (${saved.vertices.length} points). Le reprendre ?`,
+      [
+        {
+          text: 'Recommencer',
+          style: 'destructive',
+          onPress: () => {
+            if (parcelleId) void deleteMappingDraft(parcelleId).catch(() => undefined);
+          },
+        },
+        {
+          text: 'Reprendre',
+          onPress: () => {
+            setMode(saved.mode);
+            setVertices(saved.vertices);
+            setAutoVertices(saved.autoVertices);
+            setAutoKind(saved.autoKind);
+            setSpacingM(saved.spacingM);
+            setIntervalS(saved.intervalS);
+            setContourStartedAt(saved.startedAt);
+            lastVertexAtRef.current = saved.lastVertexAt;
+            backAtStartAskedRef.current = false;
+            setAutoPaused(false);
+            setFitKey((k) => k + 1);
+            setPhase('recording');
+          },
+        },
+      ]
+    );
+  }
+
+  // Default automatic rule from the cooperative's settings, until the agent changes it.
+  const settingsAppliedRef = useRef(false);
+  useEffect(() => {
+    if (settingsAppliedRef.current || phase !== 'ready' || vertices.length > 0) return;
+    setAutoKind(settings.autoKind);
+    setSpacingM(settings.autoDistanceM);
+    setIntervalS(settings.autoIntervalS);
+  }, [settings, phase, vertices.length]);
+
+  const neighbourPlots: NeighbourPlot[] = useMemo(
+    () => neighbours.map((n) => ({ id: n.id, label: n.label, geometry: n.feature.geometry })),
+    [neighbours]
   );
-  const evaluation = useMemo(() => evaluateCapture(draft, declared), [draft, declared]);
-  const elapsed = startedAt == null ? 0 : Math.min(now - startedAt, POINT_MAX_DURATION_MS);
+
+  const declared = parcelle?.superficieDeclareeHa ?? null;
+  const averaged = useMemo(() => averageFixes(fixes, settings.accuracyAcceptableM), [fixes, settings.accuracyAcceptableM]);
+  const draft: CaptureDraft = useMemo(
+    () =>
+      mode === 'point' ? { mode, point: averaged, justification: pointJustification } : { mode, vertices },
+    [mode, averaged, vertices, pointJustification]
+  );
+  const evaluation = useMemo(
+    () => evaluateCapture(draft, declared, { settings, neighbours: neighbourPlots }),
+    [draft, declared, settings, neighbourPlots]
+  );
+  const overlapIds = useMemo(() => new Set(evaluation.overlaps.map((o) => o.id)), [evaluation.overlaps]);
+  const mapPlots = useMemo(
+    () => neighbours.map((n) => (overlapIds.has(n.id) ? { ...n, color: colors.erreur } : n)),
+    [neighbours, overlapIds]
+  );
+  const elapsed = startedAt == null ? 0 : Math.min(now - startedAt, pointMaxMs);
   // The 10 s rule is checked on the span between the first and last fix, not the wall clock.
   const sampledMs = averaged?.durationMs ?? 0;
   const ring = useMemo(() => vertices.map((v) => v.position), [vertices]);
@@ -220,6 +352,9 @@ export default function ParcelleMappingScreen() {
   const reset = () => {
     setFixes([]);
     setStartedAt(null);
+    setContourStartedAt(null);
+    setPointJustification(null);
+    if (parcelleId) void deleteMappingDraft(parcelleId).catch(() => undefined);
     setVertices([]);
     setSelectedVertex(null);
     setPhase('ready');
@@ -236,9 +371,30 @@ export default function ParcelleMappingScreen() {
       setStartedAt(t);
       setNow(t);
     }
+    if (mode !== 'point') {
+      setContourStartedAt((t) => t ?? Date.now());
+      if (vertices.length === 0) lastVertexAtRef.current = 0;
+    }
     setAutoPaused(false);
     backAtStartAskedRef.current = false;
     setPhase('recording');
+  };
+
+  const pushManualVertex = (fix: GpsFix, justification: string | null) => {
+    haptics.selection();
+    lastVertexAtRef.current = fix.timestamp;
+    setVertices((prev) => [
+      ...prev,
+      {
+        position: [fix.longitude, fix.latitude],
+        accuracy: fix.accuracy,
+        mocked: fix.mocked,
+        altitude: fix.altitude ?? null,
+        capturedAt: fix.timestamp,
+        source: 'manual',
+        justification,
+      },
+    ]);
   };
 
   const addVertexHere = () => {
@@ -247,12 +403,61 @@ export default function ParcelleMappingScreen() {
       Alert.alert('Pas de position', 'Attendez la première position GPS.');
       return;
     }
-    haptics.selection();
-    lastVertexAtRef.current = fix.timestamp;
-    setVertices((prev) => [
-      ...prev,
-      { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, mocked: fix.mocked },
-    ]);
+    const level = accuracyLevel(fix.accuracy, settings);
+    if (level === 'blocked' || level === 'unknown') {
+      haptics.notificationWarning?.();
+      Alert.alert(
+        'Précision trop faible',
+        `${fix.accuracy != null ? `± ${fmtM(fix.accuracy)}` : 'Précision inconnue'} : il faut ${settings.accuracyWeakM} m ou mieux. Attendez quelques secondes, à découvert si possible.`
+      );
+      return;
+    }
+    if (level === 'weak') {
+      setWeakPrompt({ fix });
+      return;
+    }
+    pushManualVertex(fix, null);
+  };
+
+  const finishPoint = () => {
+    const level = accuracyLevel(averaged?.accuracyM ?? null, settings);
+    if (level === 'weak' && !pointJustification) {
+      setWeakPrompt({ point: true });
+      return;
+    }
+    setPhase('review');
+  };
+
+  const takePhoto = async () => {
+    if (!parcelleId) return;
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission refusée', 'Autorisez la caméra pour prendre une photo.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.6, exif: true });
+    const asset = result.canceled ? null : result.assets?.[0];
+    if (!asset) return;
+    const fix = gps.lastFix;
+    const where = fix
+      ? ` · ${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)}${fix.accuracy != null ? ` (± ${fmtM(fix.accuracy)})` : ''}`
+      : '';
+    try {
+      await saveAttachmentFromUri({
+        accountId,
+        authorId: accountId,
+        entityType: 'parcelle',
+        entityId: parcelleId,
+        sourceUri: asset.uri,
+        mimeType: asset.mimeType ?? 'image/jpeg',
+        caption: `Photo du relevé GPS${where}`,
+        capturedAt: new Date().toISOString(),
+      });
+      haptics.notificationSuccess();
+      setPhotoCount((n) => n + 1);
+    } catch (e) {
+      Alert.alert('Photo non enregistrée', e instanceof Error ? e.message : 'Erreur inconnue.');
+    }
   };
 
   const closeContour = () => {
@@ -297,7 +502,7 @@ export default function ParcelleMappingScreen() {
   // --- Vertices placed or corrected on the map (marked `edited`: no GPS accuracy).
   const addVertexAt = (position: LngLat) => {
     haptics.selection();
-    setVertices((prev) => [...prev, { position, accuracy: null, edited: true }]);
+    setVertices((prev) => [...prev, { position, accuracy: null, edited: true, source: 'map', capturedAt: Date.now() }]);
   };
 
   const onMapPress = (position: LngLat) => {
@@ -313,7 +518,9 @@ export default function ParcelleMappingScreen() {
     if (selectedVertex == null || !position) return;
     haptics.selection();
     setVertices((prev) =>
-      prev.map((v, i) => (i === selectedVertex ? { position, accuracy: null, edited: true } : v))
+      prev.map((v, i) =>
+        i === selectedVertex ? { position, accuracy: null, edited: true, source: 'map' as const, capturedAt: Date.now() } : v
+      )
     );
   };
 
@@ -328,9 +535,10 @@ export default function ParcelleMappingScreen() {
     if (!parcelleId) return;
     setSaving(true);
     try {
-      const res = await saveParcelCapture(accountId, parcelleId, draft);
+      const res = await saveParcelCapture(accountId, parcelleId, draft, { settings, neighbours: neighbourPlots });
       haptics.notificationSuccess();
       leavingRef.current = true;
+      await deleteMappingDraft(parcelleId).catch(() => undefined);
       const submitted = res.mappingStatus === 'pending_validation';
       const blocking = res.evaluation.issues.filter((i) => i.severity === 'error');
       Alert.alert(
@@ -348,7 +556,7 @@ export default function ParcelleMappingScreen() {
   };
 
   const accuracy = gps.lastFix?.accuracy ?? null;
-  const accuracyOk = accuracy != null && accuracy <= MAX_ACCURACY_M;
+  const accuracyOk = accuracy != null && accuracy <= settings.accuracyAcceptableM;
 
   const previewPositions =
     mode === 'point' ? (averaged && phase !== 'ready' ? [averaged.position] : []) : ring;
@@ -378,11 +586,20 @@ export default function ParcelleMappingScreen() {
             state={gps.state}
             accuracy={accuracy}
             accuracyOk={accuracyOk}
-            mocked={gps.lastFix?.mocked === true}
+            limitM={settings.accuracyAcceptableM}
+            mocked={gps.lastFix?.mocked === true && !settings.allowExternalGnss}
             interrupted={gps.interrupted}
             error={gps.error}
             onRetry={() => void gps.start()}
           />
+          {gps.state === 'watching' ? (
+            <View style={styles.card}>
+              <AccuracyGauge accuracyM={accuracy} settings={settings} />
+              {gps.lastFix?.mocked && settings.allowExternalGnss ? (
+                <Text style={styles.hint}>Position fournie par un récepteur GNSS externe.</Text>
+              ) : null}
+            </View>
+          ) : null}
 
           {/* Mode */}
           <View style={styles.card}>
@@ -473,8 +690,8 @@ export default function ParcelleMappingScreen() {
                 <>
                   <Text style={styles.body}>
                     Placez-vous au centre de la parcelle, à découvert si possible, et restez
-                    immobile. La position est moyennée entre {POINT_MIN_DURATION_MS / 1000} et{' '}
-                    {POINT_MAX_DURATION_MS / 1000} secondes.
+                    immobile. La position est moyennée entre {pointMinMs / 1000} et{' '}
+                    {pointMaxMs / 1000} secondes.
                   </Text>
                   <PrimaryButton title="Démarrer la mesure" onPress={() => void startRecording()} />
                 </>
@@ -484,23 +701,23 @@ export default function ParcelleMappingScreen() {
                     <View
                       style={[
                         styles.progressFill,
-                        { width: `${(elapsed / POINT_MAX_DURATION_MS) * 100}%` },
+                        { width: `${(elapsed / pointMaxMs) * 100}%` },
                       ]}
                     />
                   </View>
-                  <Fact label="Durée" value={`${Math.round(elapsed / 1000)} s / ${POINT_MAX_DURATION_MS / 1000} s`} />
-                  <Fact label="Positions retenues" value={`${averaged?.sampleCount ?? 0}${averaged?.rejectedCount ? ` (${averaged.rejectedCount} écartée(s) > ${MAX_ACCURACY_M} m)` : ''}`} />
+                  <Fact label="Durée" value={`${Math.round(elapsed / 1000)} s / ${pointMaxMs / 1000} s`} />
+                  <Fact label="Positions retenues" value={`${averaged?.sampleCount ?? 0}${averaged?.rejectedCount ? ` (${averaged.rejectedCount} écartée(s) > ${settings.accuracyAcceptableM} m)` : ''}`} />
                   <Fact label="Précision (médiane)" value={fmtM(averaged?.accuracyM)} />
                   <Fact label="Dispersion" value={fmtM(averaged?.spreadM)} />
                   {phase === 'recording' ? (
                     <PrimaryButton
                       title={
-                        sampledMs < POINT_MIN_DURATION_MS
-                          ? `Mesure… ${Math.max(Math.ceil((POINT_MIN_DURATION_MS - sampledMs) / 1000), 1)} s`
+                        sampledMs < pointMinMs
+                          ? `Mesure… ${Math.max(Math.ceil((pointMinMs - sampledMs) / 1000), 1)} s`
                           : 'Terminer la mesure'
                       }
-                      disabled={sampledMs < POINT_MIN_DURATION_MS}
-                      onPress={() => setPhase('review')}
+                      disabled={sampledMs < pointMinMs}
+                      onPress={finishPoint}
                     />
                   ) : null}
                 </>
@@ -604,6 +821,9 @@ export default function ParcelleMappingScreen() {
                 </>
               ) : (
                 <>
+                  {contourStartedAt != null ? (
+                    <Fact label="Durée" value={formatDuration(Math.max(0, now - contourStartedAt))} />
+                  ) : null}
                   <Fact label="Points" value={`${vertices.length} (minimum ${MIN_POLYGON_VERTICES})`} />
                   <Fact label="Distance parcourue" value={fmtM(pathLengthM(ring))} />
                   <Fact label="Surface provisoire" value={formatHa(liveArea)} />
@@ -616,7 +836,7 @@ export default function ParcelleMappingScreen() {
                             ? 'Points automatiques en pause.'
                             : `Un point est ajouté ${
                                 autoKind === 'distance' ? `tous les ${spacingM} m` : `toutes les ${intervalS} s`
-                              } si la précision est de ${MAX_ACCURACY_M} m ou mieux. Vous pouvez aussi ajouter un point aux angles.`}
+                              } si la précision est de ${settings.accuracyAcceptableM} m ou mieux. Vous pouvez aussi ajouter un point aux angles.`}
                       </Text>
                       {autoVertices ? (
                         <SecondaryButton
@@ -636,6 +856,7 @@ export default function ParcelleMappingScreen() {
                           style={styles.flex}
                         />
                       </View>
+                      <SecondaryButton title={`Ajouter une photo (${photoCount})`} onPress={() => void takePhoto()} />
                       {gps.state !== 'watching' ? (
                         <SecondaryButton title="Reprendre le GPS" onPress={() => void gps.start()} />
                       ) : null}
@@ -676,6 +897,13 @@ export default function ParcelleMappingScreen() {
                     ? 'Le relevé peut être enregistré mais ne sera pas soumis à validation.'
                     : 'Ce relevé ne peut pas être enregistré : recommencez.'}
               </Text>
+              {mode === 'point' && pointJustification ? (
+                <Fact label="Justification" value={pointJustification} />
+              ) : null}
+              {evaluation.issues.some((i) => i.code === 'weak_accuracy' && i.severity === 'error') && mode === 'point' ? (
+                <SecondaryButton title="Justifier la précision faible" onPress={() => setWeakPrompt({ point: true })} />
+              ) : null}
+              <SecondaryButton title={`Ajouter une photo (${photoCount})`} onPress={() => void takePhoto()} />
               <PrimaryButton
                 title={evaluation.ready ? 'Enregistrer et soumettre' : 'Enregistrer sans soumettre'}
                 onPress={() => void onSave()}
@@ -704,6 +932,23 @@ export default function ParcelleMappingScreen() {
           ) : null}
         </ScrollView>
       )}
+      <WeakAccuracyPrompt
+        visible={weakPrompt != null}
+        accuracyM={
+          weakPrompt && 'fix' in weakPrompt ? weakPrompt.fix.accuracy : (averaged?.accuracyM ?? null)
+        }
+        acceptableM={settings.accuracyAcceptableM}
+        onCancel={() => setWeakPrompt(null)}
+        onConfirm={(reason) => {
+          const pending = weakPrompt;
+          setWeakPrompt(null);
+          if (pending && 'fix' in pending) pushManualVertex(pending.fix, reason);
+          else {
+            setPointJustification(reason);
+            setPhase('review');
+          }
+        }}
+      />
     </AppScreen>
   );
 }
@@ -712,6 +957,7 @@ function GpsStatusCard(props: {
   state: string;
   accuracy: number | null;
   accuracyOk: boolean;
+  limitM: number;
   mocked: boolean;
   interrupted: boolean;
   error: string | null;
@@ -736,7 +982,7 @@ function GpsStatusCard(props: {
     text = 'Position simulée détectée : désactivez l’application de fausse localisation.';
   } else if (props.accuracy != null) {
     tone = props.accuracyOk ? 'ok' : 'warning';
-    text = `Précision actuelle : ${fmtM(props.accuracy)}${props.accuracyOk ? '' : ` (il faut ${MAX_ACCURACY_M} m ou mieux)`}`;
+    text = `Précision actuelle : ${fmtM(props.accuracy)}${props.accuracyOk ? '' : ` (il faut ${props.limitM} m ou mieux)`}`;
   }
   const showRetry = props.state !== 'watching' && props.state !== 'requesting';
   return (
