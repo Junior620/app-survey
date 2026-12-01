@@ -134,7 +134,7 @@ begin
     select * from plots
     where geom is not null and is_valid and extensions.geometrytype(geom) in ('POLYGON', 'MULTIPOLYGON')
   ),
-  overlaps as (
+  plot_overlaps as (
     select a.parcelle_id as a_id, a.code as a_code, b.parcelle_id as b_id, b.code as b_code,
       round((extensions.st_area(extensions.st_intersection(a.geom, b.geom)::extensions.geography) / 10000)::numeric, 4) as overlap_ha,
       least(a.area_ha_server, b.area_ha_server) as smaller_ha
@@ -154,7 +154,7 @@ begin
         'overlap_ha', overlap_ha,
         'overlap_pct', case when smaller_ha > 0 then round(overlap_ha / smaller_ha * 100, 1) else null end)
         order by overlap_ha desc)
-      from overlaps
+      from plot_overlaps
       where overlap_ha > 0
         and (smaller_ha is null or smaller_ha = 0 or overlap_ha / smaller_ha * 100 >= overlap_tol)), '[]'::jsonb),
     'area_gaps', coalesce((
