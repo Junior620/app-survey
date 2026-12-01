@@ -117,3 +117,53 @@ the provider's terms before a production rollout, especially for downloaded area
     takes the GPS position or the cross; the line and the area take positions, taps on the map,
     or automatic recording every 5 m. The answer shows a small map and a summary. A crossing
     area cannot be saved.
+
+## GPS Waypoints replacement (phases 1 to 3)
+
+Phases 1 and 2 run on the current build (reload from Metro). Phase 3 needs the new build with
+`expo-task-manager` and the background location permissions. The server part needs migrations
+014 and 015 (`npm run db:push`).
+
+25. **Draft after a crash.** Start a walked contour, take 6 points, then force-close the app
+    (recent apps → swipe). Reopen the plot's capture: "Relevé en cours … (6 points). Le
+    reprendre ?". *Reprendre*: the 6 points, the rule and the timer come back. *Recommencer*
+    deletes the draft. Saving the capture also deletes it.
+26. **Accuracy gauge.** Under the GPS status, the bar shows four zones (green, olive, orange,
+    red) and the cursor follows the live accuracy. Indoors, wait for 10 to 20 m and tap
+    *Ajouter un point*: a sheet asks for a reason (dense cover, relief, weather, other with a
+    text). Beyond 20 m the point is refused with a message. Automatic points are only taken
+    at 10 m or better.
+27. **Weak averaged point.** Measure a point indoors (10 to 20 m): *Terminer la mesure* asks for
+    the reason before the review; the review shows it.
+28. **Overlap.** Walk a contour that cuts into a neighbouring mapped plot. The review warns
+    "Chevauche P-0xx sur … ha (… %)" and the neighbour turns red on the map. Saving is still
+    possible; the site manager decides.
+29. **Raw points.** After a walked contour is synced, export the site as CSV: one line per
+    vertex with time, altitude, accuracy, source (`auto`, `manual`, `map`, `ext`) and the
+    reason of weak points.
+30. **Timer and photos.** While walking, *Durée* counts up (mm:ss). *Ajouter une photo (0)* opens
+    the camera; after the photo the counter goes to 1. The plot page shows the thumbnails under
+    the map; they sync like the other attachments.
+31. **Points of interest.** Planter page → *Repères* → *+ Ajouter*: *Maison du planteur*, a
+    name, *Relever la position*, save. On the site map, *+* adds a water point; a *Piste* is
+    traced as a line. They appear as coloured dots / grey line with their legend; tapping one
+    opens its card and *Modifier le repère*. A second agent of the same site sees them after sync.
+32. **Exports.** Site map → export: four choices. *GPX* opens in GPS Waypoints or OsmAnd
+    (plots as tracks, repères as waypoints). *CSV* opens in Excel with the accents right.
+    *KML* and *GeoJSON* include the repères.
+33. **Admin settings.** Admin → *Cartographie GPS*: set *Acceptable jusqu'à* 8 m, save. On an
+    agent phone, after sync, the gauge and the messages use 8 m. *Revenir aux valeurs par
+    défaut* then *Enregistrer* restores 5 / 10 / 20 m.
+34. **Locked screen (new build).** Walked contour → *Continuer écran verrouillé* → *Démarrer le
+    parcours*. Android asks for the location "all the time" (choose it in the settings page it
+    opens). The notification "Relevé de parcelle en cours" appears. Lock the phone and walk
+    50 m: points keep coming (distance rule). Unlock: the points are there and the GPS status
+    is live again. *Terminer* stops the notification.
+35. **External GNSS receiver.** With a Bluetooth receiver and its app as Android mock location:
+    without the admin setting, the capture is refused ("Position simulée"). With *Récepteur
+    GNSS externe* on, positions are accepted, marked "Positions fournies par un récepteur GNSS
+    externe", and `src: "ext"` in the CSV.
+36. **Server checks (migration 015).** Admin → *Cartographie GPS* → *Contrôles géographiques*
+    (needs the network): mapped plots count, crossing contours, overlapping plots with the
+    shared area, plots whose measured area differs from the declared one by more than 30 %.
+    Tap a line to open the plot. Without migration 015 the screen says it is not installed.
