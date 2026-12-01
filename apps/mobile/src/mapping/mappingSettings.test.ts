@@ -13,8 +13,8 @@ describe('mapping settings', () => {
     assert.equal(s.accuracyExcellentM, 8);
     assert.equal(s.accuracyAcceptableM, 8);
     assert.equal(s.accuracyWeakM, 100);
-    const t = resolveMappingSettings({ pointMinS: 40, pointMaxS: 20, autoKind: 'time', autoIntervalS: '3,5' });
-    assert.equal(t.pointMaxS, 40);
+    const t = resolveMappingSettings({ pointMinS: 400, autoKind: 'time', autoIntervalS: '3,5' });
+    assert.equal(t.pointMinS, 120);
     assert.equal(t.autoKind, 'time');
     assert.equal(t.autoIntervalS, 3.5);
   });

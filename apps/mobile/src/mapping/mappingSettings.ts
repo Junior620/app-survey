@@ -12,9 +12,8 @@ export type MappingSettings = {
   autoKind: 'distance' | 'time';
   autoDistanceM: number;
   autoIntervalS: number;
-  /** Averaged point: minimum and maximum sampling time. */
+  /** Averaged point: minimum sampling time (no maximum: the agent ends the measure). */
   pointMinS: number;
-  pointMaxS: number;
   /** Overlaps smaller than this share of the plot are ignored (GPS jitter along a shared edge). */
   overlapTolerancePct: number;
   /** Measured vs declared area gap shown to the validator. */
@@ -34,7 +33,6 @@ export const DEFAULT_MAPPING_SETTINGS: MappingSettings = {
   autoDistanceM: 5,
   autoIntervalS: 10,
   pointMinS: 10,
-  pointMaxS: 30,
   overlapTolerancePct: 2,
   areaGapPct: 30,
   allowExternalGnss: false,
@@ -62,7 +60,6 @@ export function resolveMappingSettings(raw: unknown): MappingSettings {
     autoDistanceM: num(r.autoDistanceM, d.autoDistanceM, 1, 50),
     autoIntervalS: num(r.autoIntervalS, d.autoIntervalS, 1, 120),
     pointMinS: pointMin,
-    pointMaxS: num(r.pointMaxS, d.pointMaxS, pointMin, 300),
     overlapTolerancePct: num(r.overlapTolerancePct, d.overlapTolerancePct, 0, 50),
     areaGapPct: num(r.areaGapPct, d.areaGapPct, 5, 200),
     allowExternalGnss: r.allowExternalGnss === true,

@@ -33,7 +33,6 @@ const NUM_KEYS: NumKey[] = [
   'autoDistanceM',
   'autoIntervalS',
   'pointMinS',
-  'pointMaxS',
   'overlapTolerancePct',
   'areaGapPct',
 ];
@@ -155,8 +154,7 @@ export default function MappingSettingsScreen() {
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Point moyenné</Text>
-            {field('pointMinS', 'Durée minimale', 's')}
-            {field('pointMaxS', 'Durée maximale', 's')}
+            {field('pointMinS', 'Durée minimale', 's', 'Pas de durée maximale : l’agent termine la mesure quand il veut.')}
           </View>
 
           <View style={styles.card}>

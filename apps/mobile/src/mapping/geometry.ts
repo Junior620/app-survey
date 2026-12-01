@@ -48,9 +48,8 @@ export const MAX_ACCURACY_M = 10;
 export const MIN_POLYGON_VERTICES = 4;
 /** Measured vs declared area gap above which the plot is flagged for the validator. */
 export const AREA_GAP_RATIO = 0.3;
-/** Averaged point: minimum and maximum sampling time. */
+/** Averaged point: minimum sampling time (no maximum: the agent ends the measure). */
 export const POINT_MIN_DURATION_MS = 10_000;
-export const POINT_MAX_DURATION_MS = 30_000;
 /** Walked contour: a vertex is added automatically after this distance. */
 export const DEFAULT_VERTEX_SPACING_M = 5;
 /** GeoJSON coordinate precision: 6 decimals ≈ 0.11 m, the EUDR recommendation. */

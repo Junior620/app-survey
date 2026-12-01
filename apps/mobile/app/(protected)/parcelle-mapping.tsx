@@ -86,7 +86,6 @@ export default function ParcelleMappingScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
   const settings = useMappingSettings();
   const pointMinMs = settings.pointMinS * 1000;
-  const pointMaxMs = settings.pointMaxS * 1000;
 
   const [parcelle, setParcelle] = useState<ParcelleListItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -247,19 +246,12 @@ export default function ParcelleMappingScreen() {
     };
   }, [phase]);
 
-  // Point timer: auto-finish at 30 s.
+  // Point timer: no maximum, the agent ends the measure once the minimum time is reached.
   useEffect(() => {
     if (phase !== 'recording' || mode !== 'point' || startedAt == null) return;
-    const t = setInterval(() => {
-      const n = Date.now();
-      setNow(n);
-      if (n - startedAt >= pointMaxMs) {
-        haptics.notificationSuccess();
-        setPhase('review');
-      }
-    }, 250);
+    const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
-  }, [phase, mode, startedAt, pointMaxMs]);
+  }, [phase, mode, startedAt]);
 
   // Walk timer.
   useEffect(() => {
@@ -375,7 +367,7 @@ export default function ParcelleMappingScreen() {
     () => neighbours.map((n) => (overlapIds.has(n.id) ? { ...n, color: colors.erreur } : n)),
     [neighbours, overlapIds]
   );
-  const elapsed = startedAt == null ? 0 : Math.min(now - startedAt, pointMaxMs);
+  const elapsed = startedAt == null ? 0 : Math.max(0, now - startedAt);
   // The 10 s rule is checked on the span between the first and last fix, not the wall clock.
   const sampledMs = averaged?.durationMs ?? 0;
   const ring = useMemo(() => vertices.map((v) => v.position), [vertices]);
@@ -734,8 +726,8 @@ export default function ParcelleMappingScreen() {
                 <>
                   <Text style={styles.body}>
                     Placez-vous au centre de la parcelle, à découvert si possible, et restez
-                    immobile. La position est moyennée entre {pointMinMs / 1000} et{' '}
-                    {pointMaxMs / 1000} secondes.
+                    immobile. La position est moyennée pendant au moins {pointMinMs / 1000} secondes, sans limite :
+                    vous terminez la mesure quand vous voulez.
                   </Text>
                   <PrimaryButton title="Démarrer la mesure" onPress={() => void startRecording()} />
                 </>
@@ -745,11 +737,11 @@ export default function ParcelleMappingScreen() {
                     <View
                       style={[
                         styles.progressFill,
-                        { width: `${(elapsed / pointMaxMs) * 100}%` },
+                        { width: `${Math.min(1, elapsed / pointMinMs) * 100}%` },
                       ]}
                     />
                   </View>
-                  <Fact label="Durée" value={`${Math.round(elapsed / 1000)} s / ${pointMaxMs / 1000} s`} />
+                  <Fact label="Durée" value={`${formatDuration(elapsed)} (minimum ${pointMinMs / 1000} s)`} />
                   <Fact label="Positions retenues" value={`${averaged?.sampleCount ?? 0}${averaged?.rejectedCount ? ` (${averaged.rejectedCount} écartée(s) > ${settings.accuracyAcceptableM} m)` : ''}`} />
                   <Fact label="Précision (médiane)" value={fmtM(averaged?.accuracyM)} />
                   <Fact label="Dispersion" value={fmtM(averaged?.spreadM)} />
