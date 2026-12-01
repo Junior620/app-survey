@@ -49,9 +49,10 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "SCPB Survey utilise votre position pour relever le point ou le contour des parcelles.",
-          "isAndroidBackgroundLocationEnabled": false,
-          "isAndroidForegroundServiceEnabled": false,
-          "isIosBackgroundLocationEnabled": false
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": false,
+          "locationAlwaysAndWhenInUsePermission": "SCPB Survey utilise votre position pour relever le contour des parcelles, y compris écran verrouillé si vous l'activez."
         }
       ],
       "@maplibre/maplibre-react-native",
@@ -65,7 +66,10 @@
       "allowBackup": false,
       "permissions": [
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION"
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/branding/scpb-adaptive-fg.png",

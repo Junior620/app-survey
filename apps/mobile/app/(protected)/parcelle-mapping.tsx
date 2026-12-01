@@ -30,6 +30,12 @@ import {
 import { formatClock, formatDuration, type StoredCaptureDraft } from '../../src/mapping/captureDraft';
 import { accuracyLevel } from '../../src/mapping/mappingSettings';
 import { useMappingSettings } from '../../src/mapping/useMappingSettings';
+import {
+  backgroundWalkAvailable,
+  startBackgroundWalk,
+  stopBackgroundWalk,
+  subscribeBackgroundWalk,
+} from '../../src/mapping/backgroundWalk';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import {
@@ -106,6 +112,9 @@ export default function ParcelleMappingScreen() {
   /** A weak fix waiting for the agent's reason (manual vertex), or the averaged point. */
   const [weakPrompt, setWeakPrompt] = useState<{ fix: GpsFix } | { point: true } | null>(null);
   const [photoCount, setPhotoCount] = useState(0);
+  /** GPS kept with the screen locked (foreground service), chosen by the agent. */
+  const [lockedGps, setLockedGps] = useState(false);
+  const [lockedGpsAvailable, setLockedGpsAvailable] = useState(false);
 
   // Map
   const [neighbours, setNeighbours] = useState<MapPlot[]>([]);
@@ -154,6 +163,41 @@ export default function ParcelleMappingScreen() {
   }, []);
 
   const gps = useGpsStream(onFix);
+
+  useEffect(() => {
+    void backgroundWalkAvailable().then(setLockedGpsAvailable);
+  }, []);
+
+  // Locked-screen GPS: runs only while a walked contour is being recorded.
+  const lockedGpsRunning = lockedGps && phase === 'recording' && mode === 'walked_contour';
+  useEffect(() => {
+    if (!lockedGpsRunning) return;
+    let cancelled = false;
+    const unsubscribe = subscribeBackgroundWalk((fix) => onFix(fix));
+    void startBackgroundWalk().then((res) => {
+      if (cancelled || res === 'started') return;
+      setLockedGps(false);
+      Alert.alert(
+        'GPS écran verrouillé indisponible',
+        res === 'denied'
+          ? 'Choisissez « Toujours autoriser » pour la position de SCPB Survey, puis réessayez.'
+          : res === 'unavailable'
+            ? 'Cette version de l’application ne le permet pas encore : installez la dernière version.'
+            : 'Le service GPS n’a pas pu démarrer.'
+      );
+    });
+    // Back in front: the screen's own GPS stream restarts by itself.
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void gps.start();
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      sub.remove();
+      void stopBackgroundWalk();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedGpsRunning, onFix]);
 
   useFocusEffect(
     useCallback(() => {
@@ -817,6 +861,21 @@ export default function ParcelleMappingScreen() {
                   <Text style={styles.hint}>
                     De retour au point de départ, l’application propose de relier les points pour créer le polygone.
                   </Text>
+                  {lockedGpsAvailable ? (
+                    <>
+                      <Text style={styles.label}>Écran verrouillé</Text>
+                      <View style={styles.rowWrap}>
+                        <Toggle label="GPS seulement écran allumé" active={!lockedGps} onPress={() => setLockedGps(false)} />
+                        <Toggle label="Continuer écran verrouillé" active={lockedGps} onPress={() => setLockedGps(true)} />
+                      </View>
+                      {lockedGps ? (
+                        <Text style={styles.hint}>
+                          Une notification « Relevé de parcelle en cours » reste affichée. Le téléphone demande
+                          d’autoriser la position « tout le temps ».
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : null}
                   <PrimaryButton title="Démarrer le parcours" onPress={() => void startRecording()} />
                 </>
               ) : (

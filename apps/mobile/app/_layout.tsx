@@ -21,6 +21,10 @@ import { useLocaleStore } from '../src/stores/useLocaleStore';
 import { useWorkContextStore } from '../src/stores/useWorkContextStore';
 import { i18n } from '../src/i18n';
 import '../src/clmrs/persistence/rulePacksRepository';
+import { defineBackgroundWalkTask } from '../src/mapping/backgroundWalk';
+
+// Background GPS task of the walked contour: defined at load, so a restarted app still has it.
+defineBackgroundWalkTask();
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Native splash may already be hidden in Expo Go
