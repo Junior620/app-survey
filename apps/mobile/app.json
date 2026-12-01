@@ -54,6 +54,8 @@
           "isIosBackgroundLocationEnabled": false
         }
       ],
+      "@maplibre/maplibre-react-native",
+      "expo-sharing",
       "./plugins/withAndroidReleaseSigning.js"
     ],
     "android": {

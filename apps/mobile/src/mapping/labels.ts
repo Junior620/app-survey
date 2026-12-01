@@ -33,6 +33,7 @@ export function mappingStatusChip(status: string | null | undefined): StatusType
 export const MEASUREMENT_METHOD_LABEL: Record<string, string> = {
   gps_point_moyenne: 'Point GPS moyenné',
   gps_contour_marche: 'Contour GPS marché',
+  carte_satellite: 'Contour dessiné sur la carte',
 };
 
 export const CAPTURE_FLAG_LABEL: Record<string, string> = {
@@ -40,6 +41,7 @@ export const CAPTURE_FLAG_LABEL: Record<string, string> = {
   accuracy_unknown: 'Précision GPS inconnue',
   polygon_required: 'Contour requis (≥ 4 ha)',
   area_gap: 'Écart important avec la surface déclarée',
+  drawn_on_map: 'Sommets placés à la main sur la carte',
 };
 
 export function formatHa(value: number | null | undefined, digits = 2): string {

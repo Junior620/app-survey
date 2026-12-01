@@ -4,7 +4,9 @@ import { enqueueOutboxInTx } from './outboxRepository';
 import {
   buildParcelFeature,
   evaluateCapture,
+  isContourMode,
   mappingStatusAfterCapture,
+  parseCaptureMode,
   parseParcelFeature,
   type CaptureDraft,
   type CaptureEvaluation,
@@ -78,6 +80,7 @@ export function canValidateMapping(role: UserRole | null | undefined): boolean {
 export const MEASUREMENT_METHOD: Record<CaptureMode, string> = {
   point: 'gps_point_moyenne',
   walked_contour: 'gps_contour_marche',
+  drawn_contour: 'carte_satellite',
 };
 
 function parseFlags(raw: string | null): string[] {
@@ -95,7 +98,7 @@ function mapGeometry(row: GeometryDbRow): GeometryVersion {
     id: row.id,
     parcelleId: row.parcelle_id,
     siteId: row.site_id,
-    mode: row.mode === 'point' ? 'point' : 'walked_contour',
+    mode: parseCaptureMode(row.mode),
     feature: parseParcelFeature(row.geojson),
     areaHa: row.area_ha,
     pointCount: row.point_count,
@@ -215,7 +218,7 @@ export async function saveParcelCapture(
     const reviewStatus: GeometryReviewStatus = evaluation.ready ? 'pending_validation' : 'not_submitted';
     const pointCount = draft.mode === 'point' ? draft.point?.sampleCount ?? null : draft.vertices.length;
     const areaHa =
-      draft.mode === 'walked_contour' && evaluation.areaHa != null
+      isContourMode(draft.mode) && evaluation.areaHa != null
         ? Math.round(evaluation.areaHa * 10_000) / 10_000
         : null;
 
@@ -429,4 +432,44 @@ export async function listParcellesForMapping(siteId: string | null): Promise<Ma
     superficieMesureeHa: r.superficie_mesuree_ha,
     mappingStatus: r.mapping_status,
   }));
+}
+
+export type SiteMapPlot = MappingListItem & {
+  feature: ParcelFeature | null;
+  geometryMode: CaptureMode | null;
+  geometryAreaHa: number | null;
+  accuracyM: number | null;
+  capturedAt: string | null;
+  reviewStatus: GeometryReviewStatus | null;
+};
+
+/**
+ * Active plots of a site (all sites when null) with their latest geometry, for the site map
+ * and the GeoJSON / KML export. Plots never mapped come back with `feature: null`.
+ */
+export async function listSiteMapPlots(siteId: string | null): Promise<SiteMapPlot[]> {
+  const items = await listParcellesForMapping(siteId);
+  if (items.length === 0) return [];
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<GeometryDbRow>(
+    `SELECT g.* FROM geometry_versions g
+     JOIN parcelles p ON p.id = g.parcelle_id
+     WHERE p.status = 'active' AND (? IS NULL OR p.site_id = ?)
+       AND g.created_at = (SELECT MAX(g2.created_at) FROM geometry_versions g2 WHERE g2.parcelle_id = g.parcelle_id)`,
+    [siteId, siteId]
+  );
+  const latest = new Map<string, GeometryVersion>();
+  for (const row of rows) latest.set(row.parcelle_id, mapGeometry(row));
+  return items.map((item) => {
+    const g = latest.get(item.id) ?? null;
+    return {
+      ...item,
+      feature: g?.feature ?? null,
+      geometryMode: g?.mode ?? null,
+      geometryAreaHa: g?.areaHa ?? null,
+      accuracyM: g?.accuracyM ?? null,
+      capturedAt: g?.createdAt ?? null,
+      reviewStatus: g?.reviewStatus ?? null,
+    };
+  });
 }

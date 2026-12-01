@@ -53,7 +53,10 @@ export type QuestionType =
   | 'info'
   | 'photo'
   | 'list'
-  | 'linked_single_choice';
+  | 'linked_single_choice'
+  | 'geopoint'
+  | 'geotrace'
+  | 'geoshape';
 
 /** Supported by current mobile runtime — unknown types must block with update message */
 export const SUPPORTED_QUESTION_TYPES: QuestionType[] = [
@@ -70,6 +73,9 @@ export const SUPPORTED_QUESTION_TYPES: QuestionType[] = [
   'photo',
   'list',
   'linked_single_choice',
+  'geopoint',
+  'geotrace',
+  'geoshape',
 ];
 
 export type VisibilityOperator =
@@ -303,6 +309,9 @@ const QUESTION_TYPE_LABELS_FR: Record<QuestionType, string> = {
   photo: 'Photo',
   list: 'Liste',
   linked_single_choice: 'Choix lié',
+  geopoint: 'Point GPS',
+  geotrace: 'Ligne GPS',
+  geoshape: 'Surface GPS (polygone)',
 };
 
 const QUESTION_TYPE_LABELS_EN: Record<QuestionType, string> = {
@@ -319,6 +328,9 @@ const QUESTION_TYPE_LABELS_EN: Record<QuestionType, string> = {
   photo: 'Photo',
   list: 'List',
   linked_single_choice: 'Linked choice',
+  geopoint: 'GPS point',
+  geotrace: 'GPS line',
+  geoshape: 'GPS area (polygon)',
 };
 
 /** @deprecated Prefer getQuestionTypeLabel(type, locale) */

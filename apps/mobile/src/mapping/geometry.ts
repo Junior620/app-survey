@@ -19,7 +19,22 @@ export type GpsFix = {
   mocked?: boolean;
 };
 
-export type CaptureMode = 'point' | 'walked_contour';
+/**
+ * `walked_contour`: vertices come from the GPS while walking the edge (some may be moved on
+ * the map afterwards). `drawn_contour`: every vertex is placed on the map, over the imagery.
+ */
+export type CaptureMode = 'point' | 'walked_contour' | 'drawn_contour';
+
+export type ContourMode = Exclude<CaptureMode, 'point'>;
+
+export function isContourMode(mode: CaptureMode): mode is ContourMode {
+  return mode !== 'point';
+}
+
+/** Reads a stored mode back; unknown values fall back to a walked contour. */
+export function parseCaptureMode(raw: unknown): CaptureMode {
+  return raw === 'point' || raw === 'drawn_contour' ? raw : 'walked_contour';
+}
 
 /** EUDR: a point is enough under 4 ha, a polygon is required from 4 ha. */
 export const EUDR_POLYGON_THRESHOLD_HA = 4;
@@ -301,6 +316,42 @@ export function shouldAddVertex(
   return distanceM(lastVertex, [fix.longitude, fix.latitude]) >= spacingM;
 }
 
+/**
+ * Automatic vertices while walking, as in KoboCollect: one every N metres, or one every N seconds.
+ * Time-based recording still skips a fix taken less than 1 m from the previous vertex, so standing
+ * still does not pile points up.
+ */
+export type AutoVertexRule = { kind: 'distance'; spacingM: number } | { kind: 'time'; intervalS: number };
+
+export const TIME_RULE_MIN_MOVE_M = 1;
+
+export function shouldAutoAddVertex(
+  last: { position: LngLat; at: number } | null,
+  fix: GpsFix,
+  rule: AutoVertexRule,
+  maxAccuracyM = MAX_ACCURACY_M
+): boolean {
+  if (rule.kind === 'distance') return shouldAddVertex(last?.position ?? null, fix, rule.spacingM, maxAccuracyM);
+  if (fix.accuracy == null || fix.accuracy > maxAccuracyM) return false;
+  if (!last) return true;
+  if (fix.timestamp - last.at < rule.intervalS * 1000) return false;
+  return distanceM(last.position, [fix.longitude, fix.latitude]) >= TIME_RULE_MIN_MOVE_M;
+}
+
+/** Distance under which the walker is considered back at the first vertex. */
+export const BACK_AT_START_M = 10;
+
+/**
+ * True when the walker has gone round and is back near the first vertex: time to offer to close
+ * the polygon. Needs enough vertices and a walk clearly longer than the tolerance, so it does not
+ * fire right after the start.
+ */
+export function isBackAtStart(vertices: LngLat[], current: LngLat, toleranceM = BACK_AT_START_M): boolean {
+  if (vertices.length < MIN_POLYGON_VERTICES) return false;
+  if (pathLengthM(vertices) < toleranceM * 4) return false;
+  return distanceM(vertices[0]!, current) <= toleranceM;
+}
+
 /** Default mode from the declared area. Unknown area: contour, the form that always complies. */
 export function defaultCaptureMode(declaredHa: number | null | undefined): CaptureMode {
   if (declaredHa == null || !Number.isFinite(declaredHa)) return 'walked_contour';
@@ -316,7 +367,8 @@ export type IssueCode =
   | 'point_too_short'
   | 'mocked_location'
   | 'polygon_required'
-  | 'area_gap';
+  | 'area_gap'
+  | 'drawn_on_map';
 
 export type CaptureIssue = {
   code: IssueCode;
@@ -325,11 +377,17 @@ export type CaptureIssue = {
   message: string;
 };
 
-export type Vertex = { position: LngLat; accuracy: number | null; mocked?: boolean };
+export type Vertex = {
+  position: LngLat;
+  accuracy: number | null;
+  mocked?: boolean;
+  /** Placed or moved by hand on the map: no GPS accuracy, checked by the validator instead. */
+  edited?: boolean;
+};
 
 export type CaptureDraft =
   | { mode: 'point'; point: AveragedPoint | null }
-  | { mode: 'walked_contour'; vertices: Vertex[] };
+  | { mode: ContourMode; vertices: Vertex[] };
 
 export type CaptureEvaluation = {
   issues: CaptureIssue[];
@@ -412,10 +470,25 @@ export function evaluateCapture(
         storable = false;
       }
     }
-    const accuracies = vertices.map((v) => v.accuracy);
+    const gpsVertices = vertices.filter((v) => !v.edited);
+    const accuracies = gpsVertices.map((v) => v.accuracy);
     const known = accuracies.filter((a): a is number => a != null);
     accuracyM = known.length ? Math.max(...known) : null;
-    if (vertices.some((v) => v.mocked)) {
+    const editedCount = vertices.length - gpsVertices.length;
+    if (draft.mode === 'drawn_contour' && vertices.length > 0) {
+      issues.push({
+        code: 'drawn_on_map',
+        severity: 'warning',
+        message: 'Contour dessiné sur l’image satellite : le responsable de site doit le comparer au terrain.',
+      });
+    } else if (editedCount > 0) {
+      issues.push({
+        code: 'drawn_on_map',
+        severity: 'warning',
+        message: `${editedCount} sommet(s) placé(s) ou déplacé(s) à la main sur la carte.`,
+      });
+    }
+    if (gpsVertices.some((v) => v.mocked)) {
       issues.push({
         code: 'mocked_location',
         severity: 'error',
@@ -515,11 +588,12 @@ export function buildParcelFeature(
     geometry: { type: 'Polygon', coordinates: [ring] },
     properties: {
       parcelle_id: meta.parcelleId,
-      mode: 'walked_contour',
+      mode: draft.mode,
       captured_at: meta.capturedAt,
       area_ha: evaluation.areaHa == null ? null : Math.round(evaluation.areaHa * 10_000) / 10_000,
       max_accuracy_m: evaluation.accuracyM,
       vertex_count: ring.length - 1,
+      edited_vertex_count: draft.vertices.filter((v) => v.edited).length,
       perimeter_m: Math.round(pathLengthM(ring, true)),
       flags,
     },

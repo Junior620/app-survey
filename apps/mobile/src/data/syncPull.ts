@@ -11,7 +11,7 @@ import {
   type PullMirrorTable,
 } from './syncConstants';
 import { getConflict, markConflictStatus, upsertOpenConflict } from './syncConflicts';
-import { parseParcelFeature } from '../mapping/geometry';
+import { parseCaptureMode, parseParcelFeature } from '../mapping/geometry';
 
 /** Tables applied to local SQLite. Others keep their cursor at zero so a later version backfills them. */
 const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
@@ -761,7 +761,7 @@ async function applyRemoteRow(
       const geojson = typeof raw === 'string' ? raw : JSON.stringify(raw ?? null);
       // Not a parcel geometry: retrying cannot fix it.
       if (!parseParcelFeature(geojson)) return 'skipped';
-      const mode = String(payload.mode ?? '') === 'point' ? 'point' : 'walked_contour';
+      const mode = parseCaptureMode(payload.mode);
       const flags = Array.isArray(payload.flags) ? JSON.stringify(payload.flags) : null;
       await db.runAsync(
         `INSERT INTO geometry_versions (

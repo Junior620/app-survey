@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AppHeader,
   AppScreen,
@@ -12,7 +12,7 @@ import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
 import { canValidateMapping, listParcellesForMapping, type MappingListItem } from '../../src/data';
-import { useSmartBack, useSmartNavigation } from '../../src/navigation';
+import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { formatHa, mappingStatusChip, mappingStatusLabel } from '../../src/mapping/labels';
 import { haptics } from '../../src/utils/haptics';
 
@@ -25,6 +25,7 @@ type Filter = 'todo' | 'pending' | 'all';
 export default function MappingSiteScreen() {
   const { goBack } = useSmartBack();
   const nav = useSmartNavigation();
+  const router = useRouter();
   const params = useLocalSearchParams<{ siteId?: string }>();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = params.siteId || currentSiteId || null;
@@ -82,9 +83,33 @@ export default function MappingSiteScreen() {
         <View style={styles.note}>
           <SemanticIcon name="info" size={18} color={colors.info} />
           <Text style={styles.noteText}>
-            Hors connexion, sans fond de carte. Point moyenné sous 4 ha, contour marché à partir de
-            4 ha (EUDR). Gardez l’application ouverte pendant un relevé.
+            Point moyenné sous 4 ha, contour à partir de 4 ha (EUDR). Téléchargez l’imagerie du site avant
+            d’aller sur le terrain pour avoir le fond satellite sans réseau.
           </Text>
+        </View>
+        <View style={styles.mapLinks}>
+          <Pressable
+            style={styles.mapLink}
+            onPress={() => {
+              haptics.selection();
+              router.push({ pathname: Routes.parcellesCarte, params: siteId ? { siteId } : {} } as never);
+            }}
+            accessibilityRole="button"
+          >
+            <SemanticIcon name="map" size={20} color={colors.blanc} />
+            <Text style={styles.mapLinkText}>Voir sur la carte</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.mapLink, styles.mapLinkSecondary]}
+            onPress={() => {
+              haptics.selection();
+              router.push({ pathname: Routes.cartesHorsLigne, params: siteId ? { siteId } : {} } as never);
+            }}
+            accessibilityRole="button"
+          >
+            <SemanticIcon name="layers" size={20} color={colors.vert} />
+            <Text style={[styles.mapLinkText, { color: colors.vert }]}>Cartes hors ligne</Text>
+          </Pressable>
         </View>
         <View style={styles.filters}>
           {filters.map((f) => (
@@ -150,6 +175,20 @@ export default function MappingSiteScreen() {
 }
 
 const styles = StyleSheet.create({
+  mapLinks: { flexDirection: 'row', gap: spacing.s },
+  mapLink: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radius.m,
+    backgroundColor: colors.vert,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.s,
+    paddingHorizontal: spacing.s,
+  },
+  mapLinkSecondary: { backgroundColor: colors.blanc, borderWidth: 1, borderColor: colors.vert },
+  mapLinkText: { ...typography.presets.labelLarge, color: colors.blanc, fontFamily: typography.fontFamily.bold },
   container: { padding: spacing.m, paddingBottom: spacing.xxl, gap: spacing.s },
   note: {
     flexDirection: 'row',

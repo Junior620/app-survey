@@ -81,3 +81,39 @@ Accounts: one AGENT_TERRAIN and one RESPONSABLE_SITE on the same site; one ADMIN
     A new capture puts it back to *En attente de validation*.
 15. **Re-capture.** Take a second capture on a validated plot. Expect a new
     `geometry_versions` row (the old one is kept), measured area and status from the new one.
+
+## Interactive map (MapLibre), added after the first test round
+
+The map needs another new development build: `@maplibre/maplibre-react-native`,
+`expo-document-picker` and `expo-sharing` are native modules. On an older build every screen
+still opens: the map is replaced by the plain trace and a message asks for the new version.
+
+Satellite tiles come from `EXPO_PUBLIC_MAP_SATELLITE_TILES` (default: Esri World Imagery). Check
+the provider's terms before a production rollout, especially for downloaded areas.
+
+16. **Basemaps.** On *Relever la parcelle*, the map shows the satellite imagery. Switch to *Plan*
+    (OpenStreetMap) and back. Pinch, pan and rotate; the compass resets north. The blue dot and
+    its accuracy disc follow the phone. The other mapped plots of the site appear in colour.
+17. **Map inside the page.** Pan the map vertically: the page must not scroll at the same time.
+18. **Drawn contour.** Choose *Dessin sur carte*, *Commencer le dessin*, tap 5 corners of a field
+    on the imagery, then use *Ajouter à la croix* for one more. *Fermer le contour*: the area is
+    shown, with the warning "Contour dessiné sur l'image satellite". Saving submits it.
+19. **Correcting vertices.** On a walked contour in review, tap a vertex: it turns white. Pan so
+    the cross sits on the right spot, *Déplacer ici*. The warning "1 sommet(s) placé(s) ou
+    déplacé(s)" appears. *Supprimer* removes a vertex.
+20. **Site map.** *Cartographie* → *Voir sur la carte*: every mapped plot, coloured by status
+    (green validated, orange to validate, blue not submitted). Tap a plot: its card opens, and
+    *Ouvrir la parcelle* goes to its screen.
+21. **Export.** On the site map, export icon → *GeoJSON*, share to Drive or e-mail, open it in
+    QGIS: plots in the right place, attributes filled. Same with *KML* in Google Earth.
+22. **Downloaded area.** With Wi-Fi, *Cartes hors ligne* → *Zone des parcelles du site*. Read the
+    size estimate, download, wait for *Prête*. Airplane mode, restart the app, open the site
+    map: the imagery is shown where the area was downloaded, grey elsewhere.
+23. **MBTiles.** Copy a raster `.mbtiles` (made with QGIS *Generate XYZ tiles (MBTiles)*) to the
+    phone, *Importer un fichier MBTiles*. It appears as a basemap chip; select it offline. A vector
+    MBTiles (`pbf`) is refused with a message. Not yet verified on a device: MBTiles display.
+24. **GPS questions.** In the admin editor, add a *Point GPS*, a *Ligne GPS* and a *Surface GPS*
+    question, publish, and fill the questionnaire: each opens the full-screen map; the point
+    takes the GPS position or the cross; the line and the area take positions, taps on the map,
+    or automatic recording every 5 m. The answer shows a small map and a summary. A crossing
+    area cannot be saved.

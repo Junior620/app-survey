@@ -12,6 +12,7 @@ import {
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { ParcelTracePreview } from '../../src/components/mapping/ParcelTracePreview';
+import { ParcelMap } from '../../src/components/mapping/ParcelMap';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
@@ -59,6 +60,7 @@ export default function ParcelleFormScreen() {
   const [siteId, setSiteId] = useState(params.siteId || '');
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [touchingMap, setTouchingMap] = useState(false);
   const [mapping, setMapping] = useState<ParcelleListItem | null>(null);
   const [geometry, setGeometry] = useState<GeometryVersion | null>(null);
   const [validating, setValidating] = useState(false);
@@ -280,7 +282,11 @@ export default function ParcelleFormScreen() {
         subtitle={isEdit ? 'Déclaration et cartographie' : 'Déclaration locale'}
         onBack={goBack}
       />
-      <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={!touchingMap}
+      >
         {demoEnabled ? <DemoModeBanner /> : null}
         {loading ? (
           <ActivityIndicator color={colors.vert} />
@@ -323,12 +329,25 @@ export default function ParcelleFormScreen() {
                 </Text>
                 {geometry ? (
                   <>
-                    <ParcelTracePreview
-                      positions={geometryPositions}
-                      kind={geometry.mode === 'point' ? 'point' : 'contour'}
-                      closed
-                      pointAccuracyM={geometry.mode === 'point' ? geometry.accuracyM : null}
-                      height={200}
+                    <ParcelMap
+                      height={240}
+                      trace={{
+                        positions: geometryPositions,
+                        kind: geometry.mode === 'point' ? 'point' : 'contour',
+                        closed: true,
+                        pointAccuracyM: geometry.mode === 'point' ? geometry.accuracyM : null,
+                      }}
+                      fitKey={geometry.id}
+                      onTouchingChange={setTouchingMap}
+                      fallback={
+                        <ParcelTracePreview
+                          positions={geometryPositions}
+                          kind={geometry.mode === 'point' ? 'point' : 'contour'}
+                          closed
+                          pointAccuracyM={geometry.mode === 'point' ? geometry.accuracyM : null}
+                          height={200}
+                        />
+                      }
                     />
                     <Text style={styles.hint}>
                       Relevé du {new Date(geometry.createdAt).toLocaleString('fr-FR')}

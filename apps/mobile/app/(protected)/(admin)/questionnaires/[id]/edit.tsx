@@ -53,6 +53,9 @@ const ADDABLE_TYPES: QuestionType[] = [
   'rating_scale',
   'info',
   'photo',
+  'geopoint',
+  'geotrace',
+  'geoshape',
 ];
 
 export default function QuestionnaireEditScreen() {

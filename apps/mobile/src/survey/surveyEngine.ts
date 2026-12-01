@@ -10,6 +10,7 @@ import type {
 } from '@appsurvey/shared';
 // Direct path keeps this engine free of the RN-bound barrel, so node tests can import it.
 import { coerceLocalized, resolveLocalized } from '@appsurvey/shared/src/i18n/localizedString';
+import { decodeGeoAnswer, geoAnswerMatches, isGeoQuestionType } from './geoAnswer';
 import { projectAnswerSource } from './specialValues';
 
 function validationMessage(
@@ -34,6 +35,9 @@ const SUPPORTED_QUESTION_TYPES: QuestionType[] = [
   'photo',
   'list',
   'linked_single_choice',
+  'geopoint',
+  'geotrace',
+  'geoshape',
 ];
 
 export type EngineIssue = {
@@ -191,6 +195,18 @@ export function validateQuestion(
     };
   }
   if (empty) return null;
+
+  if (isGeoQuestionType(question.type)) {
+    const geo = decodeGeoAnswer(value);
+    if (!geo || !geoAnswerMatches(question.type, geo)) {
+      return {
+        questionKey: question.stableKey,
+        code: 'geo_invalid',
+        message: 'Relevé GPS illisible : refaites le relevé.',
+      };
+    }
+    return null;
+  }
 
   const v = question.validation;
 

@@ -72,6 +72,13 @@ export function resolveFallback(
     case 'mapping-info':
       return Routes.agentTerrain;
 
+    case 'parcelles-carte':
+    case 'cartes-hors-ligne':
+      return Routes.mappingInfo;
+
+    case 'geo-capture':
+      return Routes.agentTerrain;
+
     case 'site-dashboard':
     case 'site-form':
       return Routes.agentHome;

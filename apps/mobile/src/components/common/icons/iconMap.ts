@@ -92,6 +92,11 @@ export const iconMap = {
   radioOff: 'radiobox-blank',
   checkboxOn: 'checkbox-marked-outline',
   checkboxOff: 'checkbox-blank-outline',
+  myLocation: 'crosshairs-gps',
+  fitAll: 'fit-to-screen-outline',
+  layers: 'layers-outline',
+  exportFile: 'file-export-outline',
+  undo: 'undo-variant',
 } as const;
 
 export type SemanticIconName = keyof typeof iconMap;

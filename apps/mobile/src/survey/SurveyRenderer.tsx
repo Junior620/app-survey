@@ -14,6 +14,7 @@ import {
   QuestionCard,
 } from '../components/common';
 import { colors, radius, spacing, typography } from '../theme';
+import { GeoQuestionField } from '../components/mapping/GeoQuestionField';
 import { useLocaleStore } from '../stores/useLocaleStore';
 import {
   isQuestionVisible,
@@ -244,6 +245,18 @@ function renderInput(
         </View>
       );
     }
+    case 'geopoint':
+    case 'geotrace':
+    case 'geoshape':
+      return (
+        <GeoQuestionField
+          kind={question.type}
+          title={resolveLocalized(question.label, locale)}
+          value={value}
+          onChange={(v) => onChange(v)}
+          readOnly={readOnly}
+        />
+      );
     case 'photo':
       return (
         <FormTextField

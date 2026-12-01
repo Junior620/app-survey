@@ -10,9 +10,10 @@ import {
   SemanticIcon,
 } from '../../src/components/common';
 import { ParcelTracePreview } from '../../src/components/mapping/ParcelTracePreview';
+import { ParcelMap, type MapPlot } from '../../src/components/mapping/ParcelMap';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
-import { getParcelleById, saveParcelCapture, type ParcelleListItem } from '../../src/data';
+import { getParcelleById, listSiteMapPlots, saveParcelCapture, type ParcelleListItem } from '../../src/data';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import {
@@ -27,11 +28,15 @@ import {
   defaultCaptureMode,
   ellipsoidalAreaHa,
   evaluateCapture,
+  isContourMode,
+  isBackAtStart,
   pathLengthM,
-  shouldAddVertex,
+  shouldAutoAddVertex,
+  type AutoVertexRule,
   type CaptureDraft,
   type CaptureMode,
   type GpsFix,
+  type LngLat,
   type Vertex,
 } from '../../src/mapping/geometry';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
@@ -40,7 +45,16 @@ import { formatHa } from '../../src/mapping/labels';
 type Phase = 'ready' | 'recording' | 'review';
 
 const KEEP_AWAKE_TAG = 'parcel-capture';
-const SPACINGS = [3, DEFAULT_VERTEX_SPACING_M, 10];
+/** Automatic points while walking, as in KoboCollect: every N metres or every N seconds. */
+const SPACINGS = [3, DEFAULT_VERTEX_SPACING_M, 10, 20];
+const INTERVALS_S = [5, 10, 20, 30];
+const DEFAULT_INTERVAL_S = 10;
+type AutoKind = AutoVertexRule['kind'];
+const MODES: Array<{ id: CaptureMode; label: string }> = [
+  { id: 'point', label: 'Point moyenné' },
+  { id: 'walked_contour', label: 'Contour marché' },
+  { id: 'drawn_contour', label: 'Dessin sur carte' },
+];
 
 const fmtM = (v: number | null | undefined) =>
   v == null ? '—' : `${v.toFixed(v < 10 ? 1 : 0).replace('.', ',')} m`;
@@ -66,13 +80,29 @@ export default function ParcelleMappingScreen() {
   const [vertices, setVertices] = useState<Vertex[]>([]);
   const [autoVertices, setAutoVertices] = useState(true);
   const [spacingM, setSpacingM] = useState(DEFAULT_VERTEX_SPACING_M);
+  const [autoKind, setAutoKind] = useState<AutoKind>('distance');
+  const [intervalS, setIntervalS] = useState(DEFAULT_INTERVAL_S);
+  const [autoPaused, setAutoPaused] = useState(false);
+
+  // Map
+  const [neighbours, setNeighbours] = useState<MapPlot[]>([]);
+  const [center, setCenter] = useState<LngLat | null>(null);
+  const [selectedVertex, setSelectedVertex] = useState<number | null>(null);
+  const [fitKey, setFitKey] = useState(0);
+  const [touchingMap, setTouchingMap] = useState(false);
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const autoRef = useRef({ autoVertices, spacingM });
-  autoRef.current = { autoVertices, spacingM };
+  const rule: AutoVertexRule =
+    autoKind === 'distance' ? { kind: 'distance', spacingM } : { kind: 'time', intervalS };
+  const autoRef = useRef({ on: autoVertices && !autoPaused, rule });
+  autoRef.current = { on: autoVertices && !autoPaused, rule };
+  const verticesRef = useRef(vertices);
+  verticesRef.current = vertices;
+  /** When the last vertex was added, for the time-based rule. */
+  const lastVertexAtRef = useRef(0);
   const leavingRef = useRef(false);
 
   const onFix = useCallback((fix: GpsFix) => {
@@ -81,12 +111,16 @@ export default function ParcelleMappingScreen() {
       setFixes((prev) => [...prev, fix]);
       return;
     }
-    if (!autoRef.current.autoVertices) return;
-    setVertices((prev) => {
-      const last = prev[prev.length - 1]?.position ?? null;
-      if (!shouldAddVertex(last, fix, autoRef.current.spacingM)) return prev;
-      return [...prev, { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, mocked: fix.mocked }];
-    });
+    // Only the walked contour records the GPS; a drawn contour uses the map alone.
+    if (modeRef.current !== 'walked_contour' || !autoRef.current.on) return;
+    const prev = verticesRef.current;
+    const lastPos = prev[prev.length - 1]?.position;
+    const last = lastPos ? { position: lastPos, at: lastVertexAtRef.current } : null;
+    if (!shouldAutoAddVertex(last, fix, autoRef.current.rule)) return;
+    lastVertexAtRef.current = fix.timestamp;
+    const vertex: Vertex = { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, mocked: fix.mocked };
+    verticesRef.current = [...prev, vertex];
+    setVertices((v) => [...v, vertex]);
   }, []);
 
   const gps = useGpsStream(onFix);
@@ -102,6 +136,16 @@ export default function ParcelleMappingScreen() {
           if (!alive) return;
           setParcelle(p);
           if (p && phaseRef.current === 'ready') setMode(defaultCaptureMode(p.superficieDeclareeHa));
+          if (p) {
+            // The other mapped plots of the site, to avoid drawing over a neighbour.
+            const plots = await listSiteMapPlots(p.siteId).catch(() => []);
+            if (!alive) return;
+            setNeighbours(
+              plots
+                .filter((x) => x.id !== p.id && x.feature)
+                .map((x) => ({ id: x.id, label: x.code, mappingStatus: x.mappingStatus, feature: x.feature! }))
+            );
+          }
         } finally {
           if (alive) setLoading(false);
         }
@@ -177,11 +221,14 @@ export default function ParcelleMappingScreen() {
     setFixes([]);
     setStartedAt(null);
     setVertices([]);
+    setSelectedVertex(null);
     setPhase('ready');
+    setFitKey((k) => k + 1);
   };
 
   const startRecording = async () => {
-    if (gps.state !== 'watching' && !(await gps.start())) return;
+    // Drawing on the map needs no GPS; the point and the walked contour do.
+    if (mode !== 'drawn_contour' && gps.state !== 'watching' && !(await gps.start())) return;
     haptics.selection();
     if (mode === 'point') {
       setFixes([]);
@@ -189,6 +236,8 @@ export default function ParcelleMappingScreen() {
       setStartedAt(t);
       setNow(t);
     }
+    setAutoPaused(false);
+    backAtStartAskedRef.current = false;
     setPhase('recording');
   };
 
@@ -199,6 +248,7 @@ export default function ParcelleMappingScreen() {
       return;
     }
     haptics.selection();
+    lastVertexAtRef.current = fix.timestamp;
     setVertices((prev) => [
       ...prev,
       { position: [fix.longitude, fix.latitude], accuracy: fix.accuracy, mocked: fix.mocked },
@@ -206,14 +256,72 @@ export default function ParcelleMappingScreen() {
   };
 
   const closeContour = () => {
-    const cleaned = cleanContour(vertices, spacingM);
+    // Trailing points near the start are dropped; with points every N metres, N is the tolerance.
+    const closingToleranceM =
+      mode === 'drawn_contour'
+        ? 0.5
+        : autoVertices && autoKind === 'distance'
+          ? spacingM
+          : DEFAULT_VERTEX_SPACING_M;
+    const cleaned = cleanContour(vertices, closingToleranceM);
     if (cleaned.length < MIN_POLYGON_VERTICES) {
       Alert.alert('Contour incomplet', `Il faut au moins ${MIN_POLYGON_VERTICES} sommets distincts.`);
       return;
     }
     haptics.notificationSuccess();
     setVertices(cleaned);
+    setSelectedVertex(null);
     setPhase('review');
+  };
+  const closeContourRef = useRef(closeContour);
+  closeContourRef.current = closeContour;
+
+  // Back at the starting corner after going round: offer to join the points into the polygon.
+  const backAtStartAskedRef = useRef(false);
+  const lastFix = gps.lastFix;
+  useEffect(() => {
+    if (phase !== 'recording' || mode !== 'walked_contour' || !lastFix || backAtStartAskedRef.current) return;
+    if (!isBackAtStart(ring, [lastFix.longitude, lastFix.latitude])) return;
+    backAtStartAskedRef.current = true;
+    haptics.notificationSuccess();
+    Alert.alert(
+      'Retour au point de départ',
+      `Vous avez fait le tour (${vertices.length} points). Relier les points pour créer le polygone de la parcelle ?`,
+      [
+        { text: 'Continuer à marcher', style: 'cancel' },
+        { text: 'Créer le polygone', onPress: () => closeContourRef.current() },
+      ]
+    );
+  }, [phase, mode, lastFix, ring, vertices.length]);
+
+  // --- Vertices placed or corrected on the map (marked `edited`: no GPS accuracy).
+  const addVertexAt = (position: LngLat) => {
+    haptics.selection();
+    setVertices((prev) => [...prev, { position, accuracy: null, edited: true }]);
+  };
+
+  const onMapPress = (position: LngLat) => {
+    if (!isContourMode(mode)) return;
+    if (mode === 'drawn_contour' && phase === 'recording') {
+      addVertexAt(position);
+      return;
+    }
+    setSelectedVertex(null);
+  };
+
+  const moveSelectedTo = (position: LngLat | null) => {
+    if (selectedVertex == null || !position) return;
+    haptics.selection();
+    setVertices((prev) =>
+      prev.map((v, i) => (i === selectedVertex ? { position, accuracy: null, edited: true } : v))
+    );
+  };
+
+  const deleteSelected = () => {
+    if (selectedVertex == null) return;
+    haptics.selection();
+    setVertices((prev) => prev.filter((_, i) => i !== selectedVertex));
+    setSelectedVertex(null);
   };
 
   const onSave = async () => {
@@ -264,7 +372,7 @@ export default function ParcelleMappingScreen() {
       ) : !parcelle ? (
         <Text style={[styles.body, { padding: spacing.m }]}>Parcelle introuvable.</Text>
       ) : (
-        <ScrollView contentContainerStyle={styles.container}>
+        <ScrollView contentContainerStyle={styles.container} scrollEnabled={!touchingMap}>
           {/* GPS status */}
           <GpsStatusCard
             state={gps.state}
@@ -280,7 +388,7 @@ export default function ParcelleMappingScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Mode de relevé</Text>
             <View style={styles.segment}>
-              {(['point', 'walked_contour'] as const).map((m) => (
+              {MODES.map(({ id: m, label }) => (
                 <Pressable
                   key={m}
                   disabled={phase !== 'ready'}
@@ -292,9 +400,7 @@ export default function ParcelleMappingScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: mode === m, disabled: phase !== 'ready' }}
                 >
-                  <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>
-                    {m === 'point' ? 'Point moyenné' : 'Contour marché'}
-                  </Text>
+                  <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>{label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -303,16 +409,61 @@ export default function ParcelleMappingScreen() {
               {EUDR_POLYGON_THRESHOLD_HA} ha, le contour est obligatoire à partir de{' '}
               {EUDR_POLYGON_THRESHOLD_HA} ha.
               {declared == null ? ' Surface inconnue : contour proposé par défaut.' : ''}
+              {mode === 'drawn_contour'
+                ? ' Le dessin sur carte sert quand on ne peut pas faire le tour à pied ; il doit être vérifié.'
+                : ''}
             </Text>
           </View>
 
-          <ParcelTracePreview
-            positions={previewPositions}
-            kind={mode === 'point' ? 'point' : 'contour'}
-            closed={phase === 'review'}
-            pointAccuracyM={averaged?.accuracyM ?? null}
+          <ParcelMap
+            height={380}
+            plots={neighbours}
+            fitToPlots={false}
+            trace={{
+              positions: previewPositions,
+              kind: mode === 'point' ? 'point' : 'contour',
+              closed: phase === 'review',
+              pointAccuracyM: averaged?.accuracyM ?? null,
+            }}
             current={livePosition}
+            crosshair={isContourMode(mode) && phase !== 'ready'}
+            onCenterChange={setCenter}
+            onMapPress={onMapPress}
+            selectedVertex={selectedVertex}
+            onVertexPress={isContourMode(mode) && phase !== 'ready' ? setSelectedVertex : undefined}
+            fitKey={`${fitKey}-${phase === 'review' ? 'r' : 'c'}`}
+            onTouchingChange={setTouchingMap}
+            fallback={
+              <ParcelTracePreview
+                positions={previewPositions}
+                kind={mode === 'point' ? 'point' : 'contour'}
+                closed={phase === 'review'}
+                pointAccuracyM={averaged?.accuracyM ?? null}
+                current={livePosition}
+              />
+            }
           />
+
+          {/* Selected vertex: move it under the cross, or remove it */}
+          {selectedVertex != null && isContourMode(mode) && phase !== 'ready' && vertices[selectedVertex] ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Sommet {selectedVertex + 1}</Text>
+              <Text style={styles.hint}>
+                Déplacez la carte pour mettre la croix à l’endroit exact, puis touchez « Déplacer ici ».
+                Un sommet corrigé à la main est signalé au responsable de site.
+              </Text>
+              <View style={styles.rowWrap}>
+                <SecondaryButton
+                  title="Déplacer ici"
+                  onPress={() => moveSelectedTo(center)}
+                  disabled={!center}
+                  style={styles.flex}
+                />
+                <SecondaryButton title="Supprimer" onPress={deleteSelected} style={styles.flex} />
+              </View>
+              <SecondaryButton title="Terminer la correction" onPress={() => setSelectedVertex(null)} />
+            </View>
+          ) : null}
 
           {/* Point capture */}
           {mode === 'point' ? (
@@ -355,6 +506,53 @@ export default function ParcelleMappingScreen() {
                 </>
               )}
             </View>
+          ) : mode === 'drawn_contour' ? (
+            /* Contour drawn over the imagery */
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Contour dessiné sur la carte</Text>
+              {phase === 'ready' ? (
+                <>
+                  <Text style={styles.body}>
+                    Sur le fond satellite, touchez chaque angle de la parcelle dans l’ordre, ou placez la croix
+                    au centre de la carte et touchez « Ajouter à la croix ». Le responsable de site vérifiera le
+                    tracé, qui n’a pas de précision GPS.
+                  </Text>
+                  <PrimaryButton title="Commencer le dessin" onPress={() => void startRecording()} />
+                </>
+              ) : (
+                <>
+                  <Fact label="Sommets" value={`${vertices.length} (minimum ${MIN_POLYGON_VERTICES})`} />
+                  <Fact label="Périmètre provisoire" value={fmtM(pathLengthM(ring, vertices.length >= 3))} />
+                  <Fact label="Surface provisoire" value={formatHa(liveArea)} />
+                  {phase === 'recording' ? (
+                    <>
+                      <View style={styles.rowWrap}>
+                        <SecondaryButton
+                          title="Ajouter à la croix"
+                          onPress={() => center && addVertexAt(center)}
+                          disabled={!center}
+                          style={styles.flex}
+                        />
+                        <SecondaryButton
+                          title="Retirer le dernier"
+                          onPress={() => {
+                            setSelectedVertex(null);
+                            setVertices((v) => v.slice(0, -1));
+                          }}
+                          disabled={vertices.length === 0}
+                          style={styles.flex}
+                        />
+                      </View>
+                      <PrimaryButton
+                        title="Fermer le contour"
+                        onPress={closeContour}
+                        disabled={vertices.length < MIN_POLYGON_VERTICES}
+                      />
+                    </>
+                  ) : null}
+                </>
+              )}
+            </View>
           ) : (
             /* Contour capture */
             <View style={styles.card}>
@@ -362,37 +560,75 @@ export default function ParcelleMappingScreen() {
               {phase === 'ready' ? (
                 <>
                   <Text style={styles.body}>
-                    Partez d’un coin de la parcelle et faites-en le tour dans un seul sens. Gardez
+                    Placez-vous à un coin de la parcelle, puis faites-en le tour dans un seul sens. Gardez
                     l’écran allumé et l’application ouverte pendant le parcours.
                   </Text>
+                  <Text style={styles.label}>1. Comment créer les points ?</Text>
                   <View style={styles.rowWrap}>
-                    <Toggle
-                      label={autoVertices ? 'Sommet automatique' : 'Sommet au toucher'}
-                      active={autoVertices}
-                      onPress={() => setAutoVertices((v) => !v)}
-                    />
-                    {autoVertices
-                      ? SPACINGS.map((s) => (
-                          <Toggle key={s} label={`${s} m`} active={spacingM === s} onPress={() => setSpacingM(s)} />
-                        ))
-                      : null}
+                    <Toggle label="Automatique" active={autoVertices} onPress={() => setAutoVertices(true)} />
+                    <Toggle label="Manuel (au toucher)" active={!autoVertices} onPress={() => setAutoVertices(false)} />
                   </View>
+                  {autoVertices ? (
+                    <>
+                      <Text style={styles.label}>2. Un point automatique…</Text>
+                      <View style={styles.rowWrap}>
+                        <Toggle
+                          label="Selon la distance"
+                          active={autoKind === 'distance'}
+                          onPress={() => setAutoKind('distance')}
+                        />
+                        <Toggle label="Selon le temps" active={autoKind === 'time'} onPress={() => setAutoKind('time')} />
+                      </View>
+                      <Text style={styles.label}>
+                        {autoKind === 'distance' ? '3. Tous les combien de mètres ?' : '3. Toutes les combien de secondes ?'}
+                      </Text>
+                      <View style={styles.rowWrap}>
+                        {autoKind === 'distance'
+                          ? SPACINGS.map((s) => (
+                              <Toggle key={s} label={`${s} m`} active={spacingM === s} onPress={() => setSpacingM(s)} />
+                            ))
+                          : INTERVALS_S.map((s) => (
+                              <Toggle key={s} label={`${s} s`} active={intervalS === s} onPress={() => setIntervalS(s)} />
+                            ))}
+                      </View>
+                    </>
+                  ) : (
+                    <Text style={styles.hint}>
+                      Vous touchez « Ajouter un point » à chaque angle de la parcelle.
+                    </Text>
+                  )}
+                  <Text style={styles.hint}>
+                    De retour au point de départ, l’application propose de relier les points pour créer le polygone.
+                  </Text>
                   <PrimaryButton title="Démarrer le parcours" onPress={() => void startRecording()} />
                 </>
               ) : (
                 <>
-                  <Fact label="Sommets" value={`${vertices.length} (minimum ${MIN_POLYGON_VERTICES})`} />
+                  <Fact label="Points" value={`${vertices.length} (minimum ${MIN_POLYGON_VERTICES})`} />
                   <Fact label="Distance parcourue" value={fmtM(pathLengthM(ring))} />
                   <Fact label="Surface provisoire" value={formatHa(liveArea)} />
                   {phase === 'recording' ? (
                     <>
                       <Text style={styles.hint}>
-                        {autoVertices
-                          ? `Un sommet est ajouté tous les ${spacingM} m si la précision est de ${MAX_ACCURACY_M} m ou mieux. Touchez « Ajouter un sommet » aux angles.`
-                          : 'Touchez « Ajouter un sommet » à chaque angle de la parcelle.'}
+                        {!autoVertices
+                          ? 'Touchez « Ajouter un point » à chaque angle de la parcelle.'
+                          : autoPaused
+                            ? 'Points automatiques en pause.'
+                            : `Un point est ajouté ${
+                                autoKind === 'distance' ? `tous les ${spacingM} m` : `toutes les ${intervalS} s`
+                              } si la précision est de ${MAX_ACCURACY_M} m ou mieux. Vous pouvez aussi ajouter un point aux angles.`}
                       </Text>
+                      {autoVertices ? (
+                        <SecondaryButton
+                          title={autoPaused ? 'Reprendre les points automatiques' : 'Mettre en pause'}
+                          onPress={() => {
+                            haptics.selection();
+                            setAutoPaused((p) => !p);
+                          }}
+                        />
+                      ) : null}
                       <View style={styles.rowWrap}>
-                        <SecondaryButton title="Ajouter un sommet" onPress={addVertexHere} style={styles.flex} />
+                        <SecondaryButton title="Ajouter un point" onPress={addVertexHere} style={styles.flex} />
                         <SecondaryButton
                           title="Retirer le dernier"
                           onPress={() => setVertices((v) => v.slice(0, -1))}
@@ -404,7 +640,7 @@ export default function ParcelleMappingScreen() {
                         <SecondaryButton title="Reprendre le GPS" onPress={() => void gps.start()} />
                       ) : null}
                       <PrimaryButton
-                        title="Fermer le contour"
+                        title="Terminer : relier les points (polygone)"
                         onPress={closeContour}
                         disabled={vertices.length < MIN_POLYGON_VERTICES}
                       />
@@ -419,12 +655,12 @@ export default function ParcelleMappingScreen() {
           {phase === 'review' ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Contrôles</Text>
-              {mode === 'walked_contour' ? (
+              {isContourMode(mode) ? (
                 <Fact label="Surface mesurée" value={formatHa(evaluation.areaHa, 3)} />
               ) : null}
               <Fact
-                label={mode === 'point' ? 'Précision' : 'Pire précision des sommets'}
-                value={fmtM(evaluation.accuracyM)}
+                label={mode === 'point' ? 'Précision' : 'Pire précision des sommets GPS'}
+                value={mode === 'drawn_contour' ? 'sans GPS' : fmtM(evaluation.accuracyM)}
               />
               {evaluation.issues.length === 0 ? (
                 <Issue tone="ok" text="Tous les contrôles sont respectés." />
@@ -446,8 +682,14 @@ export default function ParcelleMappingScreen() {
                 loading={saving}
                 disabled={!evaluation.storable}
               />
-              {mode === 'walked_contour' ? (
-                <SecondaryButton title="Continuer le parcours" onPress={() => setPhase('recording')} />
+              {isContourMode(mode) ? (
+                <SecondaryButton
+                  title={mode === 'drawn_contour' ? 'Continuer le dessin' : 'Continuer le parcours'}
+                  onPress={() => setPhase('recording')}
+                />
+              ) : null}
+              {isContourMode(mode) ? (
+                <Text style={styles.hint}>Touchez un sommet sur la carte pour le déplacer ou le supprimer.</Text>
               ) : null}
               <SecondaryButton
                 title="Recommencer"
@@ -558,6 +800,7 @@ const styles = StyleSheet.create({
   },
   body: { ...typography.presets.bodySmall, color: colors.texte, lineHeight: 20 },
   hint: { ...typography.presets.labelSmall, color: colors.texteSecondaire, lineHeight: 18 },
+  label: { ...typography.presets.labelMedium, color: colors.texte, fontFamily: typography.fontFamily.bold },
   segment: {
     flexDirection: 'row',
     borderRadius: radius.m,

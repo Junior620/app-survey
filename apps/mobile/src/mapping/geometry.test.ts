@@ -16,7 +16,9 @@ import {
   offsetMetres,
   parseParcelFeature,
   pathLengthM,
+  isBackAtStart,
   shouldAddVertex,
+  shouldAutoAddVertex,
   type GpsFix,
   type LngLat,
   type Vertex,
@@ -207,6 +209,31 @@ describe('capture helpers', () => {
     assert.equal(shouldAddVertex(last, fixAt(offsetMetres(ORIGIN, 6, 0), 4, 0)), true);
     assert.equal(shouldAddVertex(last, fixAt(offsetMetres(ORIGIN, 6, 0), 15, 0)), false);
     assert.equal(shouldAddVertex(last, fixAt(offsetMetres(ORIGIN, 6, 0), null, 0)), false);
+  });
+
+  it('adds automatic vertices by distance or by time', () => {
+    const last = { position: ORIGIN, at: 0 };
+    const byDistance = { kind: 'distance' as const, spacingM: 10 };
+    assert.equal(shouldAutoAddVertex(null, fixAt(ORIGIN, 4, 0), byDistance), true);
+    assert.equal(shouldAutoAddVertex(last, fixAt(offsetMetres(ORIGIN, 8, 0), 4, 60_000), byDistance), false);
+    assert.equal(shouldAutoAddVertex(last, fixAt(offsetMetres(ORIGIN, 12, 0), 4, 1_000), byDistance), true);
+
+    const byTime = { kind: 'time' as const, intervalS: 10 };
+    assert.equal(shouldAutoAddVertex(last, fixAt(offsetMetres(ORIGIN, 30, 0), 4, 9_000), byTime), false);
+    assert.equal(shouldAutoAddVertex(last, fixAt(offsetMetres(ORIGIN, 3, 0), 4, 10_000), byTime), true);
+    // Standing still: no pile of identical points.
+    assert.equal(shouldAutoAddVertex(last, fixAt(offsetMetres(ORIGIN, 0.5, 0), 4, 20_000), byTime), false);
+    // Inaccurate fixes are never used.
+    assert.equal(shouldAutoAddVertex(last, fixAt(offsetMetres(ORIGIN, 3, 0), 25, 20_000), byTime), false);
+  });
+
+  it('notices the walker is back at the first vertex', () => {
+    const walk = ringFromMetres([[0, 0], [50, 0], [50, 50], [0, 50], [0, 15]]);
+    assert.equal(isBackAtStart(walk, offsetMetres(ORIGIN, 0, 5)), true);
+    assert.equal(isBackAtStart(walk, offsetMetres(ORIGIN, 0, 30)), false);
+    // Right after the start: too few vertices and too short a walk.
+    assert.equal(isBackAtStart(walk.slice(0, 2), ORIGIN), false);
+    assert.equal(isBackAtStart(ringFromMetres([[0, 0], [3, 0], [3, 3], [0, 3]]), ORIGIN), false);
   });
 });
 
