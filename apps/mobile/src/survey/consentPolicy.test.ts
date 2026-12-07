@@ -104,7 +104,8 @@ describe('consent sequence', () => {
       respondentName: 'Jean Mbarga',
       status: 'accepted',
     });
-    assert.equal(resolveConsentStep(snapshot), 'contact');
+    // No phone step: the number is asked when the planter is registered.
+    assert.equal(resolveConsentStep(snapshot), 'signature');
     assert.notEqual(snapshot.status, 'declined');
   });
 
@@ -179,6 +180,7 @@ describe('consentement partagé entre agents du site', () => {
       hasPhoto: true,
     };
     assert.equal(canStartSurvey(pulled), true);
-    assert.equal(canStartSurvey({ ...pulled, respondentPhone: '123' }), false);
+    // Phones are no longer part of the consent: an accepted, signed, photographed consent is enough.
+    assert.equal(canStartSurvey({ ...pulled, respondentPhoneStatus: null, otherHouseholdPhoneStatus: null }), true);
   });
 });

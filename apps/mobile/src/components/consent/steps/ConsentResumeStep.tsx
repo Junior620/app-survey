@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PrimaryButton } from '../../common';
 import { colors, spacing, typography } from '../../../theme';
 import {
+  CONSENT_POLICY,
   otherHouseholdPhoneComplete,
   respondentPhoneComplete,
   type ConsentSnapshot,
@@ -20,12 +21,16 @@ export function ConsentResumeStep({
   const rows = [
     { ok: !!snapshot.respondentName?.trim(), label: t('consent.checkIdentity') },
     { ok: snapshot.status === 'accepted', label: t('consent.checkDecision') },
-    {
-      ok:
-        respondentPhoneComplete(snapshot.respondentPhoneStatus, snapshot.respondentPhone) &&
-        otherHouseholdPhoneComplete(snapshot.otherHouseholdPhoneStatus, snapshot.otherHouseholdPhone),
-      label: t('consent.checkContact'),
-    },
+    ...(CONSENT_POLICY.requiresContactStep
+      ? [
+          {
+            ok:
+              respondentPhoneComplete(snapshot.respondentPhoneStatus, snapshot.respondentPhone) &&
+              otherHouseholdPhoneComplete(snapshot.otherHouseholdPhoneStatus, snapshot.otherHouseholdPhone),
+            label: t('consent.checkContact'),
+          },
+        ]
+      : []),
     { ok: snapshot.hasSignature, label: t('consent.checkSignature') },
     { ok: snapshot.hasPhoto, label: t('consent.checkPhoto') },
   ];

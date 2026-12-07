@@ -33,11 +33,13 @@ import {
   nextConsentStep,
   previousConsentStep,
   resolveConsentStep,
+  CONSENT_POLICY,
   type ConsentSnapshot,
   type ConsentStep,
 } from '../../src/survey/consentPolicy';
 import {
   isValidCameroonMobile,
+  normalizeCameroonMobile,
   type OtherHouseholdPhoneStatus,
   type RespondentPhoneStatus,
 } from '../../src/survey/phoneConsent';
@@ -69,6 +71,8 @@ export default function SurveyConsentScreen() {
   const [name, setName] = useState('');
   /** Registered name of the planter: the planter is the respondent, so it is not typed again. */
   const [planterName, setPlanterName] = useState<string | null>(null);
+  /** Number registered with the planter, copied into the consent (no phone step any more). */
+  const [planterPhone, setPlanterPhone] = useState<string | null>(null);
   const [respondentStatus, setRespondentStatus] = useState<RespondentPhoneStatus | null>(null);
   const [respondentPhone, setRespondentPhone] = useState('');
   const [otherStatus, setOtherStatus] = useState<OtherHouseholdPhoneStatus | null>(null);
@@ -163,6 +167,7 @@ export default function SurveyConsentScreen() {
           const registered = planter ? `${planter.prenoms} ${planter.nom}`.trim() || planter.code : '';
           if (alive) {
             setPlanterName(registered || null);
+            setPlanterPhone(normalizeCameroonMobile(planter?.telephone ?? null));
             if (registered) setName(registered);
           }
           if (found.step === 'declined') setStep('declined');
@@ -238,13 +243,16 @@ export default function SurveyConsentScreen() {
         respondentName: name.trim(),
         status: 'accepted',
         presentedConfirmed: true,
+        ...(planterPhone && !CONSENT_POLICY.requiresContactStep
+          ? { respondentPhoneStatus: 'provided' as const, respondentPhone: planterPhone }
+          : {}),
       });
       applyRecord(saved);
       if (saved.status === 'declined') {
         moveTo('declined');
         return;
       }
-      moveTo(nextConsentStep('decision') ?? 'contact');
+      moveTo(nextConsentStep('decision') ?? 'recap');
     } catch (e) {
       fail(e);
     } finally {

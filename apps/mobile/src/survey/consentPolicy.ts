@@ -12,6 +12,11 @@ export const CONSENT_POLICY = {
   requiresConsent: true,
   requiresSignature: true,
   requiresPhoto: true,
+  /**
+   * Phone numbers are asked when the planter is registered: the consent no longer asks them
+   * again. The planter's registered number is copied into the consent when it is valid.
+   */
+  requiresContactStep: false,
   consentDefinitionId: 'DPR-EC-01011',
   version: 'v1',
 } as const;
@@ -79,8 +84,8 @@ export function consentFlowSteps(): Array<'intro' | 'decision' | 'contact' | 'si
   const steps: Array<'intro' | 'decision' | 'contact' | 'signature' | 'photo' | 'recap'> = [
     'intro',
     'decision',
-    'contact',
   ];
+  if (CONSENT_POLICY.requiresContactStep) steps.push('contact');
   if (CONSENT_POLICY.requiresSignature) steps.push('signature');
   if (CONSENT_POLICY.requiresPhoto) steps.push('photo');
   steps.push('recap');
@@ -121,9 +126,11 @@ export function canStartSurvey(snapshot: ConsentSnapshot): boolean {
   if (!CONSENT_POLICY.requiresConsent) return true;
   if (snapshot.status !== 'accepted') return false;
   if (!snapshot.respondentName?.trim()) return false;
-  if (!respondentPhoneComplete(snapshot.respondentPhoneStatus, snapshot.respondentPhone)) return false;
-  if (!otherHouseholdPhoneComplete(snapshot.otherHouseholdPhoneStatus, snapshot.otherHouseholdPhone)) {
-    return false;
+  if (CONSENT_POLICY.requiresContactStep) {
+    if (!respondentPhoneComplete(snapshot.respondentPhoneStatus, snapshot.respondentPhone)) return false;
+    if (!otherHouseholdPhoneComplete(snapshot.otherHouseholdPhoneStatus, snapshot.otherHouseholdPhone)) {
+      return false;
+    }
   }
   if (CONSENT_POLICY.requiresSignature && !snapshot.hasSignature) return false;
   if (CONSENT_POLICY.requiresPhoto && !snapshot.hasPhoto) return false;
@@ -136,9 +143,11 @@ export function resolveConsentStep(snapshot: ConsentSnapshot): ConsentStep {
   if (snapshot.status === 'declined') return 'declined';
   if (!snapshot.presentedConfirmed) return 'intro';
   if (!snapshot.respondentName?.trim() || snapshot.status !== 'accepted') return 'decision';
-  if (!respondentPhoneComplete(snapshot.respondentPhoneStatus, snapshot.respondentPhone)) return 'contact';
-  if (!otherHouseholdPhoneComplete(snapshot.otherHouseholdPhoneStatus, snapshot.otherHouseholdPhone)) {
-    return 'contact';
+  if (CONSENT_POLICY.requiresContactStep) {
+    if (!respondentPhoneComplete(snapshot.respondentPhoneStatus, snapshot.respondentPhone)) return 'contact';
+    if (!otherHouseholdPhoneComplete(snapshot.otherHouseholdPhoneStatus, snapshot.otherHouseholdPhone)) {
+      return 'contact';
+    }
   }
   if (CONSENT_POLICY.requiresSignature && !snapshot.hasSignature) return 'signature';
   if (CONSENT_POLICY.requiresPhoto && !snapshot.hasPhoto) return 'photo';
