@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  TextInput,
   Alert,
   ActivityIndicator,
   Pressable,
@@ -28,23 +27,16 @@ import { ensureDemoSeed } from '../../src/data';
 import {
   cancelFormation,
   createFormation,
+  getTrainingRates,
   listFormations,
   type FormationRow,
 } from '../../src/data/repositories/formationsRepository';
 import { haptics } from '../../src/utils/haptics';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../../src/navigation';
+import { TRAINING_THEMES, type RateLine, type TrainingRates } from '../../src/training/trainingStats';
 
-const THEMES = [
-  'Bonnes pratiques agricoles',
-  'Taille et entretien',
-  'Fermentation et séchage',
-  'Agroforesterie',
-  'Santé et sécurité',
-  'Traçabilité',
-  'Prévention du travail des enfants',
-  'Gestion de l’exploitation',
-];
+const THEMES = TRAINING_THEMES;
 
 export default function FormationsScreen() {
   const { t } = useTranslation();
@@ -55,7 +47,9 @@ export default function FormationsScreen() {
   const { siteId: siteIdParam } = useLocalSearchParams<{ siteId?: string }>();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = siteIdParam || currentSiteId || undefined;
-  const { user, profile } = useAuthStore();
+  const { user, profile, userRole } = useAuthStore();
+  /** Participation rates are for the administrator only. */
+  const isAdmin = (userRole || profile?.role) === 'ADMIN';
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const accountId = user?.id || profile?.id || 'local-account';
   const listUi = useListUiStateStore((s) => s.get('formations'));
@@ -63,12 +57,13 @@ export default function FormationsScreen() {
   const setScrollOffset = useListUiStateStore((s) => s.setScrollOffset);
 
   const [rows, setRows] = useState<FormationRow[]>([]);
-  const [title, setTitle] = useState('');
-  const [theme, setTheme] = useState(THEMES[0]!);
+  const [theme, setTheme] = useState<string>(THEMES[0]);
   const filter = (listUi.filter || 'all') as 'all' | 'planned' | 'in_progress' | 'cancelled';
   const setFilter = (f: typeof filter) => setFilterStore('formations', f);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [rates, setRates] = useState<TrainingRates | null>(null);
+  const [showRates, setShowRates] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -80,12 +75,16 @@ export default function FormationsScreen() {
     setLoading(true);
     try {
       if (demoEnabled) await ensureDemoSeed(accountId);
-      const data = await listFormations(accountId, siteId);
+      const [data, r] = await Promise.all([
+        listFormations(accountId, siteId),
+        isAdmin ? getTrainingRates(siteId).catch(() => null) : Promise.resolve(null),
+      ]);
       setRows(data);
+      setRates(r);
     } finally {
       setLoading(false);
     }
-  }, [accountId, demoEnabled, siteId]);
+  }, [accountId, demoEnabled, isAdmin, siteId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -96,19 +95,16 @@ export default function FormationsScreen() {
   const filtered = rows.filter((r) => (filter === 'all' ? true : r.status === filter));
 
   const onCreate = async () => {
-    if (!siteId || !title.trim()) {
-      Alert.alert('Titre requis');
-      return;
-    }
+    if (!siteId) return;
     setSaving(true);
     try {
+      // The chosen theme is the training's title.
       const id = await createFormation(accountId, {
         siteId,
-        title: title.trim(),
+        title: theme,
         theme,
       });
       haptics.notificationSuccess();
-      setTitle('');
       setCreating(false);
       await load();
       router.push({
@@ -154,14 +150,6 @@ export default function FormationsScreen() {
         ) : creating ? (
           <View style={styles.createPanel}>
             <Text style={styles.createTitle}>{t('training.create')}</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={t('training.titlePlaceholder')}
-              value={title}
-              onChangeText={setTitle}
-              placeholderTextColor={colors.horsLigne}
-              autoFocus
-            />
             <Text style={styles.label}>{t('training.theme')}</Text>
             <View style={styles.themeWrap}>
               {THEMES.map((th) => (
@@ -184,15 +172,53 @@ export default function FormationsScreen() {
             />
             <SecondaryButton
               title={t('common.cancel')}
-              onPress={() => {
-                setCreating(false);
-                setTitle('');
-              }}
+              onPress={() => setCreating(false)}
               style={{ marginTop: spacing.s }}
             />
           </View>
         ) : (
           <>
+            {isAdmin && rates && rates.overall.total > 0 ? (
+              <Pressable
+                style={styles.rates}
+                onPress={() => {
+                  haptics.selection();
+                  setShowRates((v) => !v);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showRates }}
+              >
+                <View style={styles.rateHead}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rateTitle}>Taux de participation</Text>
+                    <Text style={styles.meta}>
+                      {rates.overall.participants} planteur(s) formé(s) sur {rates.overall.total}
+                    </Text>
+                  </View>
+                  <Text style={styles.ratePercent}>{rates.overall.percent} %</Text>
+                </View>
+                {showRates ? (
+                  <>
+                    {rates.byCooperative.length > 0 ? (
+                      <>
+                        <Text style={styles.rateSection}>Par coopérative</Text>
+                        {rates.byCooperative.map((l) => (
+                          <RateBar key={`c-${l.key}`} line={l} />
+                        ))}
+                      </>
+                    ) : null}
+                    <Text style={styles.rateSection}>Par thème</Text>
+                    {rates.byTheme.length === 0 ? (
+                      <Text style={styles.meta}>Aucun planteur pointé présent pour l’instant.</Text>
+                    ) : (
+                      rates.byTheme.map((l) => <RateBar key={`t-${l.key}`} line={l} />)
+                    )}
+                  </>
+                ) : (
+                  <Text style={styles.rateMore}>Voir par coopérative et par thème</Text>
+                )}
+              </Pressable>
+            ) : null}
             <View style={styles.filters}>
               {(
                 [
@@ -266,7 +292,8 @@ export default function FormationsScreen() {
                         {item.title}
                       </Text>
                       <Text style={styles.meta} numberOfLines={1}>
-                        {item.theme} · {item.status}
+                        {item.title !== item.theme ? `${item.theme} · ` : ''}
+                        {item.status}
                       </Text>
                     </View>
                     <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
@@ -281,7 +308,65 @@ export default function FormationsScreen() {
   );
 }
 
+/** One rate: label, count and a bar filled to the percentage. */
+function RateBar({ line }: { line: RateLine }) {
+  return (
+    <View style={styles.rateLine} accessible accessibilityLabel={`${line.label} : ${line.percent} %`}>
+      <View style={styles.rateLabelRow}>
+        <Text style={styles.rateLabel} numberOfLines={1}>
+          {line.label}
+        </Text>
+        <Text style={styles.rateValue}>
+          {line.percent} % · {line.participants}/{line.total}
+        </Text>
+      </View>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${Math.min(100, line.percent)}%` }]} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  rates: {
+    backgroundColor: colors.blanc,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    padding: spacing.m,
+    marginBottom: spacing.s,
+  },
+  rateHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  rateTitle: {
+    ...typography.presets.labelLarge,
+    fontFamily: typography.fontFamily.bold,
+    color: colors.texte,
+  },
+  ratePercent: {
+    ...typography.presets.titleLarge,
+    fontFamily: typography.fontFamily.bold,
+    color: colors.vert,
+  },
+  rateMore: { ...typography.presets.labelSmall, color: colors.vert, marginTop: spacing.xs },
+  rateSection: {
+    ...typography.presets.labelMedium,
+    fontFamily: typography.fontFamily.bold,
+    color: colors.texte,
+    marginTop: spacing.m,
+    marginBottom: spacing.xs,
+  },
+  rateLine: { marginBottom: spacing.s },
+  rateLabelRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.s },
+  rateLabel: { ...typography.presets.bodySmall, color: colors.texte, flex: 1 },
+  rateValue: { ...typography.presets.labelSmall, color: colors.texteSecondaire },
+  track: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.surface2,
+    marginTop: 4,
+    overflow: 'hidden',
+  },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.vert },
   body: { flex: 1, paddingHorizontal: spacing.m, paddingTop: spacing.s },
   headerBtn: {
     minWidth: 44,

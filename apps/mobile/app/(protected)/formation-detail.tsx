@@ -31,6 +31,7 @@ import {
 } from '../../src/data/repositories/formationsRepository';
 import { useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
+import { TRAINING_THEMES } from '../../src/training/trainingStats';
 
 export default function FormationDetailScreen() {
   const router = useRouter();
@@ -47,7 +48,6 @@ export default function FormationDetailScreen() {
   const [seances, setSeances] = useState<SeanceRow[]>([]);
   const [lieu, setLieu] = useState('');
   const [editing, setEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState('');
   const [editTheme, setEditTheme] = useState('');
   const [editFormateur, setEditFormateur] = useState('');
   const [editLieu, setEditLieu] = useState('');
@@ -61,7 +61,6 @@ export default function FormationDetailScreen() {
       const f = await getFormation(accountId, formationId);
       setFormation(f);
       if (f) {
-        setEditTitle(f.title);
         setEditTheme(f.theme);
         setEditFormateur(f.formateur || '');
         setEditLieu(f.lieu || '');
@@ -80,14 +79,13 @@ export default function FormationDetailScreen() {
   );
 
   const onSaveMeta = async () => {
-    if (!formationId || !editTitle.trim()) {
-      Alert.alert('Titre requis');
-      return;
-    }
+    if (!formationId) return;
+    const theme = editTheme || formation?.theme || TRAINING_THEMES[0];
     try {
+      // The theme is the training's title.
       await updateFormation(accountId, formationId, {
-        title: editTitle,
-        theme: editTheme || formation?.theme || 'Bonnes pratiques agricoles',
+        title: theme,
+        theme,
         formateur: editFormateur.trim() || null,
         lieu: editLieu.trim() || null,
         objectives: editObjectives.trim() || null,
@@ -150,20 +148,22 @@ export default function FormationDetailScreen() {
             {editing ? (
               <View style={styles.card}>
                 <Text style={styles.section}>Métadonnées</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Titre"
-                  value={editTitle}
-                  onChangeText={setEditTitle}
-                  placeholderTextColor={colors.horsLigne}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Thème"
-                  value={editTheme}
-                  onChangeText={setEditTheme}
-                  placeholderTextColor={colors.horsLigne}
-                />
+                <Text style={styles.meta}>Thème (c’est aussi le titre)</Text>
+                <View style={styles.themeWrap}>
+                  {TRAINING_THEMES.map((th) => (
+                    <Pressable
+                      key={th}
+                      onPress={() => setEditTheme(th)}
+                      style={[styles.themeChip, editTheme === th && styles.themeChipOn]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: editTheme === th }}
+                    >
+                      <Text style={[styles.themeChipText, editTheme === th && styles.themeChipTextOn]}>
+                        {th}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
                 <TextInput
                   style={styles.input}
                   placeholder="Formateur"
@@ -258,6 +258,19 @@ export default function FormationDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  themeWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.s },
+  themeChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.s,
+    borderRadius: radius.s,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
+  },
+  themeChipOn: { borderColor: colors.vert, backgroundColor: colors.vertClair },
+  themeChipText: { ...typography.presets.labelSmall, color: colors.texteSecondaire },
+  themeChipTextOn: { color: colors.vert, fontFamily: typography.fontFamily.bold },
   body: { flex: 1, padding: spacing.m },
   headerBtn: {
     minHeight: 44,

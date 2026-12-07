@@ -33,9 +33,8 @@ import {
   getSeance,
   listParticipations,
   listPlanteursForSiteNotInSeance,
-  setAttendance,
+  removeParticipant,
   updateSeance,
-  type AttendanceStatus,
   type ParticipationRow,
   type SeanceRow,
 } from '../../src/data/repositories/formationsRepository';
@@ -47,13 +46,6 @@ import {
 } from '../../src/data/repositories/attachmentsRepository';
 import { useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
-
-const ATTENDANCE_OPTIONS: { value: AttendanceStatus; label: string }[] = [
-  { value: 'not_marked', label: 'Non pointé' },
-  { value: 'present', label: 'Présent' },
-  { value: 'absent', label: 'Absent' },
-  { value: 'excused', label: 'Excusé' },
-];
 
 export default function SeanceDetailScreen() {
   const { t } = useTranslation();
@@ -124,21 +116,33 @@ export default function SeanceDetailScreen() {
     );
   });
 
+  /** Pointage: selecting a planter is enough, they are counted present. */
   const onAdd = async (planteurId: string) => {
-    const res = await addParticipant(accountId, seanceId!, planteurId);
+    const res = await addParticipant(accountId, seanceId!, planteurId, agentId);
     if (!res.ok) {
-      Alert.alert('Déjà inscrit', 'Ce planteur est déjà lié à cette séance.');
+      Alert.alert('Déjà pointé', 'Ce planteur est déjà marqué présent à cette séance.');
       return;
     }
     haptics.selection();
     await load();
   };
 
-  const onMark = async (participationId: string, attendance: AttendanceStatus) => {
-    await setAttendance(accountId, participationId, attendance, agentId);
-    haptics.selection();
-    await load();
+  const onRemove = (p: ParticipationRow) => {
+    Alert.alert('Retirer', `Retirer ${p.prenoms} ${p.nom} des présents ?`, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Retirer',
+        style: 'destructive',
+        onPress: async () => {
+          await removeParticipant(accountId, p.id, agentId);
+          haptics.selection();
+          await load();
+        },
+      },
+    ]);
   };
+
+  const closed = seance?.status === 'closed';
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -283,11 +287,10 @@ export default function SeanceDetailScreen() {
             <View style={styles.summary}>
               <Text style={styles.summaryTitle}>Bilan</Text>
               <Text style={styles.summaryLine}>
-                {summary.present} présents · {summary.absent} absents · {summary.excused}{' '}
-                excusés · {summary.notMarked} non pointés / {summary.total}
+                {summary.present} planteur(s) présent(s) sur {summary.present + candidates.length} du site
               </Text>
               <Text style={styles.hint}>
-                Statut séance : {seance?.status}. Aucune présence n’est présélectionnée.
+                {closed ? 'Séance clôturée.' : 'Touchez un planteur pour le marquer présent.'}
               </Text>
               {seance?.lieu ? <Text style={styles.hint}>Lieu : {seance.lieu}</Text> : null}
               {seance?.starts_at ? (
@@ -297,61 +300,64 @@ export default function SeanceDetailScreen() {
               ) : null}
             </View>
 
-            <Text style={styles.section}>Ajouter un participant</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Rechercher un planteur du site"
-              value={query}
-              onChangeText={setQuery}
-              placeholderTextColor={colors.horsLigne}
-            />
-            {filteredCandidates.slice(0, 8).map((c) => (
-              <Pressable key={c.id} style={styles.candidate} onPress={() => onAdd(c.id)}>
-                <Text style={styles.candidateText}>
-                  {c.prenoms} {c.nom} ({c.code})
-                </Text>
-                <SemanticIcon name="add" size={18} color={colors.vert} />
-              </Pressable>
-            ))}
+            {!closed ? (
+              <>
+                <Text style={styles.section}>Pointage</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Rechercher un planteur du site"
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholderTextColor={colors.horsLigne}
+                />
+                {filteredCandidates.slice(0, 50).map((c) => (
+                  <Pressable
+                    key={c.id}
+                    style={styles.candidate}
+                    onPress={() => onAdd(c.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Marquer ${c.prenoms} ${c.nom} présent`}
+                  >
+                    <Text style={styles.candidateText}>
+                      {c.prenoms} {c.nom} ({c.code})
+                    </Text>
+                    <SemanticIcon name="add" size={18} color={colors.vert} />
+                  </Pressable>
+                ))}
+                {filteredCandidates.length > 50 ? (
+                  <Text style={styles.hint}>
+                    {filteredCandidates.length - 50} autre(s) : tapez un nom ou un code pour les trouver.
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
 
-            <Text style={styles.section}>Pointage</Text>
+            <Text style={styles.section}>Présents ({participants.length})</Text>
             {participants.length === 0 ? (
               <EmptyState
                 semanticIcon="producer"
-                title="Aucun participant"
-                description="Ajoutez des planteurs pour le pointage."
+                title="Aucun présent"
+                description="Touchez les planteurs présents dans la liste ci-dessus."
               />
             ) : (
               participants.map((p) => (
-                <View key={p.id} style={styles.partCard}>
-                  <Text style={styles.partName}>
-                    {p.prenoms} {p.nom}
-                  </Text>
-                  <Text style={styles.meta}>{p.code}</Text>
-                  <View style={styles.attRow}>
-                    {ATTENDANCE_OPTIONS.map((opt) => (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => onMark(p.id, opt.value)}
-                        style={[
-                          styles.attChip,
-                          p.attendance === opt.value && styles.attChipOn,
-                        ]}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: p.attendance === opt.value }}
-                        accessibilityLabel={opt.label}
-                      >
-                        <Text
-                          style={[
-                            styles.attText,
-                            p.attendance === opt.value && styles.attTextOn,
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    ))}
+                <View key={p.id} style={[styles.partCard, styles.partRow]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.partName}>
+                      {p.prenoms} {p.nom}
+                    </Text>
+                    <Text style={styles.meta}>{p.code} · Présent</Text>
                   </View>
+                  {!closed ? (
+                    <Pressable
+                      onPress={() => onRemove(p)}
+                      style={styles.removeBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Retirer ${p.prenoms} ${p.nom}`}
+                    >
+                      <Text style={styles.removeText}>Retirer</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ))
             )}
@@ -505,28 +511,13 @@ const styles = StyleSheet.create({
     ...typography.presets.bodySmall,
     color: colors.texteSecondaire,
   },
-  attRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.s },
-  attChip: {
-    paddingHorizontal: spacing.s,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.s,
-    borderWidth: 1.5,
-    borderColor: colors.bordure,
-    backgroundColor: colors.surface2,
-    minHeight: 40,
-    justifyContent: 'center',
+  partRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  removeBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: spacing.s },
+  removeText: {
+    ...typography.presets.labelLarge,
+    color: colors.erreur,
+    fontFamily: typography.fontFamily.bold,
   },
-  attChipOn: {
-    borderColor: colors.vert,
-    backgroundColor: colors.vertClair,
-    borderWidth: 2,
-  },
-  attText: {
-    ...typography.presets.labelSmall,
-    color: colors.texte,
-    fontFamily: typography.fontFamily.semibold,
-  },
-  attTextOn: { color: colors.vertFonce, fontFamily: typography.fontFamily.bold },
   photoActions: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.s },
   half: { flex: 1 },
   full: { flex: 1, alignSelf: 'stretch' },

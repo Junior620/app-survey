@@ -1,5 +1,7 @@
 import { getDatabase, newId, nowIso, runTransaction } from '../db';
 import { enqueueOutboxInTx } from './outboxRepository';
+import { listSiteCooperatives } from './siteCooperativesRepository';
+import { computeTrainingRates, type TrainingRates } from '../../training/trainingStats';
 
 export type AttendanceStatus = 'not_marked' | 'present' | 'absent' | 'excused';
 
@@ -322,24 +324,32 @@ export async function listParticipations(
             pl.code, pl.nom, pl.prenoms
      FROM participations p
      JOIN planteurs pl ON pl.id = p.planteur_id
-     WHERE p.seance_id = ?
+     WHERE p.seance_id = ? AND p.attendance = 'present'
      ORDER BY pl.nom, pl.prenoms`,
     [seanceId]
   );
 }
 
-/** Add participant with attendance = not_marked (never present by default). Unique per seance+planteur. */
+/**
+ * Pointage: selecting a planter marks them present. A planter removed earlier (back to
+ * not_marked) is marked present again. Unique per seance+planteur.
+ */
 export async function addParticipant(
   accountId: string,
   seanceId: string,
-  planteurId: string
+  planteurId: string,
+  agentId: string = accountId
 ): Promise<{ ok: true } | { ok: false; reason: 'duplicate' }> {
   const db = await getDatabase();
-  const existing = await db.getFirstAsync<{ id: string }>(
-    `SELECT id FROM participations WHERE seance_id = ? AND planteur_id = ?`,
+  const existing = await db.getFirstAsync<{ id: string; attendance: string }>(
+    `SELECT id, attendance FROM participations WHERE seance_id = ? AND planteur_id = ?`,
     [seanceId, planteurId]
   );
-  if (existing) return { ok: false, reason: 'duplicate' };
+  if (existing) {
+    if (existing.attendance === 'present') return { ok: false, reason: 'duplicate' };
+    await setAttendance(accountId, existing.id, 'present', agentId);
+    return { ok: true };
+  }
 
   const id = newId();
   const ts = nowIso();
@@ -347,7 +357,9 @@ export async function addParticipant(
     id,
     seanceId,
     planteurId,
-    attendance: 'not_marked' as const,
+    attendance: 'present' as const,
+    markedAt: ts,
+    markedByAgentId: agentId,
     revision: 1,
   };
   await runTransaction(db, async (tx) => {
@@ -355,12 +367,17 @@ export async function addParticipant(
       `INSERT INTO participations (
         id, account_id, seance_id, planteur_id, attendance, marked_at, marked_by_agent_id,
         created_at, updated_at, revision
-      ) VALUES (?, ?, ?, ?, 'not_marked', NULL, NULL, ?, ?, 1)`,
-      [id, accountId, seanceId, planteurId, ts, ts]
+      ) VALUES (?, ?, ?, ?, 'present', ?, ?, ?, ?, 1)`,
+      [id, accountId, seanceId, planteurId, ts, agentId, ts, ts]
     );
     await enqueueOutboxInTx(tx, accountId, 'participation', id, 'create', payload, 1);
   });
   return { ok: true };
+}
+
+/** Undoes a selection made by mistake: the planter is no longer counted present. */
+export async function removeParticipant(accountId: string, participationId: string, agentId: string) {
+  await setAttendance(accountId, participationId, 'not_marked', agentId);
 }
 
 export async function setAttendance(
@@ -433,8 +450,38 @@ export async function listPlanteursForSiteNotInSeance(
   return db.getAllAsync<{ id: string; code: string; nom: string; prenoms: string }>(
     `SELECT id, code, nom, prenoms FROM planteurs
      WHERE site_id = ? AND status = 'active'
-       AND id NOT IN (SELECT planteur_id FROM participations WHERE seance_id = ?)
+       AND id NOT IN (
+         SELECT planteur_id FROM participations WHERE seance_id = ? AND attendance = 'present'
+       )
      ORDER BY nom, prenoms`,
     [siteId, seanceId]
+  );
+}
+
+/**
+ * Participation rates of a site: overall, per cooperative and per theme. Counts the planters
+ * marked present in at least one session of a training that was not cancelled.
+ */
+export async function getTrainingRates(siteId: string): Promise<TrainingRates> {
+  const db = await getDatabase();
+  const [planteurs, attendances, cooperatives] = await Promise.all([
+    db.getAllAsync<{ id: string; site_cooperative_id: string | null }>(
+      `SELECT id, site_cooperative_id FROM planteurs WHERE site_id = ? AND status = 'active'`,
+      [siteId]
+    ),
+    db.getAllAsync<{ planteur_id: string; theme: string }>(
+      `SELECT p.planteur_id, f.theme
+       FROM participations p
+       JOIN seances s ON s.id = p.seance_id
+       JOIN formations f ON f.id = s.formation_id
+       WHERE f.site_id = ? AND f.status <> 'cancelled' AND p.attendance = 'present'`,
+      [siteId]
+    ),
+    listSiteCooperatives(siteId),
+  ]);
+  return computeTrainingRates(
+    planteurs.map((p) => ({ id: p.id, cooperativeId: p.site_cooperative_id })),
+    attendances.map((a) => ({ planteurId: a.planteur_id, theme: a.theme })),
+    cooperatives.map((c) => ({ id: c.id, name: c.name }))
   );
 }
