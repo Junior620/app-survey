@@ -176,7 +176,9 @@ function listRosterKey(definition: QuestionnaireDefinitionSnapshot, stableKey: s
 
 let rowCounter = 0;
 function fillList(ctx: Ctx, q: QuestionDefinition, tree: ResponseTree): ResponseTree {
-  for (const wanted of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0]) {
+  // A random size first (a household usually has several members), then every size if a check refuses it.
+  const first = 1 + Math.floor(ctx.rand() * 6);
+  for (const wanted of [first, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0]) {
     const next = fillListOnce(ctx, q, tree, wanted);
     if (!collectUserFacing(ctx.definition, next, { level: 'root' }, q, 'validationRules', 'fr', ex(ctx)).length) return next;
   }
@@ -289,9 +291,11 @@ function step(ctx: Ctx, tree: ResponseTree): ResponseTree | null {
           report({ survey: ctx.survey, kind: 'type non affiché par le formulaire', detail: `${q.stableKey} (${q.type})`, seed: ctx.seed });
           continue;
         }
-        if (!isBlank(self)) continue;
         const doneKey = `${JSON.stringify(body)}|${q.stableKey}`;
+        // A pre-filled list (the planter already in the household) is still completed once.
+        if (!isBlank(self) && q.type !== 'list') continue;
         if (ctx.skipped.has(doneKey)) continue;
+        if (q.type === 'list') ctx.skipped.add(doneKey);
         if (q.type === 'multi_choice' && !q.required && ctx.rand() < 0.3) {
           ctx.skipped.add(doneKey);
           continue;

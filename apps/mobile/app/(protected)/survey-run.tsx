@@ -52,6 +52,7 @@ import {
   EDUCATION_QUESTIONNAIRE_ID,
   HOUSEHOLD_QUESTIONNAIRE_ID,
   HOUSEHOLD_VERSION,
+  PLANTER_SEEDED_VERSION,
 } from '../../src/survey/household/householdSurvey';
 import {
   educationLinksForHousehold,
@@ -268,7 +269,7 @@ export default function SurveyRunScreen() {
             if (
               params.planteurId &&
               params.questionnaireId!.startsWith(HOUSEHOLD_QUESTIONNAIRE_ID) &&
-              def.versionNumber >= HOUSEHOLD_VERSION
+              def.versionNumber >= PLANTER_SEEDED_VERSION
             ) {
               const planter = await getPlanteurById(accountId, params.planteurId);
               if (planter) {

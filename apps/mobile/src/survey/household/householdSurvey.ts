@@ -9,7 +9,9 @@ import { DISTANCE_RANGE_PAIRS } from '../distanceRanges';
 import { PLANTER_ROW_ID } from './planterRespondent';
 
 export const HOUSEHOLD_QUESTIONNAIRE_ID = 'enquete-menage';
-export const HOUSEHOLD_VERSION = 2;
+export const HOUSEHOLD_VERSION = 3;
+/** First version where the planter is seeded at the top of the household roster. */
+export const PLANTER_SEEDED_VERSION = 2;
 export const EDUCATION_QUESTIONNAIRE_ID = 'protection-enfant-education';
 
 export const HOUSEHOLD_QUESTION_KEYS = [
@@ -195,21 +197,15 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
           message: 'ATTENTION : Il est peu probable que %rostertitle%, le répondant, ait moins de 16 ans. Veuillez vérifier les données.',
         },
         {
-          id: 'W-head',
+          id: 'W-spouse',
           assertion: {
             kind: 'or',
             conditions: [
-              {
-                kind: 'and',
-                conditions: [
-                  { kind: 'notEquals', field: 'relation', value: '0001' },
-                  { kind: 'notEquals', field: 'relation', value: '0002' },
-                ],
-              },
+              { kind: 'notEquals', field: 'relation', value: '0002' },
               { kind: 'greaterThan', field: 'self', value: 15 },
             ],
           },
-          message: 'ATTENTION : Le chef de ménage et le conjoint ont normalement plus de 15 ans.',
+          message: 'ATTENTION : Le conjoint ou la conjointe a normalement plus de 15 ans.',
         },
         {
           id: 'W-parent',
@@ -224,9 +220,10 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
         },
       ],
     }),
-    q(members, 'relation', 'single_choice', 'Lien de parenté de %rostertitle% avec le chef de ménage', next(), {
+    // Kinship is asked towards the planter (no head of household), and not for the planter himself.
+    q(members, 'relation', 'single_choice', 'Lien de parenté de %rostertitle% avec le planteur', next(), {
+      enablement: { kind: 'not', condition: { kind: 'rowCodeEquals', paperValue: 1, codeMap: { '1': PLANTER_ROW_ID } } },
       options: opts([
-        ['0001', 'Chef de ménage'],
         ['0002', 'Conjoint / conjointe'],
         ['0003', 'Fils / fille'],
         ['0004', 'Père / mère'],
@@ -239,23 +236,6 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
         ['9888', 'Ne sais pas'],
       ]),
       validationRules: [
-        {
-          id: 'V-head',
-          assertion: {
-            kind: 'and',
-            conditions: [
-              { kind: 'rosterFieldComplete', rosterKey: 'hh_roster', field: 'relation' },
-              {
-                kind: 'countCompare',
-                rosterKey: 'hh_roster',
-                where: { kind: 'equals', field: 'relation', value: '0001' },
-                op: 'equals',
-                value: 1,
-              },
-            ],
-          },
-          message: 'ERREUR : Le ménage doit compter un seul chef de ménage.',
-        },
         review('relation-sex', 'relation.sexCoherence'),
         review('relation-spouses', 'relation.multipleSpouses'),
       ],
@@ -615,7 +595,7 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
       visibility: null,
       questions: [
         q(members, 'hhlist', 'list', 'Pouvez-vous me donner le prénom de tous les membres de votre ménage ?', 1, {
-          help: 'Le planteur, qui répond à l’entretien, est déjà en tête de liste. Ajoutez les autres membres du ménage.',
+          help: 'Le planteur est déjà en tête de liste. Ajoutez les autres membres du ménage.',
           validationRules: [
             { id: 'V-numeric', assertion: { kind: 'labelsNotNumeric' }, message: 'ERREUR : Vous avez saisi un nombre et non un nom.' },
           ],
@@ -627,16 +607,9 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
             },
           ],
         }),
-        q(members, 'respondent', 'linked_single_choice', 'Répondant de cet entretien (le planteur)', 2, {
-          help: 'L’enquête ménage est toujours répondue par le planteur.',
+        q(members, 'respondent', 'linked_single_choice', 'Qui répond à cet entretien ?', 2, {
+          help: 'Le planteur répond. S’il est absent, choisissez le membre du ménage qui répond à sa place.',
           optionSource: { type: 'roster', rosterKey: 'hh_roster', scope: 'local' },
-          validationRules: [
-            {
-              id: 'V-planter',
-              assertion: { kind: 'equals', field: 'self', value: PLANTER_ROW_ID },
-              message: 'ERREUR : Le répondant doit être le planteur.',
-            },
-          ],
         }),
       ],
       sections: [

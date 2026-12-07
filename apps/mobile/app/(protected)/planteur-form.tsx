@@ -8,7 +8,6 @@ import {
   PrimaryButton,
   SecondaryButton,
   FormTextField,
-  ChoiceCard,
   KeyboardAwareScrollView,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
@@ -376,17 +375,6 @@ export default function PlanteurFormScreen() {
                 </Pressable>
               ))
             )}
-
-            <ChoiceCard
-              label="Document d’identité"
-              selectedValue={idAvail}
-              onSelect={(v) => setIdAvail(v as typeof idAvail)}
-              choices={[
-                { value: 'not_collected', text: 'Non collecté', iconName: 'help' },
-                { value: 'not_available', text: 'Non disponible', iconName: 'cancel' },
-                { value: 'provided', text: 'Fourni', iconName: 'check' },
-              ]}
-            />
 
             <Text style={styles.section}>Signature du planteur</Text>
             {alreadySigned && !resign ? (

@@ -142,7 +142,7 @@ describe('enquête ménage et travail des enfants', () => {
     assert.match(shockLabel, /Maladie grave/);
   });
 
-  it('5-8 âge, répondant et chef de ménage', () => {
+  it('5-8 âge, répondant et lien avec le planteur (pas de chef de ménage)', () => {
     let tree = addRosterRow(emptyResponseTree(), 'hh_roster', 'm-1', 'Awa');
     tree = addRosterRow(tree, 'hh_roster', 'm-2', 'Koffi');
     tree = applyAnswer(household, tree, memberPath('m-1'), 'age', 120);
@@ -150,17 +150,20 @@ describe('enquête ménage et travail des enfants', () => {
     tree = applyAnswer(household, tree, root, 'respondent', 'm-2');
     tree = applyAnswer(household, tree, memberPath('m-2'), 'age', 14);
     assert.ok(warnings(tree, 'age', memberPath('m-2')).some((message) => message.includes('16')));
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'relation', '0001');
-    tree = applyAnswer(household, tree, memberPath('m-2'), 'relation', '0001');
-    assert.ok(collectBlockingMessages(household, tree).some((message) => message.includes('chef de ménage')));
+    const relation = findQuestion(household, 'relation')!;
+    assert.match(String(relation.label), /avec le planteur/);
+    assert.equal(relation.options.some((option) => /chef/i.test(String(option.label))), false);
     tree = applyAnswer(household, tree, memberPath('m-1'), 'relation', '0003');
-    tree = applyAnswer(household, tree, memberPath('m-2'), 'relation', '0005');
-    assert.ok(collectBlockingMessages(household, tree).some((message) => message.includes('chef de ménage')));
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'relation', '0001');
+    tree = applyAnswer(household, tree, memberPath('m-2'), 'relation', '0003');
     assert.equal(
       collectBlockingMessages(household, tree).some((message) => message.includes('chef de ménage')),
       false
     );
+    // The planter is the reference: his own kinship is not asked.
+    const planter = seedPlanterRespondent(emptyResponseTree(), 'Jean');
+    const atPlanter = memberPath(PLANTER_ROW_ID);
+    assert.equal(isShown(enablementOf(relation, contextFor(household, planter, atPlanter, null))), false);
+    assert.equal(isShown(enablementOf(relation, contextFor(household, tree, memberPath('m-1'), null))), true);
   });
 
   it('9-21 enablement santé, services, logement et pauvreté', () => {
@@ -360,7 +363,7 @@ describe('enquête ménage et travail des enfants', () => {
 });
 
 describe('planteur répondant et distances en plages', () => {
-  it('le planteur est en tête de liste et répondant', () => {
+  it('le planteur est en tête de liste et répondant par défaut, un autre membre peut répondre', () => {
     const seeded = seedPlanterRespondent(emptyResponseTree(), '  Awa Ndiaye ');
     const rows = rosterRows(seeded, root, 'hh_roster');
     assert.equal(rows[0]?.rowId, PLANTER_ROW_ID);
@@ -371,8 +374,9 @@ describe('planteur répondant et distances en plages', () => {
     assert.equal(ok.length, 0);
     let other = addRosterRow(seeded, 'hh_roster', 'm-2', 'Koffi');
     other = applyAnswer(household, other, root, 'respondent', 'm-2');
-    const errors = collectUserFacing(household, other, root, respondent, 'validationRules', 'fr');
-    assert.ok(errors.some((message) => message.includes('planteur')));
+    // Planter absent: another household member answers.
+    assert.equal(other.answers.respondent?.value, 'm-2');
+    assert.equal(collectUserFacing(household, other, root, respondent, 'validationRules', 'fr').length, 0);
   });
 
   it('un brouillon déjà rempli n’est pas modifié', () => {
@@ -386,6 +390,6 @@ describe('planteur répondant et distances en plages', () => {
       assert.equal(question.type, 'single_choice', key);
       assert.deepEqual(question.options.map((option) => option.stableKey), DISTANCE_RANGE_CODES, key);
     }
-    assert.equal(household.versionNumber, 2);
+    assert.equal(household.versionNumber, 3);
   });
 });
