@@ -45,6 +45,7 @@ import {
   type RespondentPhoneStatus,
 } from '../../src/survey/phoneConsent';
 import { colors, spacing } from '../../src/theme';
+import { displayLogin } from '../../src/services/loginIdentifier';
 
 export default function SurveyConsentScreen() {
   const { t } = useTranslation();
@@ -60,7 +61,7 @@ export default function SurveyConsentScreen() {
   }>();
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
-  const agentName = profile?.fullName?.trim() || user?.email || t('consent.agentFallback');
+  const agentName = profile?.fullName?.trim() || displayLogin(user?.email) || t('consent.agentFallback');
   const language = locale.startsWith('en') ? 'en' : 'fr';
   /** Consent covers every questionnaire of the planter; without one we came from planter creation. */
   const planterMode = !params.questionnaireId;

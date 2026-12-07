@@ -89,6 +89,12 @@ export default function S03ForgotPasswordScreen() {
                 Si un compte correspond à cette adresse e-mail, un message contenant les instructions de réinitialisation y sera envoyé.
               </Text>
             </View>
+            <View style={styles.noticeBox}>
+              <SemanticIcon name="profile" size={18} color={colors.vert} style={styles.noticeIcon} />
+              <Text style={styles.noticeText}>
+                Vous vous connectez avec un numéro ou un identifiant ? Demandez à votre administrateur de vous donner un nouveau mot de passe.
+              </Text>
+            </View>
 
             {/* Submit Primary Button (56px Height) */}
             <PrimaryButton

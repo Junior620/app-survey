@@ -20,6 +20,7 @@ import { colors, spacing, typography, radius, shadows } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { clearStoredSession, setOnboardingStatus } from '../../src/services/secureStore';
 import { isSupabaseConfigured } from '../../src/services/supabaseConfig';
+import { resolveLoginEmail } from '../../src/services/loginIdentifier';
 import { haptics } from '../../src/utils/haptics';
 
 const supabaseReady = isSupabaseConfigured();
@@ -62,7 +63,9 @@ export default function S02LoginScreen() {
     email: z
       .string()
       .min(1, { message: t('auth.emailRequired') })
-      .email({ message: t('auth.emailInvalid') }),
+      .refine((value) => !supabaseReady || resolveLoginEmail(value).ok, {
+        message: t('auth.emailInvalid'),
+      }),
     password: z.string().min(6, { message: t('auth.passwordMin') }),
     rememberMe: z.boolean().default(true),
   });
@@ -144,12 +147,12 @@ export default function S02LoginScreen() {
               <FormTextField
                 label={t('auth.emailLabel')}
                 required
-                leftIcon="email-outline"
+                leftIcon="account-outline"
                 value={value}
                 onBlur={onBlur}
                 onChangeText={onChange}
                 autoCapitalize="none"
-                keyboardType="email-address"
+                autoCorrect={false}
                 returnKeyType="next"
                 error={errors.email?.message}
               />

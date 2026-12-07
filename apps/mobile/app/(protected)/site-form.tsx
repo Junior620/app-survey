@@ -15,7 +15,9 @@ import {
   PrimaryButton,
   SecondaryButton,
   KeyboardAwareScrollView,
+  EmptyState,
 } from '../../src/components/common';
+import { roleHasPermission } from '@appsurvey/shared';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
@@ -147,6 +149,22 @@ export default function SiteFormScreen() {
       },
     ]);
   };
+
+  // Field agents work only on the sites the administrator gave them (server rule, migration 016).
+  const role = profile?.role;
+  if (!isEdit && !demoEnabled && role && !roleHasPermission(role, 'site.write')) {
+    return (
+      <AppScreen padding={0} backgroundColor={colors.fond}>
+        <AppHeader title="Nouveau site" onBack={() => router.back()} />
+        <EmptyState
+          title="Création réservée"
+          description="Seul l’administrateur ou le responsable de site peut créer un site. Demandez-lui de vous affecter au bon site."
+          actionTitle="Retour"
+          onAction={() => router.back()}
+        />
+      </AppScreen>
+    );
+  }
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond} keyboardAvoiding>

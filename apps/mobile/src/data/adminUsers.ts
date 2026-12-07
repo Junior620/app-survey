@@ -8,6 +8,7 @@ import {
   isSupabaseConfigured,
 } from '../services/supabaseConfig';
 import { DEFAULT_COOPERATIVE_ID } from './syncConstants';
+import { isLoginIdEmail, resolveLoginEmail } from '../services/loginIdentifier';
 
 export const ADMIN_MANAGED_ROLES: UserRole[] = [
   'AGENT_TERRAIN',
@@ -17,7 +18,8 @@ export const ADMIN_MANAGED_ROLES: UserRole[] = [
 ];
 
 export type CreateUserInput = {
-  email: string;
+  /** Identifier (phone number, short name) or real e-mail. */
+  login: string;
   password: string;
   fullName: string;
   role: UserRole;
@@ -135,17 +137,61 @@ export async function updateUserProfile(
   return mapProfileRow(data as Record<string, unknown>);
 }
 
+type AdminUsersReply = { userId?: string; ok?: boolean; error?: string };
+
+/** Calls the admin-users server function (supabase/functions/admin-users). */
+async function callAdminUsers(
+  client: SupabaseClient,
+  body: Record<string, unknown>
+): Promise<{ data: AdminUsersReply | null; notDeployed: boolean; error: string | null }> {
+  const { data, error } = await client.functions.invoke<AdminUsersReply>('admin-users', { body });
+  if (!error) return { data: data ?? null, notDeployed: false, error: null };
+  const response = (error as { context?: unknown }).context;
+  if (response instanceof Response) {
+    if (response.status === 404) {
+      return { data: null, notDeployed: true, error: null };
+    }
+    try {
+      const parsed = (await response.json()) as AdminUsersReply;
+      if (parsed?.error) return { data: null, notDeployed: false, error: parsed.error };
+    } catch {
+      // fall through to the generic message
+    }
+  }
+  return { data: null, notDeployed: false, error: error.message || 'Serveur injoignable.' };
+}
+
+const FUNCTION_MISSING =
+  'La fonction serveur « admin-users » n’est pas encore installée. Elle est nécessaire pour créer un compte avec un identifiant.';
+
+/** Old path, kept until admin-users is deployed: e-mail sign-up (may need e-mail confirmation). */
+async function signUpWithEmail(email: string, password: string, fullName: string): Promise<string> {
+  const ephemeral = createEphemeralAuthClient();
+  const { data, error } = await ephemeral.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName } },
+  });
+  if (error) throw new Error(error.message || 'Création du compte impossible.');
+  const newId = data.user?.id;
+  if (!newId) {
+    throw new Error('Compte non créé (vérifiez que les inscriptions e-mail sont activées sur Supabase).');
+  }
+  return newId;
+}
+
 /**
- * Creates an Auth user + profile without switching the admin session.
- * Requires email signup enabled on the Supabase project.
+ * Creates a confirmed Auth account (server function) then fills its profile with the
+ * admin's own session, so role / cooperative rules stay enforced by the database.
  */
 export async function createUserAccount(input: CreateUserInput): Promise<UserProfile> {
   const client = requireClient();
-  const email = input.email.trim().toLowerCase();
   const password = input.password;
   const fullName = input.fullName.trim();
 
-  if (!email || !email.includes('@')) throw new Error('E-mail invalide.');
+  const resolved = resolveLoginEmail(input.login);
+  if (!resolved.ok) throw new Error(resolved.message);
+  const email = resolved.email;
   if (password.length < 8) throw new Error('Mot de passe : 8 caractères minimum.');
   if (!fullName) throw new Error('Indiquez un nom.');
   if (!ADMIN_MANAGED_ROLES.includes(input.role)) throw new Error('Rôle non autorisé.');
@@ -162,27 +208,21 @@ export async function createUserAccount(input: CreateUserInput): Promise<UserPro
     if (raw?.trim()) creatorCoop = raw.trim();
   }
 
-  const ephemeral = createEphemeralAuthClient();
-  const { data: signUpData, error: signUpError } = await ephemeral.auth.signUp({
+  const created = await callAdminUsers(client, {
+    action: 'create',
     email,
     password,
-    // Role and cooperative are set by the admin update below; the server ignores them on sign-up.
-    options: {
-      data: {
-        full_name: fullName,
-      },
-    },
+    fullName,
+    role: input.role,
   });
-
-  if (signUpError) {
-    throw new Error(signUpError.message || 'Création du compte impossible.');
-  }
-
-  const newId = signUpData.user?.id;
-  if (!newId) {
-    throw new Error(
-      'Compte non créé (vérifiez que les inscriptions e-mail sont activées sur Supabase).'
-    );
+  let newId: string;
+  if (created.notDeployed) {
+    if (isLoginIdEmail(email)) throw new Error(FUNCTION_MISSING);
+    newId = await signUpWithEmail(email, password, fullName);
+  } else if (created.error || !created.data?.userId) {
+    throw new Error(created.error || 'Création du compte impossible.');
+  } else {
+    newId = created.data.userId;
   }
 
   const { data, error } = await client
@@ -225,6 +265,19 @@ export async function createUserAccount(input: CreateUserInput): Promise<UserPro
   throw new Error(
     'Compte Auth créé, profil encore absent. Réessayez dans quelques secondes.'
   );
+}
+
+/** The admin gives a new password (agents with an identifier cannot get a reset e-mail). */
+export async function setUserPassword(userId: string, password: string): Promise<void> {
+  const client = requireClient();
+  if (password.length < 8) throw new Error('Mot de passe : 8 caractères minimum.');
+  const result = await callAdminUsers(client, { action: 'set_password', userId, password });
+  if (result.notDeployed) {
+    throw new Error(
+      'La fonction serveur « admin-users » n’est pas encore installée. Impossible de changer le mot de passe.'
+    );
+  }
+  if (result.error) throw new Error(result.error);
 }
 
 /** Sites an agent is assigned to (field data is shared between the agents of a site). */

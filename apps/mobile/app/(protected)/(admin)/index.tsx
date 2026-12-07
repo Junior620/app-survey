@@ -42,6 +42,7 @@ import { haptics } from '../../../src/utils/haptics';
 import { confirmLogout } from '../../../src/utils/confirmLogout';
 import { getActiveCampaign } from '../../../src/data/repositories/campaignsRepository';
 import type { Campaign } from '../../../src/survey/campaigns';
+import { displayLogin } from '../../../src/services/loginIdentifier';
 
 function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -107,7 +108,7 @@ export default function AdminHomeScreen() {
 
   const accountId = user?.id || profile?.id || 'local-account';
   const role = (userRole || profile?.role || null) as AppRole | null;
-  const fullName = profile?.fullName?.trim() || user?.email || t('admin.administrator');
+  const fullName = profile?.fullName?.trim() || displayLogin(user?.email) || t('admin.administrator');
   const firstName = formatFirstName(fullName) || fullName;
   const initials = initialsFromName(fullName);
   const roleLabel = formatRoleLabel(role);

@@ -22,6 +22,7 @@ import { listUsers } from '../../../../src/data/adminUsers';
 import { isSupabaseConfigured } from '../../../../src/services/supabaseConfig';
 import { formatRoleLabel } from '../../../../src/utils/roleLabels';
 import { haptics } from '../../../../src/utils/haptics';
+import { displayLogin } from '../../../../src/services/loginIdentifier';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -143,7 +144,7 @@ export default function AdminUsersListScreen() {
                   {item.fullName}
                 </Text>
                 <Text style={styles.meta} numberOfLines={1}>
-                  {formatRoleLabel(item.role)} · {item.email}
+                  {formatRoleLabel(item.role)} · {displayLogin(item.email)}
                 </Text>
               </View>
               <SemanticIcon name="next" size={20} color={colors.texteSecondaire} />

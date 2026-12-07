@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Alert, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import type { UserRole } from '@appsurvey/shared';
+import type { SiteListItem, UserRole } from '@appsurvey/shared';
 import {
   AppScreen,
   AppHeader,
@@ -11,48 +11,92 @@ import {
   KeyboardAwareScrollView,
 } from '../../../../src/components/common';
 import { colors, spacing, typography } from '../../../../src/theme';
-import { ADMIN_MANAGED_ROLES, createUserAccount } from '../../../../src/data/adminUsers';
+import { ADMIN_MANAGED_ROLES, createUserAccount, setUserSites } from '../../../../src/data/adminUsers';
+import { listSitesForAccount } from '../../../../src/data/repositories/sitesRepository';
+import { useAuthStore } from '../../../../src/stores/useAuthStore';
 import { formatRoleLabel } from '../../../../src/utils/roleLabels';
 import { haptics } from '../../../../src/utils/haptics';
+import { displayLogin, resolveLoginEmail } from '../../../../src/services/loginIdentifier';
 
 export default function AdminUserCreateScreen() {
   const router = useRouter();
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [region, setRegion] = useState('');
   const [role, setRole] = useState<UserRole>('AGENT_TERRAIN');
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<{
     fullName?: string;
-    email?: string;
+    login?: string;
     password?: string;
+    sites?: string;
   }>({});
+  const { user: me, profile: myProfile } = useAuthStore();
+  const [sites, setSites] = useState<SiteListItem[]>([]);
+  const [siteIds, setSiteIds] = useState<Set<string>>(new Set());
+  /** Field agents and site managers only work on the sites chosen here. */
+  const siteScoped = role === 'AGENT_TERRAIN' || role === 'RESPONSABLE_SITE';
+
+  useEffect(() => {
+    let alive = true;
+    listSitesForAccount(me?.id || myProfile?.id || 'local-account')
+      .then((list) => {
+        if (alive) setSites(list);
+      })
+      .catch(() => {
+        if (alive) setSites([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [me?.id, myProfile?.id]);
 
   const onSave = async () => {
     const next: typeof errors = {};
     if (!fullName.trim()) next.fullName = 'Indiquez un nom.';
-    if (!email.trim() || !email.includes('@')) next.email = 'E-mail invalide.';
+    const resolved = resolveLoginEmail(login);
+    if (!resolved.ok) next.login = resolved.message;
     if (password.length < 8) next.password = '8 caractères minimum.';
+    if (siteScoped && siteIds.size === 0) next.sites = 'Choisissez au moins un site pour cet agent.';
     setErrors(next);
     if (Object.keys(next).length) return;
 
     setSaving(true);
     try {
       const created = await createUserAccount({
-        email,
+        login,
         password,
         fullName,
         role,
         region: region.trim() || null,
       });
+      if (siteScoped) {
+        const coop = created.cooperativeId ?? myProfile?.cooperativeId;
+        try {
+          if (!coop) throw new Error('Coopérative inconnue.');
+          await setUserSites(created.id, coop, [...siteIds]);
+        } catch (siteError: unknown) {
+          haptics.notificationError();
+          Alert.alert(
+            'Compte créé, site non affecté',
+            `${siteError instanceof Error ? siteError.message : 'Erreur inconnue.'} Ouvrez la fiche de l’agent pour cocher son site.`,
+            [{ text: 'OK', onPress: () => router.replace(`/(protected)/(admin)/users/${created.id}` as never) }]
+          );
+          return;
+        }
+      }
       haptics.notificationSuccess();
-      Alert.alert('Compte créé', `${created.fullName} peut se connecter avec cet e-mail.`, [
-        {
-          text: 'OK',
-          onPress: () => router.replace(`/(protected)/(admin)/users/${created.id}` as never),
-        },
-      ]);
+      Alert.alert(
+        'Compte créé',
+        `${created.fullName} peut se connecter avec « ${displayLogin(created.email)} » et le mot de passe choisi.`,
+        [
+          {
+            text: 'OK',
+            onPress: () => router.replace(`/(protected)/(admin)/users/${created.id}` as never),
+          },
+        ]
+      );
     } catch (e: unknown) {
       haptics.notificationError();
       Alert.alert(
@@ -81,14 +125,17 @@ export default function AdminUserCreateScreen() {
           autoCapitalize="words"
         />
         <FormTextField
-          label="E-mail"
-          value={email}
-          onChangeText={setEmail}
-          error={errors.email}
-          keyboardType="email-address"
+          label="Identifiant (numéro de téléphone) ou e-mail"
+          value={login}
+          onChangeText={setLogin}
+          error={errors.login}
+          placeholder="07 01 02 03 04"
           autoCapitalize="none"
           autoCorrect={false}
         />
+        <Text style={styles.hint}>
+          Pour un agent sans e-mail, saisissez son numéro de téléphone ou un nom simple (ex. kouassi.t). Il se connectera avec cet identifiant.
+        </Text>
         <PasswordField
           label="Mot de passe temporaire"
           value={password}
@@ -124,6 +171,46 @@ export default function AdminUserCreateScreen() {
           })}
         </View>
 
+        {siteScoped ? (
+          <>
+            <Text style={styles.roleTitle}>Site de l’agent</Text>
+            <Text style={styles.hint}>
+              L’agent ne pourra travailler que sur les sites cochés : il verra et enregistrera seulement leurs planteurs, parcelles et enquêtes.
+            </Text>
+            <View style={styles.roles}>
+              {sites.length === 0 ? (
+                <Text style={styles.hint}>Aucun site sur cet appareil. Créez un site ou synchronisez d’abord.</Text>
+              ) : (
+                sites.map((site) => {
+                  const on = siteIds.has(site.id);
+                  return (
+                    <Pressable
+                      key={site.id}
+                      style={[styles.roleChip, on && styles.roleChipOn]}
+                      onPress={() => {
+                        haptics.selection();
+                        setSiteIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(site.id)) next.delete(site.id);
+                          else next.add(site.id);
+                          return next;
+                        });
+                      }}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                    >
+                      <Text style={[styles.roleText, on && styles.roleTextOn]}>
+                        {site.code} — {site.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
+            </View>
+            {errors.sites ? <Text style={styles.error}>{errors.sites}</Text> : null}
+          </>
+        ) : null}
+
         <PrimaryButton
           title="Créer le compte"
           onPress={() => void onSave()}
@@ -140,6 +227,14 @@ const styles = StyleSheet.create({
     padding: spacing.m,
     paddingBottom: spacing.xxl,
     gap: spacing.s,
+  },
+  hint: {
+    ...typography.presets.bodySmall,
+    color: colors.texteSecondaire,
+  },
+  error: {
+    ...typography.presets.bodySmall,
+    color: colors.erreur,
   },
   roleTitle: {
     ...typography.presets.labelLarge,

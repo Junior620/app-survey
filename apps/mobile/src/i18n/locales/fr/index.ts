@@ -78,7 +78,7 @@ export const fr = {
     welcome: 'Bienvenue',
     tagline: 'Système de Suivi & Traçabilité Terrain',
     email: 'Adresse e-mail',
-    emailLabel: 'Identifiant / Email professionnel',
+    emailLabel: 'Identifiant (numéro) ou e-mail',
     password: 'Mot de passe',
     showPassword: 'Afficher le mot de passe',
     hidePassword: 'Masquer le mot de passe',
@@ -95,7 +95,7 @@ export const fr = {
     authSupabase: 'Authentification Supabase',
     authLocal: 'Auth locale (serveur non configuré)',
     emailRequired: 'Veuillez entrer votre identifiant ou adresse email.',
-    emailInvalid: "L'adresse email saisie est invalide.",
+    emailInvalid: "Identifiant ou e-mail invalide. Exemple : 07 01 02 03 04",
     passwordMin: 'Le mot de passe doit comporter au moins 6 caractères.',
   },
   settings: {

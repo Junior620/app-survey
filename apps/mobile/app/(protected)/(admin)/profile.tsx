@@ -5,6 +5,7 @@ import { AppScreen, AppHeader } from '../../../src/components/common';
 import { colors, spacing, typography, shadows } from '../../../src/theme';
 import { useAuthStore } from '../../../src/stores/useAuthStore';
 import { formatRoleLabel } from '../../../src/utils/roleLabels';
+import { displayLogin } from '../../../src/services/loginIdentifier';
 
 function ProfileField({
   label,
@@ -28,7 +29,7 @@ export default function AdminProfileScreen() {
   const { user, profile, userRole } = useAuthStore();
 
   const fullName = profile?.fullName?.trim() || '—';
-  const email = profile?.email || user?.email || '—';
+  const email = displayLogin(profile?.email || user?.email) || '—';
   const role = formatRoleLabel(userRole || profile?.role);
   const region = profile?.region?.trim() || 'Non renseignée';
 
@@ -43,7 +44,7 @@ export default function AdminProfileScreen() {
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
           <ProfileField label="Nom" value={fullName} />
-          <ProfileField label="E-mail" value={email} />
+          <ProfileField label="Identifiant" value={email} />
           <ProfileField label="Rôle" value={role} />
           <ProfileField label="Région" value={region} last />
         </View>

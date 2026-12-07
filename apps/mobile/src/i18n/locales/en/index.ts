@@ -78,7 +78,7 @@ export const en = {
     welcome: 'Welcome',
     tagline: 'Field monitoring & traceability system',
     email: 'Email address',
-    emailLabel: 'Username / work email',
+    emailLabel: 'Username (phone number) or email',
     password: 'Password',
     showPassword: 'Show password',
     hidePassword: 'Hide password',
@@ -95,7 +95,7 @@ export const en = {
     authSupabase: 'Supabase authentication',
     authLocal: 'Local auth (server not configured)',
     emailRequired: 'Please enter your username or email address.',
-    emailInvalid: 'The email address entered is invalid.',
+    emailInvalid: 'Invalid username or email. Example: 07 01 02 03 04',
     passwordMin: 'Password must be at least 6 characters.',
   },
   settings: {

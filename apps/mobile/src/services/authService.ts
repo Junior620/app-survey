@@ -21,6 +21,7 @@ import {
   getSupabaseUrl,
   isSupabaseConfigured,
 } from './supabaseConfig';
+import { isLoginIdEmail, resolveLoginEmail } from './loginIdentifier';
 
 export const supabaseClient: AppSupabaseClient = createSupabaseClient(secureStorageAdapter, {
   url: getSupabaseUrl(),
@@ -173,9 +174,11 @@ export class AuthService {
     if (isSupabaseConfigured()) {
       // Ne pas bloquer sur un probe stale : tenter l'auth réelle.
       // Le flag isOffline ne sert qu'à clarifier le message en cas d'échec réseau.
+      const resolved = resolveLoginEmail(credentials.email);
+      if (!resolved.ok) throw new Error(resolved.message);
       try {
         const { data, error } = await supabaseClient.auth.signInWithPassword({
-          email: credentials.email.trim(),
+          email: resolved.email,
           password: credentials.password,
         });
 
@@ -340,6 +343,8 @@ export class AuthService {
     if (!isSupabaseConfigured()) {
       return;
     }
+    // Identifier accounts have no mailbox: only the administrator can give a new password.
+    if (isLoginIdEmail(email)) return;
     const { error } = await supabaseClient.auth.resetPasswordForEmail(email.trim());
     if (error) {
       throw new Error(error.message);
