@@ -626,6 +626,7 @@ function LinkedMulti({
     <View style={styles.stack}>
       {members.map((member) => {
         const code = String(member.member_code ?? '');
+        const name = String(member.display_name ?? '') || code;
         const on = selected.includes(code);
         return (
           <Pressable
@@ -637,7 +638,7 @@ function LinkedMulti({
             }}
             style={[styles.multi, on && styles.multiOn]}
           >
-            <Text style={[styles.multiText, on && styles.multiTextOn]}>{code}</Text>
+            <Text style={[styles.multiText, on && styles.multiTextOn]}>{name}</Text>
           </Pressable>
         );
       })}

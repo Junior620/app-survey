@@ -88,3 +88,42 @@ export function educationLinksForHousehold(
       tree: item.tree,
     }));
 }
+
+/** One household member as the annual survey offers them (who sells, who applies chemicals…). */
+export type HouseholdMember = { member_code: string; display_name: string; age: number | null };
+
+/**
+ * Active members of a household response, with their age, for questions whose options
+ * are the household members. Without this the annual survey has nobody to offer.
+ */
+export function householdMembers(household: ResponseTree | null): HouseholdMember[] {
+  if (!household) return [];
+  return rosterRows(household, { level: 'root' }, 'hh_roster')
+    .filter((row) => row.activity.active)
+    .map((row) => {
+      const stored = row.answers.age;
+      const raw = stored?.activity.active ? stored.value : null;
+      const age =
+        typeof raw === 'number'
+          ? raw
+          : raw && typeof raw === 'object' && 'code' in raw
+            ? Number((raw as { code: unknown }).code)
+            : null;
+      return {
+        member_code: row.rowId,
+        display_name: row.sourceValue || row.rowId,
+        age: age != null && Number.isFinite(age) ? age : null,
+      };
+    });
+}
+
+/** True when some question offers the household members as options. */
+export function usesHouseholdMembers(definition: { sections: Array<{ questions: Array<{ optionSource?: { rosterKey: string } | null }>; sections?: unknown[] }> }): boolean {
+  const visit = (sections: typeof definition.sections): boolean =>
+    sections.some(
+      (section) =>
+        section.questions.some((question) => question.optionSource?.rosterKey === 'hh_roster') ||
+        visit((section.sections ?? []) as typeof definition.sections)
+    );
+  return visit(definition.sections);
+}

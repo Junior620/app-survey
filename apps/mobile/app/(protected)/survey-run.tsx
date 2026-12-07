@@ -55,7 +55,9 @@ import {
 } from '../../src/survey/household/householdSurvey';
 import {
   educationLinksForHousehold,
+  householdMembers,
   selectHouseholdSource,
+  usesHouseholdMembers,
 } from '../../src/survey/household/householdLink';
 import { withDerivedSignals } from '../../src/survey/household/householdSignals';
 import { seedPlanterRespondent } from '../../src/survey/household/planterRespondent';
@@ -184,17 +186,36 @@ export default function SurveyRunScreen() {
           const responseCampaign = existing?.campaignId
             ? await getCampaign(existing.campaignId)
             : activeCampaign;
+          // Questions such as « Qui décide de la vente ? » offer the members of this campaign's household survey.
+          let shown = def;
+          if (
+            params.planteurId &&
+            !params.questionnaireId!.startsWith(HOUSEHOLD_QUESTIONNAIRE_ID) &&
+            usesHouseholdMembers(def)
+          ) {
+            const rows = await listResponsesForTarget(accountId, params.planteurId);
+            const household =
+              rows
+                .filter((row) => row.templateKey.startsWith(HOUSEHOLD_QUESTIONNAIRE_ID))
+                .filter((row) => !responseCampaign || responseInCampaign(row, responseCampaign))
+                .map((row) => treeFromPayload(row.payload as Record<string, unknown>))
+                .find((tree): tree is ResponseTree => tree != null) ?? null;
+            const members = householdMembers(household);
+            if (members.length) {
+              shown = { ...def, externalRosters: { hh_roster: members } } as QuestionnaireDefinitionSnapshot;
+            }
+          }
           if (!alive) return;
           setDefinition(
-            responseCampaign && def.referencePeriods?.refperiod
+            responseCampaign && shown.referencePeriods?.refperiod
               ? {
-                  ...def,
+                  ...shown,
                   referencePeriods: {
-                    ...def.referencePeriods,
+                    ...shown.referencePeriods,
                     refperiod: t('surveys.campaignPeriod', { name: responseCampaign.name }),
                   },
                 }
-              : def
+              : shown
           );
           if (existing) setResponseId(existing.id);
           setConsultOnly(existing?.businessStatus === 'submitted');
@@ -561,6 +582,8 @@ export default function SurveyRunScreen() {
               if (definition.answerRetention === 'inactive_branch' && tree) {
                 const issues = collectBlockingMessages(definition, tree, locale === 'en' ? 'en' : 'fr', {
                   linkedResponses,
+                  externalRosters: (definition as { externalRosters?: Record<string, Array<Record<string, unknown>>> })
+                    .externalRosters,
                 });
                 if (issues.length) {
                   Alert.alert(t('surveys.checksTitle'), issues.join('\n'));

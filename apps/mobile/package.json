@@ -12,6 +12,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "npx tsx --test \"src/**/*.test.ts\"",
+    "test:surveys": "npx tsx scripts/survey-monkey.ts 30",
     "eas:login": "npx eas-cli login",
     "eas:init": "npx eas-cli init",
     "build:apk": "npx eas-cli build -p android --profile preview --non-interactive",
