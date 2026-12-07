@@ -36,7 +36,6 @@ export const SiteCard: React.FC<SiteCardProps> = ({ site, onPress, style }) => {
       <View style={styles.metrics}>
         <Metric label="Planteurs" value={site.planteurCount} />
         <Metric label="Formations" value={site.formationsActiveCount} />
-        <Metric label="Missions" value={site.missionsPendingCount} />
       </View>
 
       {site.outboxPendingCount > 0 ? (

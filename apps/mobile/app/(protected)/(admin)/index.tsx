@@ -433,12 +433,6 @@ export default function AdminHomeScreen() {
                 description={t('admin.trainingsDesc')}
                 onPress={() => router.push('/(protected)/formations' as never)}
               />
-              <AdminModuleRow
-                icon="clipboard"
-                title={t('missions.title')}
-                description={t('admin.missionsDesc')}
-                onPress={() => router.push('/(protected)/mission-form' as never)}
-              />
             </View>
 
             <Pressable

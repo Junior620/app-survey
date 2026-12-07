@@ -168,14 +168,6 @@ export default function SiteDashboardScreen() {
       route: '/(protected)/(agent)/lots',
     },
     {
-      id: 'missions',
-      title: t('missions.title'),
-      subtitle: t('missions.count', { count: counts.missions }),
-      icon: 'clipboard',
-      available: true,
-      onPress: () => void nav.openMissions(),
-    },
-    {
       id: 'secteurs',
       title: t('sites.sectors'),
       subtitle: t('sites.sectorsCount', { count: counts.secteurs }),
@@ -292,7 +284,6 @@ export default function SiteDashboardScreen() {
             <Text style={styles.dataCaption}>{t('sites.localData')}</Text>
             <View style={styles.kpiRow}>
               <Kpi label={t('sites.farmers')} value={counts.planteurs} />
-              <Kpi label={t('sites.missions')} value={counts.missions} />
               <Kpi label={t('sites.localQueue')} value={counts.outboxPending} />
             </View>
 

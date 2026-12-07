@@ -74,10 +74,7 @@ export default function SeanceDetailScreen() {
     notMarked: 0,
   });
   const [query, setQuery] = useState('');
-  const [comment, setComment] = useState('');
-  const [caption, setCaption] = useState('');
   const [loading, setLoading] = useState(true);
-  const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [editingMeta, setEditingMeta] = useState(false);
   const [editLieu, setEditLieu] = useState('');
   const [editStartsAt, setEditStartsAt] = useState('');
@@ -88,7 +85,6 @@ export default function SeanceDetailScreen() {
     try {
       const s = await getSeance(accountId, seanceId);
       setSeance(s);
-      setComment(s?.comment || '');
       setEditLieu(s?.lieu || '');
       setEditStartsAt(s?.starts_at || '');
       setParticipants(await listParticipations(accountId, seanceId));
@@ -155,7 +151,7 @@ export default function SeanceDetailScreen() {
       exif: true,
     });
     if (result.canceled || !result.assets?.[0]) return;
-    setPreviewUri(result.assets[0].uri);
+    await savePhoto(result.assets[0].uri);
   };
 
   const pickFromLibrary = async () => {
@@ -173,30 +169,25 @@ export default function SeanceDetailScreen() {
       mediaTypes: ['images'],
     });
     if (result.canceled || !result.assets?.[0]) return;
-    setPreviewUri(result.assets[0].uri);
+    await savePhoto(result.assets[0].uri);
   };
 
-  const confirmPhoto = async () => {
-    if (!previewUri || !seanceId) return;
+  /** The photo is kept as soon as it is taken: no caption to type. */
+  const savePhoto = async (uri: string) => {
+    if (!seanceId) return;
     try {
       await saveAttachmentFromUri({
         accountId,
         authorId: agentId,
         entityType: 'seance',
         entityId: seanceId,
-        sourceUri: previewUri,
+        sourceUri: uri,
         mimeType: 'image/jpeg',
-        caption: caption.trim() || null,
+        caption: null,
         accessLevel: 'standard',
         capturedAt: new Date().toISOString(),
       });
       haptics.notificationSuccess();
-      setPreviewUri(null);
-      setCaption('');
-      Alert.alert(
-        'Photo enregistrée',
-        'Stockée localement (pending). Une photo de groupe ne marque pas les présences.'
-      );
       await load();
     } catch (e: unknown) {
       Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec enregistrement');
@@ -209,7 +200,7 @@ export default function SeanceDetailScreen() {
       {
         text: 'Clôturer',
         onPress: async () => {
-          await closeSeance(accountId, seanceId!, comment.trim() || null);
+          await closeSeance(accountId, seanceId!, null);
           haptics.notificationSuccess();
           await load();
         },
@@ -381,23 +372,6 @@ export default function SeanceDetailScreen() {
               ) : null}
             </View>
 
-            {previewUri ? (
-              <View style={styles.previewBox}>
-                <Image source={{ uri: previewUri }} style={styles.preview} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Légende (optionnel)"
-                  value={caption}
-                  onChangeText={setCaption}
-                  placeholderTextColor={colors.horsLigne}
-                />
-                <PrimaryButton title="Conserver" onPress={confirmPhoto} />
-                <Pressable onPress={() => setPreviewUri(null)} style={styles.retake}>
-                  <Text style={styles.retakeText}>Reprendre / annuler</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
             {photos.map((ph) => (
               <View key={ph.id} style={styles.photoRow}>
                 <Image
@@ -405,25 +379,13 @@ export default function SeanceDetailScreen() {
                   style={styles.thumb}
                 />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.meta} numberOfLines={2}>
-                    {ph.caption || 'Sans légende'}
-                  </Text>
                   <Text style={styles.meta}>
-                    {ph.transfer_status} · {ph.byte_size ? `${Math.round(ph.byte_size / 1024)} ko` : '—'}
+                    {ph.transfer_status === 'acked' ? 'Envoyée' : 'Sur le téléphone, envoi automatique'}
                   </Text>
                 </View>
               </View>
             ))}
 
-            <Text style={styles.section}>Clôture</Text>
-            <TextInput
-              style={[styles.input, { minHeight: 80 }]}
-              placeholder="Commentaire formateur"
-              value={comment}
-              onChangeText={setComment}
-              multiline
-              placeholderTextColor={colors.horsLigne}
-            />
             {seance?.status !== 'closed' ? (
               <PrimaryButton title="Clôturer la séance" onPress={onClose} />
             ) : (

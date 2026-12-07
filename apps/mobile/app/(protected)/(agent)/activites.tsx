@@ -27,12 +27,6 @@ export default function ActivitesHubScreen() {
 
   const links: HubLink[] = [
     {
-      id: 'missions',
-      titleKey: 'nav.openMissions',
-      icon: 'clipboard',
-      onPress: () => void nav.openMissions(),
-    },
-    {
       id: 'formations',
       titleKey: 'nav.openFormations',
       icon: 'school',
