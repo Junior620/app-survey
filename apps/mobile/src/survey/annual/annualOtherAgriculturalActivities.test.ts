@@ -52,14 +52,15 @@ function withTypes(codes: string[]): ResponseTree {
 
 describe('autres activités agricoles — chasse', () => {
   it('1-6 exactement quatre questions, dépendances absentes, aucune ligne', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 6);
-    assert.equal(definition.versionNumber, 6);
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 7);
+    assert.equal(definition.versionNumber, 7);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
     assert.equal(previous.versionNumber, 4);
     const before = walkQuestions(previous.sections).map((question) => question.stableKey);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
-    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length);
+    // v7 adds the worker name list, needed by the worker roster.
+    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + 1);
     for (const key of HUNTING_QUESTION_KEYS) assert.ok(keys.includes(key), key);
     for (const key of PRACTICE_QUESTION_KEYS) assert.ok(before.includes(key), key);
     for (const key of LIVESTOCK) assert.equal(keys.includes(key), false, key);
@@ -156,14 +157,14 @@ describe('autres activités agricoles — chasse', () => {
   it('24-25 la fixture V4 reste la version 4 après publication de la version courante', () => {
     const rows = planAnnualVersionRows(
       [{ versionNumber: 4, state: 'published', definitionJson: v4Raw }],
-      '{"version":6}'
+      '{"version":7}'
     );
     const v4 = rows.find((item) => item.versionNumber === 4)!;
     const current = rows.find((item) => item.versionNumber === ANNUAL_EXPLOITATION_VERSION)!;
     assert.equal(v4.state, 'superseded');
     assert.equal(v4.definitionJson, v4Raw);
     assert.equal(current.state, 'published');
-    assert.equal(current.versionNumber, 6);
+    assert.equal(current.versionNumber, 7);
     const loaded = snapshotForResponse(
       rows.map((item) => ({ versionNumber: item.versionNumber, state: item.state, body: item.definitionJson })),
       4

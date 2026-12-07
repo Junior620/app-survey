@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ANNUAL_EXPLOITATION_VERSION, ANNUAL_QUESTION_KEYS, buildAnnualExploitationSnapshot } from './exploitationAgricole';
-import { ANNUAL_INPUT_KEYS } from './annualInputs';
+import { ANNUAL_INPUT_KEYS, ANNUAL_STRUCTURAL_KEYS } from './annualInputs';
 import { COCOA_QUESTION_KEYS } from './annualCommercialisation';
 import { PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
 import { HUNTING_QUESTION_KEYS } from './annualHunting';
@@ -24,7 +24,9 @@ import {
 } from '../ruleEngine';
 import {
   addParcel,
+  addRosterRow,
   emptyResponseTree,
+  rosterRows,
   findParcel,
   isReloadableQuestionnaireState,
   snapshotForResponse,
@@ -38,7 +40,6 @@ const FORBIDDEN = [
   'famlab_main_dys',
   'famlab_livestock',
   'famlab_livestock_dys',
-  'worker_list',
   'worker_maincrop_oth',
   'parcel_use',
   'hh_roster',
@@ -80,7 +81,7 @@ describe('annual inputs and labour', () => {
     assert.equal(ANNUAL_INPUT_KEYS.length, 67);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
-    assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + HUNTING_QUESTION_KEYS.length);
+    assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + HUNTING_QUESTION_KEYS.length + ANNUAL_STRUCTURAL_KEYS.length);
     for (const key of ANNUAL_INPUT_KEYS) assert.ok(keys.includes(key), key);
     for (const key of FORBIDDEN) assert.equal(keys.includes(key), false, key);
     assert.equal(keys.some((key) => key.startsWith('worker_days')), false);
@@ -305,13 +306,18 @@ describe('annual inputs and labour', () => {
     assert.equal(agent.includes('MISSING_DEFINITION'), false);
   });
 
-  it('24. worker yes without worker_list creates no roster rows', () => {
-    let tree = applyAnswer(definition, emptyResponseTree(), { level: 'root' }, 'worker', '0001');
+  it('24. worker yes asks the worker names, one roster row each', () => {
+    const root = { level: 'root' as const };
+    const list = findQuestion(definition, 'worker_list')!;
+    let tree = applyAnswer(definition, emptyResponseTree(), root, 'worker', '0000');
+    assert.equal(isShown(enablementOf(list, contextFor(definition, tree, root, null))), false);
+    tree = applyAnswer(definition, tree, root, 'worker', '0001');
+    assert.equal(isShown(enablementOf(list, contextFor(definition, tree, root, null))), true);
     assert.equal(tree.rosters.worker_roster?.length ?? 0, 0);
+    tree = addRosterRow(tree, 'worker_roster', 'w1', 'Paul');
+    assert.equal(rosterRows(tree, root, 'worker_roster').length, 1);
     const diagnostics = collectDeveloperDiagnostics(definition, tree);
-    const hit = diagnostics.find((item) => item.evaluation.dependency === 'worker_list');
-    assert.equal(hit?.evaluation.reason, 'MISSING_DEFINITION');
-    assert.equal(findQuestion(definition, 'worker_arrange') != null, true);
+    assert.equal(diagnostics.some((item) => item.evaluation.dependency === 'worker_list'), false);
   });
 
   it('25. contract 999 shows the other-text field', () => {
@@ -443,12 +449,9 @@ describe('annual inputs and labour', () => {
       1
     );
     assert.equal(loaded?.marker, 'v1');
-    const hidden = sectionStatus('intrants', withParcel(), parcelPath('parcel-a'));
-    assert.equal(hidden.status, 'unresolved');
-    if (hidden.status === 'unresolved') assert.equal(hidden.dependency, 'parcel_use');
-    const family = sectionStatus('famille', withParcel(), parcelPath('parcel-a'));
-    assert.equal(family.status, 'unresolved');
-    assert.equal(collectBlockingMessages(definition, withParcel()).some((message) => message.includes('intrants')), false);
+    // parcel_use was not selected: inputs and family labour are asked for every parcel.
+    assert.equal(findSection(definition, 'intrants')?.enablement, undefined);
+    assert.equal(findSection(definition, 'famille')?.enablement, undefined);
     assert.equal(findQuestion(definition, 'worker') != null, true);
   });
 });

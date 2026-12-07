@@ -140,6 +140,9 @@ function spent(buyVal: string, credVal: string): ValueExpr {
 }
 
 /** Build-time only. Emits ordinary section and question definitions. */
+/** Not among the checked questions, but the worker roster cannot exist without it. */
+export const ANNUAL_STRUCTURAL_KEYS = ['worker_list'] as const;
+
 export function createInputFamily(spec: FamilySpec): {
   section: SectionDefinition;
   computed: Array<{ stableKey: string; expression: ValueExpr }>;
@@ -337,7 +340,7 @@ const FAMILIES: FamilySpec[] = [
 
 function insecticideQuestions(): QuestionDefinition[] {
   return [
-    q('pesticides', 'insecticide', 'single_choice', 'Avez-vous utilisé un insecticide, y compris par pompage, sur le cacao de cette parcelle ?', 20, {
+    q('pesticides', 'insecticide', 'single_choice', 'Sur vos parcelles de cacao, avez-vous réalisé un traitement insecticide VOUS-MÊME (ou un autre membre de votre ménage) %refperiod% ?', 20, {
       enablement: {
         kind: 'and',
         conditions: [contains('inpused', '03'), contains('crop', '00003')],
@@ -349,13 +352,13 @@ function insecticideQuestions(): QuestionDefinition[] {
       ],
       config: { codeMap: YES },
     }),
-    q('pesticides', 'insect_prot', 'single_choice', 'Quel moyen de protection avez-vous utilisé lors de ce traitement ?', 21, {
+    q('pesticides', 'insect_prot', 'single_choice', 'Lorsque vous réalisez le traitement (pompage) insecticide, quel équipement de protection portez-vous ?', 21, {
       enablement: { kind: 'sourceEquals', field: 'insecticide', paperValue: 1, codeMap: YES },
       options: [
-        { stableKey: '000', label: 'Aucun', sortOrder: 1 },
-        { stableKey: '001', label: 'Pulvérisateur à dos', sortOrder: 2 },
-        { stableKey: '002', label: 'Pompage', sortOrder: 3 },
-        { stableKey: '004', label: 'Traitement des semences', sortOrder: 4 },
+        { stableKey: '000', label: 'Aucun équipement de protection', sortOrder: 1 },
+        { stableKey: '001', label: 'Masque', sortOrder: 2 },
+        { stableKey: '002', label: 'Vêtements longs + masque + chapeau', sortOrder: 3 },
+        { stableKey: '004', label: 'Combinaison complète', sortOrder: 4 },
         { stableKey: '999', label: 'Autre', sortOrder: 5 },
       ],
     }),
@@ -385,20 +388,18 @@ export function annualParcelSections(): SectionDefinition[] {
         ],
       }),
     ], {
-      enablement: { kind: 'sourceInList', field: 'parcel_use', paperValues: [1, 2, 5] },
+      // The source gates this on parcel_use, a question that was not selected: every parcel gets it.
       sections: built.map((item) => item.section),
     }),
     section('famille', 'Main-d’œuvre familiale', 4, [
-      q('famille', 'famlab', 'multi_choice', 'Quelles activités les membres du ménage ont-ils réalisées sur %famlab_roster% ?', 54, {
+      q('famille', 'famlab', 'multi_choice', 'Est-ce que des membres de votre ménage ont participé à l’une des activités agricoles suivantes sur la parcelle %famlab_roster% %refperiod% ?', 54, {
         options: FAMLAB_OPTIONS,
       }),
-      q('famille', 'famlab_chem', 'multi_choice', 'Quels membres du ménage ont appliqué les produits chimiques sur %famlab_roster% ?', 55, {
+      q('famille', 'famlab_chem', 'multi_choice', 'Parmi les membres de votre ménage, quels sont ceux qui ont travaillé sur la parcelle %famlab_roster% en appliquant des intrants chimiques ?', 55, {
         enablement: contains('famlab', '01'),
         optionSource: { type: 'roster', rosterKey: 'hh_roster' },
       }),
-    ], {
-      enablement: { kind: 'sourceInList', field: 'parcel_use', paperValues: [1, 2, 3, 5] },
-    }),
+    ]),
   ];
 }
 
@@ -454,24 +455,29 @@ export function annualWorkerSection(cropOptions: QuestionOptionDef[]): SectionDe
         },
       ],
     }),
+    // worker_list is not among the selected questions, but the worker roster cannot exist without it.
+    q('main-oeuvre', 'worker_list', 'list', 'Pourriez-vous me donner le nom de chacun de ces travailleurs ?', 59, {
+      enablement: { kind: 'equals', field: 'worker', value: '0001' },
+      help: 'Ajoutez une ligne par travailleur, puis répondez aux questions pour chacun.',
+    }),
   ], {
     sections: [
       section('worker-row', 'TRAVAILLEUR', 1, [
-        q('worker-row', 'worker_arrange', 'single_choice', 'Quel arrangement avez-vous avec %rostertitle% ?', 59, {
+        q('worker-row', 'worker_arrange', 'single_choice', '%rostertitle% est-il/elle employé(e) de façon permanente, temporaire ou occasionnelle ?', 59, {
           options: [
-            { stableKey: '001', label: 'Journalier', sortOrder: 1 },
-            { stableKey: '002', label: 'À la tâche', sortOrder: 2 },
-            { stableKey: '003', label: 'Saisonnier', sortOrder: 3 },
+            { stableKey: '001', label: 'Permanent', sortOrder: 1 },
+            { stableKey: '002', label: 'Temporaire', sortOrder: 2 },
+            { stableKey: '003', label: 'Occasionnel', sortOrder: 3 },
             { stableKey: '999', label: 'Autre', sortOrder: 4 },
           ],
         }),
-        q('worker-row', 'worker_contract', 'single_choice', 'Quel type de contrat avez-vous avec %rostertitle% ?', 60, {
+        q('worker-row', 'worker_contract', 'single_choice', 'Quel type d’arrangement aviez-vous avec %rostertitle% ?', 60, {
           options: [
             { stableKey: '000', label: 'Aucun contrat', sortOrder: 1 },
-            { stableKey: '001', label: 'Journalier', sortOrder: 2 },
-            { stableKey: '002', label: 'Hebdomadaire', sortOrder: 3 },
-            { stableKey: '003', label: 'Mensuel', sortOrder: 4 },
-            { stableKey: '004', label: 'À la tâche', sortOrder: 5 },
+            { stableKey: '001', label: 'Contrat oral sans durée précise', sortOrder: 2 },
+            { stableKey: '002', label: 'Contrat oral avec une durée précise', sortOrder: 3 },
+            { stableKey: '003', label: 'Contrat écrit sans durée précise', sortOrder: 4 },
+            { stableKey: '004', label: 'Contrat écrit avec une durée précise', sortOrder: 5 },
             { stableKey: '999', label: 'Autre', sortOrder: 6 },
           ],
         }),
@@ -488,7 +494,7 @@ export function annualWorkerSection(cropOptions: QuestionOptionDef[]): SectionDe
           options: [
             { stableKey: '001', label: 'En nature', sortOrder: 1 },
             { stableKey: '002', label: 'En argent', sortOrder: 2 },
-            { stableKey: '003', label: 'En argent et en nature', sortOrder: 3 },
+            { stableKey: '003', label: 'Échange de travail', sortOrder: 3 },
             { stableKey: '999', label: 'Autre', sortOrder: 4 },
           ],
           config: { codeMap: { '1': '001', '2': '002', '3': '003' } },

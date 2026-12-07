@@ -401,7 +401,6 @@ function patchAnnual(def: QuestionnaireDefinitionSnapshot): QuestionnaireDefinit
   };
   find('situation').questions.unshift(mk('parcel_arrange', 'single_choice', 0, ['1', '2', '3', '999']), mk('parcel_use', 'single_choice', 0, ['1', '2', '3', '4', '5']));
   find('production').questions.push(mk('crop_harvest', 'decimal', 99), mk('harvest_kg', 'decimal', 100));
-  find('main-oeuvre').questions.push(mk('worker_list', 'list', 99, [], { enablement: { kind: 'equals', field: 'worker', value: '0001' } }));
   find('autres-activites').questions.push(
     mk('hunting', 'single_choice', 1, ['1', '0']),
     mk('hunt_type', 'multi_choice', 2, ['001', '002', '003', '004', '005'], { enablement: { kind: 'equals', field: 'hunting', value: '1' } })

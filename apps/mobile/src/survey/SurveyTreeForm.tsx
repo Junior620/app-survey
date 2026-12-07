@@ -390,6 +390,7 @@ function RosterListEditor({
 }) {
   const rosterKey = listRosterKey(definition, questionKey);
   const member = rosterKey === 'hh_roster';
+  const worker = rosterKey === 'worker_roster';
   const rows = rosterRows(tree, { level: 'root' }, rosterKey);
   const active = rows.filter((row) => row.activity.active);
   const inactive = rows.filter((row) => !row.activity.active);
@@ -401,13 +402,19 @@ function RosterListEditor({
         return (
         <View key={row.rowId} style={styles.listRow}>
           <Text style={styles.listIndex}>
-            {planter ? 'Planteur (répondant)' : member ? `Membre ${index + 1}` : `Parcelle ${index + 1}`}
+            {planter
+              ? 'Planteur (répondant)'
+              : member
+                ? `Membre ${index + 1}`
+                : worker
+                  ? `Travailleur ${index + 1}`
+                  : `Parcelle ${index + 1}`}
           </Text>
           <TextInput
             value={row.sourceValue}
             editable={!readOnly && !planter}
             onChangeText={(text) => onChange(renameRosterRow(tree, rosterKey, row.rowId, text))}
-            placeholder={member ? 'Prénom' : 'Nom de la parcelle'}
+            placeholder={member ? 'Prénom' : worker ? 'Nom du travailleur' : 'Nom de la parcelle'}
             placeholderTextColor={colors.horsLigne}
             style={styles.listInput}
           />
@@ -421,7 +428,9 @@ function RosterListEditor({
       })}
       {readOnly ? null : (
         <Pressable onPress={() => onChange(addRosterRow(tree, rosterKey, newRowId(), ''))} style={styles.addButton}>
-          <Text style={styles.addLabel}>{member ? 'Ajouter un membre' : 'Ajouter une parcelle'}</Text>
+          <Text style={styles.addLabel}>
+            {member ? 'Ajouter un membre' : worker ? 'Ajouter un travailleur' : 'Ajouter une parcelle'}
+          </Text>
         </Pressable>
       )}
       {inactive.map((row) => (
@@ -431,7 +440,7 @@ function RosterListEditor({
           style={styles.restore}
         >
           <Text style={styles.restoreText}>
-            Rétablir {row.sourceValue || (member ? 'ce membre' : 'cette parcelle')}
+            Rétablir {row.sourceValue || (member ? 'ce membre' : worker ? 'ce travailleur' : 'cette parcelle')}
           </Text>
         </Pressable>
       ))}

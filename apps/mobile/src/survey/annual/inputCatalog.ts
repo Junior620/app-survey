@@ -50,28 +50,28 @@ export const ACQUISITION_OPTIONS = opts([
 
 export const ORGANIC_TYPE_OPTIONS = opts([
   ['001', 'Compost'],
-  ['002', 'Fumier'],
-  ['003', 'Résidus de culture'],
-  ['004', 'Engrais vert'],
-  ['005', 'Tourbe'],
+  ['002', 'Fumier de poulet'],
+  ['003', 'Autres déchets animaux'],
+  ['004', 'Résidus de culture'],
+  ['005', 'Engrais organique'],
   ['999', 'Autre'],
 ]);
 
 export const CHEMICAL_TYPE_OPTIONS = opts([
-  ['001', 'NPK 15-15-15'],
-  ['002', 'NPK 20-10-10'],
-  ['003', 'NPK 12-22-12'],
-  ['004', 'NPK 23-10-5'],
-  ['005', 'Urée'],
-  ['006', 'Superphosphate triple'],
-  ['007', 'Chlorure de potassium'],
-  ['008', 'Sulfate d’ammonium'],
-  ['009', 'DAP'],
-  ['010', 'CAN'],
-  ['011', 'D-compound'],
-  ['012', 'Engrais foliaire'],
-  ['013', 'Chaux agricole'],
-  ['014', 'Autre formule NPK'],
+  ['001', 'NPK 6-15-28'],
+  ['002', 'NPK 16-8-8'],
+  ['003', 'NPK 20-10-10'],
+  ['004', 'NPK 15-2-15'],
+  ['005', 'NPK 13-13-13'],
+  ['006', 'NPK 15-15-30'],
+  ['007', 'D-compound'],
+  ['008', 'Super phosphate'],
+  ['009', 'Sulfate de potassium K2SO4'],
+  ['010', 'Urée'],
+  ['011', 'Chlorure de potassium'],
+  ['012', 'Nitrate d’ammonium'],
+  ['013', 'Engrais liquide 20-20-20'],
+  ['014', 'Engrais chimique foliaire'],
   ['999', 'Autre'],
 ]);
 
@@ -89,10 +89,10 @@ export const INPUSED_OPTIONS: QuestionOptionDef[] = [
 /** 00 is not exclusive: the source does not state that rule for family labour. */
 export const FAMLAB_OPTIONS = opts([
   ['00', 'Aucun'],
-  ['01', 'Application de produits chimiques'],
-  ['02', 'Préparation du sol'],
-  ['03', 'Semis ou plantation'],
-  ['04', 'Entretien'],
-  ['05', 'Récolte'],
-  ['06', 'Autre'],
+  ['01', 'Application d’intrants chimiques'],
+  ['02', 'Application d’engrais organiques'],
+  ['03', 'Entretien des arbres d’ombrage'],
+  ['04', 'Récolte et post-récolte'],
+  ['05', 'Pratiques manuelles'],
+  ['06', 'Soins au bétail'],
 ]);
