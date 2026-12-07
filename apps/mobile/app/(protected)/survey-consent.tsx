@@ -67,6 +67,8 @@ export default function SurveyConsentScreen() {
   const [snapshot, setSnapshot] = useState<ConsentSnapshot | null>(null);
   const [presented, setPresented] = useState(false);
   const [name, setName] = useState('');
+  /** Registered name of the planter: the planter is the respondent, so it is not typed again. */
+  const [planterName, setPlanterName] = useState<string | null>(null);
   const [respondentStatus, setRespondentStatus] = useState<RespondentPhoneStatus | null>(null);
   const [respondentPhone, setRespondentPhone] = useState('');
   const [otherStatus, setOtherStatus] = useState<OtherHouseholdPhoneStatus | null>(null);
@@ -156,10 +158,12 @@ export default function SurveyConsentScreen() {
             hasSignature: found.snapshot.hasSignature,
             hasPhoto: found.snapshot.hasPhoto,
           });
-          if (!found.record?.respondentName) {
-            // The planter is the respondent: start from their registered name.
-            const planter = await getPlanteurById(accountId, params.planteurId);
-            if (alive && planter) setName(`${planter.prenoms} ${planter.nom}`.trim());
+          // The planter is the respondent: their registered name is used, never typed again.
+          const planter = await getPlanteurById(accountId, params.planteurId);
+          const registered = planter ? `${planter.prenoms} ${planter.nom}`.trim() || planter.code : '';
+          if (alive) {
+            setPlanterName(registered || null);
+            if (registered) setName(registered);
           }
           if (found.step === 'declined') setStep('declined');
           else if (found.step === 'ready') setStep('recap');
@@ -403,6 +407,7 @@ export default function SurveyConsentScreen() {
             <ConsentDecisionStep
               name={name}
               onName={setName}
+              planterName={planterName}
               onYes={() => void onYes()}
               onNo={onNo}
               busy={busy}

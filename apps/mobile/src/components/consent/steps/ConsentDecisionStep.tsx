@@ -7,12 +7,15 @@ import { colors, spacing, typography } from '../../../theme';
 export function ConsentDecisionStep({
   name,
   onName,
+  planterName,
   onYes,
   onNo,
   busy,
 }: {
   name: string;
   onName: (value: string) => void;
+  /** Known planter: shown, not typed (the planter answers the interview). */
+  planterName?: string | null;
   onYes: () => void;
   onNo: () => void;
   busy?: boolean;
@@ -21,14 +24,21 @@ export function ConsentDecisionStep({
   const ready = name.trim().length > 0;
   return (
     <View style={styles.card}>
-      <FormTextField
-        label={t('consent.respondentName')}
-        required
-        value={name}
-        onChangeText={onName}
-        autoCapitalize="words"
-        placeholder={t('consent.respondentNameExample')}
-      />
+      {planterName ? (
+        <View style={styles.known}>
+          <Text style={styles.knownLabel}>{t('consent.respondentPlanter')}</Text>
+          <Text style={styles.knownName}>{planterName}</Text>
+        </View>
+      ) : (
+        <FormTextField
+          label={t('consent.respondentName')}
+          required
+          value={name}
+          onChangeText={onName}
+          autoCapitalize="words"
+          placeholder={t('consent.respondentNameExample')}
+        />
+      )}
       <Text style={styles.question}>
         {ready ? t('consent.decisionQuestion', { name: name.trim() }) : t('consent.decisionPending')}
       </Text>
@@ -54,6 +64,9 @@ const styles = StyleSheet.create({
     gap: spacing.m,
   },
   question: { ...typography.presets.titleMedium, color: colors.texte },
+  known: { gap: 2 },
+  knownLabel: { ...typography.presets.labelMedium, color: colors.texteSecondaire },
+  knownName: { ...typography.presets.titleMedium, fontFamily: typography.fontFamily.bold, color: colors.texte },
   row: { flexDirection: 'row', gap: spacing.s },
   choice: { flex: 1 },
 });

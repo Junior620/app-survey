@@ -362,6 +362,7 @@ export const en = {
     continue: 'Continue',
     respondentName: 'Full name of the person interviewed',
     respondentNameExample: 'Jean Mbarga',
+    respondentPlanter: 'Respondent (the planter)',
     decisionPending: 'Enter the respondent’s name before asking for consent.',
     decisionQuestion: 'Mr/Ms {{name}}, do you agree to take part in the survey?',
     yes: 'Yes',

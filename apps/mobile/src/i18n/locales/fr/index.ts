@@ -363,6 +363,7 @@ export const fr = {
     continue: 'Continuer',
     respondentName: 'Nom et prénom de la personne interrogée',
     respondentNameExample: 'Jean Mbarga',
+    respondentPlanter: 'Personne interrogée (le planteur)',
     decisionPending: 'Indiquez le nom de la personne interrogée pour poser la question de consentement.',
     decisionQuestion: 'M/Mme {{name}}, acceptez-vous de participer à l’enquête ?',
     yes: 'Oui',
