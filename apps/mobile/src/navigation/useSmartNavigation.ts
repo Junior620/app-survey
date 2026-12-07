@@ -127,6 +127,12 @@ export function useSmartNavigation() {
 
     returnToList,
 
+    /** Tapping a site first shows its cooperatives; the agent then opens one. */
+    async openSiteCooperatives(siteId: string) {
+      await setCurrentSiteId(siteId);
+      router.push({ pathname: Routes.siteCooperatives, params: { siteId } } as never);
+    },
+
     async openSiteDashboard(siteId: string, opts?: OpenOpts) {
       await setCurrentSiteId(siteId);
       if (pathMatches(pathname, 'site-dashboard')) {

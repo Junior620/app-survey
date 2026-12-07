@@ -1,0 +1,306 @@
+import React, { useCallback, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TextInput,
+  Pressable,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { AppScreen, AppHeader, EmptyState, PrimaryButton, SemanticIcon } from '../../src/components/common';
+import { colors, radius, spacing, typography } from '../../src/theme';
+import { useAuthStore } from '../../src/stores/useAuthStore';
+import { useSiteContext } from '../../src/stores/useSiteContext';
+import { useSmartNavigation } from '../../src/navigation/useSmartNavigation';
+import {
+  archiveSiteCooperative,
+  countPlanteursWithoutCooperative,
+  getSiteById,
+  listSiteCooperatives,
+  NO_COOPERATIVE,
+  saveSiteCooperative,
+  type SiteCooperativeListItem,
+} from '../../src/data';
+import { haptics } from '../../src/utils/haptics';
+
+/**
+ * Opened when a site is tapped: the cooperatives of the site. The agent picks the one they
+ * work in; the administrator also adds, renames or removes them here.
+ */
+export default function SiteCooperativesScreen() {
+  const router = useRouter();
+  const nav = useSmartNavigation();
+  const params = useLocalSearchParams<{ siteId?: string }>();
+  const { user, profile, userRole } = useAuthStore();
+  const currentSiteId = useSiteContext((s) => s.currentSiteId);
+  const setCurrentSiteId = useSiteContext((s) => s.setCurrentSiteId);
+  const setCurrentCooperativeId = useSiteContext((s) => s.setCurrentCooperativeId);
+  const siteId = params.siteId || currentSiteId || '';
+  const accountId = user?.id || profile?.id || 'local-account';
+  const isAdmin = (userRole || profile?.role) === 'ADMIN';
+
+  const [siteName, setSiteName] = useState('');
+  const [rows, setRows] = useState<SiteCooperativeListItem[]>([]);
+  const [withoutCoop, setWithoutCoop] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!siteId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      // Same site: the cooperative chosen earlier is kept until another one is opened.
+      await setCurrentSiteId(siteId);
+      const [site, list, orphans] = await Promise.all([
+        getSiteById(accountId, siteId),
+        listSiteCooperatives(siteId),
+        countPlanteursWithoutCooperative(siteId),
+      ]);
+      setSiteName(site?.name ?? '');
+      setRows(list);
+      setWithoutCoop(orphans);
+    } catch (e: unknown) {
+      Alert.alert('Erreur', e instanceof Error ? e.message : 'Chargement impossible.');
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId, siteId, setCurrentSiteId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  const open = async (cooperativeId: string) => {
+    haptics.selection();
+    await setCurrentCooperativeId(cooperativeId);
+    await nav.openSiteDashboard(siteId);
+  };
+
+  const resetForm = () => {
+    setName('');
+    setCode('');
+    setEditingId(null);
+  };
+
+  const startEdit = (item: SiteCooperativeListItem) => {
+    haptics.selection();
+    setEditingId(item.id);
+    setName(item.name);
+    setCode(item.code);
+  };
+
+  const onSubmit = async () => {
+    if (!name.trim()) {
+      Alert.alert('Nom requis', 'Indiquez le nom de la coopérative.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveSiteCooperative(accountId, { id: editingId, siteId, name, code });
+      haptics.notificationSuccess();
+      resetForm();
+      await load();
+    } catch (e: unknown) {
+      haptics.notificationError();
+      Alert.alert('Enregistrement impossible', e instanceof Error ? e.message : 'Échec');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onArchive = (item: SiteCooperativeListItem) => {
+    Alert.alert('Retirer la coopérative', `Retirer « ${item.name} » de ce site ?`, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Retirer',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await archiveSiteCooperative(accountId, item.id);
+            if (editingId === item.id) resetForm();
+            await load();
+          } catch (e: unknown) {
+            Alert.alert('Impossible', e instanceof Error ? e.message : 'Échec');
+          }
+        },
+      },
+    ]);
+  };
+
+  const header = (
+    <View>
+      {isAdmin ? (
+        <View style={styles.form}>
+          <Text style={styles.section}>
+            {editingId ? 'Modifier la coopérative' : 'Ajouter une coopérative'}
+          </Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Nom de la coopérative"
+            value={name}
+            onChangeText={setName}
+            placeholderTextColor={colors.horsLigne}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Code (optionnel)"
+            value={code}
+            onChangeText={setCode}
+            autoCapitalize="characters"
+            placeholderTextColor={colors.horsLigne}
+          />
+          <PrimaryButton
+            title={editingId ? 'Enregistrer' : 'Ajouter la coopérative'}
+            onPress={() => void onSubmit()}
+            loading={saving}
+            disabled={saving}
+          />
+          {editingId ? (
+            <Pressable onPress={resetForm} style={styles.cancelEdit}>
+              <Text style={styles.cancelText}>Annuler la modification</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      <Text style={styles.section}>Choisissez la coopérative</Text>
+    </View>
+  );
+
+  const footer =
+    withoutCoop > 0 ? (
+      <Pressable
+        style={[styles.card, styles.cardMuted]}
+        onPress={() => void open(NO_COOPERATIVE)}
+        accessibilityRole="button"
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Sans coopérative</Text>
+          <Text style={styles.meta}>
+            {withoutCoop} planteur(s) enregistré(s) avant les coopératives. Ouvrez leur fiche pour choisir leur coopérative.
+          </Text>
+        </View>
+        <SemanticIcon name="next" size={20} color={colors.texteSecondaire} />
+      </Pressable>
+    ) : null;
+
+  return (
+    <AppScreen padding={0} backgroundColor={colors.fond}>
+      <AppHeader
+        title={siteName || 'Site'}
+        subtitle="Coopératives du site"
+        onBack={() => router.back()}
+      />
+      {loading ? (
+        <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
+      ) : (
+        <FlatList
+          contentContainerStyle={styles.body}
+          data={rows}
+          keyExtractor={(i) => i.id}
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          ListEmptyComponent={
+            withoutCoop > 0 ? null : (
+              <EmptyState
+                semanticIcon="building"
+                title="Aucune coopérative"
+                description={
+                  isAdmin
+                    ? 'Ajoutez les coopératives de ce site ci-dessus.'
+                    : 'L’administrateur n’a pas encore ajouté de coopérative dans ce site.'
+                }
+              />
+            )
+          }
+          renderItem={({ item }) => (
+            <View style={[styles.card, editingId === item.id && styles.cardEditing]}>
+              <Pressable
+                style={{ flex: 1 }}
+                onPress={() => void open(item.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Ouvrir ${item.name}`}
+              >
+                <Text style={styles.title}>
+                  {item.code ? `${item.code} — ${item.name}` : item.name}
+                </Text>
+                <Text style={styles.meta}>{item.planteurCount} planteur(s)</Text>
+              </Pressable>
+              {isAdmin ? (
+                <>
+                  <Pressable onPress={() => startEdit(item)} accessibilityLabel="Modifier" style={styles.iconBtn}>
+                    <SemanticIcon name="edit" size={18} color={colors.vert} />
+                  </Pressable>
+                  <Pressable onPress={() => onArchive(item)} accessibilityLabel="Retirer" style={styles.iconBtn}>
+                    <SemanticIcon name="folder" size={18} color={colors.texteSecondaire} />
+                  </Pressable>
+                </>
+              ) : (
+                <SemanticIcon name="next" size={20} color={colors.texteSecondaire} />
+              )}
+            </View>
+          )}
+        />
+      )}
+    </AppScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: spacing.m, paddingBottom: spacing.xxl },
+  form: { marginBottom: spacing.m },
+  section: {
+    ...typography.presets.labelLarge,
+    fontFamily: typography.fontFamily.bold,
+    marginBottom: spacing.xs,
+    color: colors.texte,
+  },
+  input: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    borderRadius: radius.m,
+    backgroundColor: colors.blanc,
+    paddingHorizontal: spacing.s,
+    marginBottom: spacing.s,
+    ...typography.presets.bodyMedium,
+    color: colors.texte,
+  },
+  cancelEdit: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  cancelText: {
+    ...typography.presets.labelLarge,
+    color: colors.vert,
+    fontFamily: typography.fontFamily.semibold,
+  },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.blanc,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    padding: spacing.m,
+    marginBottom: spacing.s,
+    minHeight: 64,
+  },
+  cardMuted: { backgroundColor: colors.fond, borderStyle: 'dashed' },
+  cardEditing: { borderColor: colors.vert },
+  title: {
+    ...typography.presets.labelLarge,
+    fontFamily: typography.fontFamily.bold,
+    color: colors.texte,
+  },
+  meta: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
+  iconBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+});

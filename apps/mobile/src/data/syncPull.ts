@@ -18,6 +18,7 @@ import { parseCaptureMode, parseParcelFeature } from '../mapping/geometry';
 const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
   'campaigns',
   'sites',
+  'site_cooperatives',
   'secteurs',
   'planteurs',
   'survey_consents_remote',
@@ -159,6 +160,7 @@ async function localRevision(
     survey_consent: 'survey_consents',
     map_feature: 'map_features',
     mapping_settings: 'mapping_settings',
+    site_cooperative: 'site_cooperatives',
   };
   const table = tableMap[entityType];
   if (!table) return null;
@@ -248,6 +250,7 @@ function entityTypeForTable(table: PullMirrorTable): string {
     survey_consents_remote: 'survey_consent',
     map_features: 'map_feature',
     mapping_settings: 'mapping_settings',
+    site_cooperatives: 'site_cooperative',
   };
   return map[table] || table;
 }
@@ -374,14 +377,15 @@ async function applyRemoteRow(
       await db.runAsync(
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
-          cooperative_id, status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          cooperative_id, site_cooperative_id, status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           code = excluded.code,
           nom = excluded.nom,
           prenoms = excluded.prenoms,
           secteur_id = excluded.secteur_id,
           site_id = excluded.site_id,
+          site_cooperative_id = excluded.site_cooperative_id,
           status = excluded.status,
           updated_at = excluded.updated_at,
           revision = excluded.revision`,
@@ -396,6 +400,7 @@ async function applyRemoteRow(
           secteurId,
           siteId,
           coop,
+          bind(payload.siteCooperativeId ?? payload.site_cooperative_id),
           status,
           created,
           ts,
@@ -816,6 +821,36 @@ async function applyRemoteRow(
           updated_at = excluded.updated_at,
           revision = excluded.revision`,
         [id, ownerAccount, bind(row.cooperative_id), JSON.stringify(settings), created, ts, remoteRev]
+      );
+      return 'applied';
+    }
+    case 'site_cooperatives': {
+      const siteId = String(row.site_id ?? '');
+      if (!siteId || !(await rowExists('sites', siteId))) {
+        throw new Error(`coopérative ${id}: site inconnu localement (${siteId || '∅'})`);
+      }
+      await db.runAsync(
+        `INSERT INTO site_cooperatives (
+          id, account_id, site_id, code, name, status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          site_id = excluded.site_id,
+          code = excluded.code,
+          name = excluded.name,
+          status = excluded.status,
+          updated_at = excluded.updated_at,
+          revision = excluded.revision`,
+        [
+          id,
+          ownerAccount,
+          siteId,
+          String(row.code ?? ''),
+          String(row.name ?? ''),
+          String(row.status ?? 'active'),
+          created,
+          ts,
+          remoteRev,
+        ]
       );
       return 'applied';
     }

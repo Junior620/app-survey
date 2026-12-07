@@ -741,4 +741,32 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
       await tx.execAsync(`PRAGMA user_version = 12`);
     });
   }
+
+  if (version < 13) {
+    // Cooperatives inside a site, added by the admin; each planter belongs to one of them.
+    await runTransaction(db, async (tx) => {
+      await tx.execAsync(`
+        CREATE TABLE IF NOT EXISTS site_cooperatives (
+          id TEXT PRIMARY KEY NOT NULL,
+          account_id TEXT NOT NULL,
+          site_id TEXT NOT NULL,
+          code TEXT NOT NULL DEFAULT '',
+          name TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          revision INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS idx_site_cooperatives_site ON site_cooperatives(site_id, status);
+      `);
+      const cols = await tx.getAllAsync<{ name: string }>(`PRAGMA table_info(planteurs)`);
+      if (!cols.some((c) => c.name === 'site_cooperative_id')) {
+        await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN site_cooperative_id TEXT`);
+      }
+      await tx.execAsync(`
+        CREATE INDEX IF NOT EXISTS idx_planteurs_site_coop ON planteurs(site_id, site_cooperative_id);
+        PRAGMA user_version = 13;
+      `);
+    });
+  }
 }

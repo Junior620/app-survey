@@ -16,7 +16,13 @@ import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
-import { getSiteById, getSiteDashboardCounts, listSitesForAccount } from '../../src/data';
+import {
+  getSiteById,
+  getSiteCooperative,
+  getSiteDashboardCounts,
+  listSitesForAccount,
+  NO_COOPERATIVE,
+} from '../../src/data';
 import type { Site } from '@appsurvey/shared';
 import { roleHasPermission } from '@appsurvey/shared';
 import { useSmartBack, useSmartNavigation } from '../../src/navigation';
@@ -44,6 +50,8 @@ export default function SiteDashboardScreen() {
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const setCurrentSiteId = useSiteContext((s) => s.setCurrentSiteId);
+  const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
+  const [cooperativeName, setCooperativeName] = useState<string | null>(null);
 
   const accountId = user?.id || profile?.id || 'local-account';
   const siteId = params.siteId || currentSiteId;
@@ -76,13 +84,18 @@ export default function SiteDashboardScreen() {
         setLoading(true);
         try {
           await setCurrentSiteId(siteId);
-          const [s, c, sites] = await Promise.all([
+          const coopId = useSiteContext.getState().currentCooperativeId;
+          const [s, c, sites, coop] = await Promise.all([
             getSiteById(accountId, siteId),
-            getSiteDashboardCounts(accountId, siteId),
+            getSiteDashboardCounts(accountId, siteId, coopId),
             listSitesForAccount(accountId),
+            coopId && coopId !== NO_COOPERATIVE ? getSiteCooperative(coopId) : Promise.resolve(null),
           ]);
           if (!alive) return;
           setSite(s);
+          setCooperativeName(
+            coopId === NO_COOPERATIVE ? 'Sans coopérative' : coop?.name ?? null
+          );
           setCounts(c);
           setAccessibleSites(
             sites.map((item) => ({
@@ -98,8 +111,17 @@ export default function SiteDashboardScreen() {
       return () => {
         alive = false;
       };
-    }, [accountId, siteId, setCurrentSiteId])
+    }, [accountId, siteId, setCurrentSiteId, currentCooperativeId])
   );
+
+  /** Back to the cooperatives of the site, to open another one. */
+  const changeCooperative = () => {
+    haptics.selection();
+    router.dismissTo({
+      pathname: '/(protected)/site-cooperatives',
+      params: { siteId: siteId! },
+    } as never);
+  };
 
   const canSwitchSite = accessibleSites.length > 1;
 
@@ -107,8 +129,9 @@ export default function SiteDashboardScreen() {
     setSwitcherOpen(false);
     if (nextSiteId === siteId) return;
     await setCurrentSiteId(nextSiteId);
+    // Another site has other cooperatives: choose one first.
     router.replace({
-      pathname: '/(protected)/site-dashboard',
+      pathname: '/(protected)/site-cooperatives',
       params: { siteId: nextSiteId },
     } as never);
   };
@@ -249,6 +272,19 @@ export default function SiteDashboardScreen() {
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {demoEnabled ? <DemoModeBanner /> : null}
 
+        <Pressable
+          style={styles.coopBar}
+          onPress={changeCooperative}
+          accessibilityRole="button"
+          accessibilityLabel="Changer de coopérative"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.coopLabel}>Coopérative</Text>
+            <Text style={styles.coopName}>{cooperativeName ?? 'Tout le site'}</Text>
+          </View>
+          <Text style={styles.coopChange}>Changer</Text>
+        </Pressable>
+
         {loading ? (
           <ActivityIndicator color={colors.vert} />
         ) : (
@@ -314,6 +350,27 @@ const Kpi: React.FC<{ label: string; value: number }> = ({ label, value }) => (
 );
 
 const styles = StyleSheet.create({
+  coopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    backgroundColor: colors.vertClair,
+    borderRadius: radius.m,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.s,
+    marginBottom: spacing.m,
+  },
+  coopLabel: { ...typography.presets.labelSmall, color: colors.texteSecondaire },
+  coopName: {
+    ...typography.presets.titleSmall,
+    color: colors.vertFonce,
+    fontFamily: typography.fontFamily.bold,
+  },
+  coopChange: {
+    ...typography.presets.labelLarge,
+    color: colors.vert,
+    fontFamily: typography.fontFamily.bold,
+  },
   container: {
     padding: spacing.m,
     paddingBottom: spacing.xxl,

@@ -462,6 +462,18 @@ async function pushOne(
     return;
   }
 
+  if (entityType === 'site_cooperative') {
+    await upsertMirror('site_cooperatives', {
+      ...base,
+      site_id: String(payload.siteId ?? ''),
+      code: String(payload.code ?? ''),
+      name: String(payload.name ?? ''),
+      status: row.operation === 'delete' || row.operation === 'archive' ? 'archived' : String(payload.status ?? 'active'),
+      payload,
+    });
+    return;
+  }
+
   if (entityType === 'map_feature') {
     await upsertMirror('map_features', {
       ...base,

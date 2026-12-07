@@ -109,8 +109,9 @@ export default function SiteFormScreen() {
           {
             text: 'Ouvrir',
             onPress: () =>
+              // A new site has no cooperative yet: the admin adds them first.
               router.replace({
-                pathname: '/(protected)/site-dashboard',
+                pathname: '/(protected)/site-cooperatives',
                 params: { siteId: site.id },
               } as never),
           },

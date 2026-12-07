@@ -36,6 +36,7 @@ export default function PlanteursTabScreen() {
   const { user, profile } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
+  const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const accountId = user?.id || profile?.id || 'local-account';
   const listUi = useListUiStateStore((s) => s.get('planteurs'));
   const setQueryStore = useListUiStateStore((s) => s.setQuery);
@@ -58,7 +59,7 @@ export default function PlanteursTabScreen() {
         setLoading(true);
         try {
           if (demoEnabled) await ensureDemoSeed(accountId);
-          const data = await listPlanteursForSite(accountId, currentSiteId, query);
+          const data = await listPlanteursForSite(accountId, currentSiteId, query, currentCooperativeId);
           if (alive) setRows(data);
         } finally {
           if (alive) setLoading(false);
@@ -67,7 +68,7 @@ export default function PlanteursTabScreen() {
       return () => {
         alive = false;
       };
-    }, [accountId, currentSiteId, demoEnabled, query])
+    }, [accountId, currentSiteId, currentCooperativeId, demoEnabled, query])
   );
 
   return (

@@ -341,7 +341,7 @@ export default function SitesListScreen() {
                 site={item}
                 onPress={() => {
                   haptics.selection();
-                  void nav.openSiteDashboard(item.id);
+                  void nav.openSiteCooperatives(item.id);
                 }}
               />
             )}

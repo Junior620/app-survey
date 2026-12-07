@@ -22,6 +22,7 @@ export const MIRROR_TABLE_BY_ENTITY: Record<string, string> = {
   survey_consent: 'survey_consents_remote',
   map_feature: 'map_features',
   mapping_settings: 'mapping_settings',
+  site_cooperative: 'site_cooperatives',
 };
 
 export const PULL_MIRROR_TABLES = [
@@ -29,6 +30,7 @@ export const PULL_MIRROR_TABLES = [
   'campaigns',
   'mapping_settings',
   'sites',
+  'site_cooperatives',
   'villages',
   'secteurs',
   'planteurs',
@@ -48,6 +50,10 @@ export const PULL_MIRROR_TABLES = [
 ] as const;
 
 /** Server tables added by a recent migration: a server not migrated yet is skipped quietly. */
-export const OPTIONAL_PULL_TABLES: ReadonlySet<string> = new Set(['mapping_settings', 'map_features']);
+export const OPTIONAL_PULL_TABLES: ReadonlySet<string> = new Set([
+  'mapping_settings',
+  'map_features',
+  'site_cooperatives',
+]);
 
 export type PullMirrorTable = (typeof PULL_MIRROR_TABLES)[number];

@@ -83,6 +83,7 @@ export function resolveFallback(
       return Routes.parcellesCarte;
 
     case 'site-dashboard':
+    case 'site-cooperatives':
     case 'site-form':
       return Routes.agentHome;
 

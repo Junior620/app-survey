@@ -26,4 +26,5 @@ export * from './repositories/geometryRepository';
 export * from './repositories/mappingDraftsRepository';
 export * from './repositories/mappingSettingsRepository';
 export * from './repositories/mapFeaturesRepository';
+export * from './repositories/siteCooperativesRepository';
 export * from './attachmentsPolicy';

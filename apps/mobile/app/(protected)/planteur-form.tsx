@@ -25,10 +25,12 @@ import {
   hasPlanterPhoto,
   hasPlanterSignature,
   listSecteursForSite,
+  listSiteCooperatives,
   savePlanterPhoto,
   savePlanterSignature,
   updatePlanteur,
   type SecteurListItem,
+  type SiteCooperativeListItem,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
@@ -41,11 +43,14 @@ export default function PlanteurFormScreen() {
   const { user, profile } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
+  const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const accountId = user?.id || profile?.id || 'local-account';
   const siteIdParam = params.siteId || currentSiteId;
 
   const [secteurs, setSecteurs] = useState<SecteurListItem[]>([]);
   const [secteurId, setSecteurId] = useState<string | null>(null);
+  const [cooperatives, setCooperatives] = useState<SiteCooperativeListItem[]>([]);
+  const [siteCoopId, setSiteCoopId] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(siteIdParam || null);
   const [siteLabel, setSiteLabel] = useState('');
   const [code, setCode] = useState('');
@@ -83,6 +88,7 @@ export default function PlanteurFormScreen() {
       prenoms,
       telephone,
       secteurId,
+      siteCoopId,
       idAvail,
       parcelleCode,
       parcelleName,
@@ -128,19 +134,25 @@ export default function PlanteurFormScreen() {
             setSecteurId(p.secteurId);
             setSiteId(p.siteId);
             setIdAvail((p.idDocumentAvailability as typeof idAvail) || 'not_collected');
-            const [s, site] = await Promise.all([
+            const [s, site, coops] = await Promise.all([
               listSecteursForSite(accountId, p.siteId),
               getSiteById(accountId, p.siteId),
+              listSiteCooperatives(p.siteId),
             ]);
             if (!alive) return;
             setSecteurs(s.filter((x) => x.status === 'active'));
             setSiteLabel(site ? `${site.name} (${site.code})` : p.siteId);
+            setCooperatives(coops);
+            // A cooperative removed since then counts as none: the agent picks a new one.
+            const ownCoop = coops.some((c) => c.id === p.siteCooperativeId) ? p.siteCooperativeId : null;
+            setSiteCoopId(ownCoop);
             baselineRef.current = JSON.stringify({
               code: p.code,
               nom: p.nom,
               prenoms: p.prenoms,
               telephone: p.telephone || '',
               secteurId: p.secteurId,
+              siteCoopId: ownCoop,
               idAvail: (p.idDocumentAvailability as typeof idAvail) || 'not_collected',
               parcelleCode: '',
               parcelleName: '',
@@ -151,11 +163,17 @@ export default function PlanteurFormScreen() {
           }
         } else if (siteIdParam) {
           setSiteId(siteIdParam);
-          const [s, site] = await Promise.all([
+          const [s, site, coops] = await Promise.all([
             listSecteursForSite(accountId, siteIdParam),
             getSiteById(accountId, siteIdParam),
+            listSiteCooperatives(siteIdParam),
           ]);
           if (!alive) return;
+          setCooperatives(coops);
+          // New planter: in the cooperative opened from the site screen.
+          const openedCoop =
+            coops.find((c) => c.id === currentCooperativeId)?.id ?? (coops.length === 1 ? coops[0].id : null);
+          setSiteCoopId(openedCoop);
           const active = s.filter((x) => x.status === 'active');
           setSecteurs(active);
           const defaultSecteur = active[0]?.id ?? null;
@@ -172,6 +190,7 @@ export default function PlanteurFormScreen() {
               prenoms: '',
               telephone: '',
               secteurId: defaultSecteur,
+              siteCoopId: openedCoop,
               idAvail: 'not_collected',
               parcelleCode: '',
               parcelleName: '',
@@ -188,7 +207,7 @@ export default function PlanteurFormScreen() {
       return () => {
         alive = false;
       };
-    }, [accountId, isEdit, params.planteurId, siteIdParam])
+    }, [accountId, isEdit, params.planteurId, siteIdParam, currentCooperativeId])
   );
 
   const checkDupes = async () => {
@@ -208,6 +227,10 @@ export default function PlanteurFormScreen() {
     }
     if (!code.trim() || !nom.trim() || !prenoms.trim()) {
       Alert.alert('Champs requis', 'Code, nom et prénoms sont obligatoires.');
+      return;
+    }
+    if (cooperatives.length > 0 && !siteCoopId) {
+      Alert.alert('Coopérative requise', 'Choisissez la coopérative du planteur.');
       return;
     }
     const d = await checkDupes();
@@ -254,6 +277,7 @@ export default function PlanteurFormScreen() {
           prenoms,
           telephone: telephone || null,
           secteurId,
+          siteCooperativeId: siteCoopId,
           idDocumentAvailability: idAvail,
         });
         await saveSignatureFor(params.planteurId);
@@ -273,6 +297,7 @@ export default function PlanteurFormScreen() {
           telephone: telephone || null,
           siteId,
           secteurId,
+          siteCooperativeId: siteCoopId,
           idDocumentAvailability: idAvail,
         });
         await saveSignatureFor(p.id);
@@ -324,6 +349,23 @@ export default function PlanteurFormScreen() {
         ) : (
           <>
             <Text style={styles.ctx}>Site : {siteLabel || siteId || 'non sélectionné'}</Text>
+
+            {cooperatives.length > 0 ? (
+              <>
+                <Text style={styles.label}>Coopérative *</Text>
+                {cooperatives.map((c) => (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => setSiteCoopId(c.id)}
+                    style={[styles.secteur, siteCoopId === c.id && styles.secteurOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: siteCoopId === c.id }}
+                  >
+                    <Text style={styles.secteurText}>{c.code ? `${c.code} — ${c.name}` : c.name}</Text>
+                  </Pressable>
+                ))}
+              </>
+            ) : null}
 
             <FormTextField
               label="Code planteur"

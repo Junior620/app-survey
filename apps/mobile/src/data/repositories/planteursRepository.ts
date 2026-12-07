@@ -1,5 +1,6 @@
 import { getDatabase, newId, nowIso, runTransaction } from '../db';
 import { enqueueOutboxInTx } from './outboxRepository';
+import { planteurCooperativeFilter } from '../cooperativeFilter';
 
 export type PlanteurCreateInput = {
   code: string;
@@ -8,6 +9,8 @@ export type PlanteurCreateInput = {
   telephone?: string | null;
   siteId: string;
   secteurId: string;
+  /** Cooperative of the site the planter belongs to (site_cooperatives). */
+  siteCooperativeId?: string | null;
   villageId?: string | null;
   idDocumentAvailability?: 'provided' | 'not_available' | 'not_collected';
 };
@@ -20,6 +23,7 @@ export type PlanteurListItem = {
   telephone: string | null;
   siteId: string;
   secteurId: string;
+  siteCooperativeId: string | null;
   status: string;
 };
 
@@ -57,6 +61,7 @@ type PlanteurDbRow = {
   village_id: string | null;
   secteur_id: string;
   site_id: string;
+  site_cooperative_id: string | null;
   id_document_type: string | null;
   id_document_number: string | null;
   id_document_availability: string;
@@ -93,6 +98,7 @@ function mapPlanteur(row: PlanteurDbRow): PlanteurDetail {
     telephone: row.telephone,
     siteId: row.site_id,
     secteurId: row.secteur_id,
+    siteCooperativeId: row.site_cooperative_id ?? null,
     villageId: row.village_id,
     idDocumentAvailability: row.id_document_availability,
     idDocumentType: row.id_document_type,
@@ -162,19 +168,22 @@ export async function findPlanteurDuplicates(
 export async function listPlanteursForSite(
   accountId: string,
   siteId: string | null,
-  query?: string
+  query?: string,
+  /** Opened cooperative of the site (or NO_COOPERATIVE); null lists the whole site. */
+  cooperativeId: string | null = null
 ): Promise<PlanteurListItem[]> {
   const db = await getDatabase();
   const q = query?.trim().toLowerCase() || null;
+  const coop = planteurCooperativeFilter(siteId ? cooperativeId : null);
   const rows = siteId
     ? await db.getAllAsync<PlanteurDbRow>(
         `SELECT * FROM planteurs
-         WHERE site_id = ? AND status = 'active'
+         WHERE site_id = ? AND status = 'active' AND ${coop.sql}
            AND (? IS NULL OR lower(code) LIKE '%' || ? || '%'
              OR lower(nom) LIKE '%' || ? || '%'
              OR lower(prenoms) LIKE '%' || ? || '%')
          ORDER BY nom, prenoms`,
-        [siteId, q, q, q, q]
+        [siteId, ...coop.params, q, q, q, q]
       )
     : await db.getAllAsync<PlanteurDbRow>(
         `SELECT * FROM planteurs
@@ -193,6 +202,7 @@ export async function listPlanteursForSite(
     telephone: r.telephone,
     siteId: r.site_id,
     secteurId: r.secteur_id,
+    siteCooperativeId: r.site_cooperative_id ?? null,
     status: r.status,
   }));
 }
@@ -219,6 +229,7 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
     ...input,
     telephone: input.telephone ?? null,
     villageId: input.villageId ?? null,
+    siteCooperativeId: input.siteCooperativeId ?? null,
     idDocumentAvailability: input.idDocumentAvailability ?? 'not_collected',
     status: 'active' as const,
     revision: 1,
@@ -231,9 +242,9 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
       await tx.runAsync(
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
-          cooperative_id, id_document_type, id_document_number, id_document_availability,
-          status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 'active', ?, ?, 1)`,
+          cooperative_id, site_cooperative_id, id_document_type, id_document_number,
+          id_document_availability, status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?, 'active', ?, ?, 1)`,
         [
           id,
           accountId,
@@ -244,6 +255,7 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
           input.villageId ?? null,
           input.secteurId,
           input.siteId,
+          payload.siteCooperativeId,
           payload.idDocumentAvailability,
           ts,
           ts,
@@ -270,6 +282,8 @@ export async function updatePlanteur(
     prenoms: string;
     telephone?: string | null;
     secteurId: string;
+    /** Omitted: the planter keeps their cooperative. */
+    siteCooperativeId?: string | null;
     idDocumentAvailability?: 'provided' | 'not_available' | 'not_collected';
   }
 ): Promise<PlanteurDetail> {
@@ -290,9 +304,11 @@ export async function updatePlanteur(
 
       const revision = row.revision + 1;
       const idAvail = input.idDocumentAvailability ?? row.id_document_availability;
+      const siteCoop =
+        input.siteCooperativeId === undefined ? row.site_cooperative_id ?? null : input.siteCooperativeId;
       await tx.runAsync(
         `UPDATE planteurs SET code = ?, nom = ?, prenoms = ?, telephone = ?, secteur_id = ?,
-         id_document_availability = ?, updated_at = ?, revision = ?
+         site_cooperative_id = ?, id_document_availability = ?, updated_at = ?, revision = ?
          WHERE id = ?`,
         [
           input.code.trim(),
@@ -300,6 +316,7 @@ export async function updatePlanteur(
           input.prenoms.trim(),
           input.telephone ?? null,
           input.secteurId,
+          siteCoop,
           idAvail,
           ts,
           revision,
@@ -315,6 +332,7 @@ export async function updatePlanteur(
         telephone: input.telephone ?? null,
         siteId: row.site_id,
         secteurId: input.secteurId,
+        siteCooperativeId: siteCoop,
         villageId: row.village_id,
         idDocumentAvailability: idAvail,
         idDocumentType: row.id_document_type,

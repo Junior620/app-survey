@@ -24,6 +24,7 @@ export const Routes = {
   auditeurHome: '/(protected)/(auditeur)',
 
   siteDashboard: '/(protected)/site-dashboard',
+  siteCooperatives: '/(protected)/site-cooperatives',
   siteForm: '/(protected)/site-form',
   secteurs: '/(protected)/secteurs',
   planteurDetail: '/(protected)/planteur-detail',

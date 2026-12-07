@@ -35,7 +35,8 @@ export type OutboxEntityType =
   | 'remediation_case'
   | 'campaign'
   | 'map_feature'
-  | 'mapping_settings';
+  | 'mapping_settings'
+  | 'site_cooperative';
 
 export type OutboxOperation = 'create' | 'update' | 'delete' | 'archive';
 

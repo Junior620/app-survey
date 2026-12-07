@@ -53,6 +53,7 @@ export default function EnquetesDisponiblesScreen() {
   const params = useLocalSearchParams<{ siteId?: string }>();
   const { user, profile, userRole } = useAuthStore();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
+  const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const accountId = user?.id || profile?.id || 'local-account';
   const siteId = params.siteId || currentSiteId;
 
@@ -116,7 +117,12 @@ export default function EnquetesDisponiblesScreen() {
     if (!pending || !siteId) return;
     let alive = true;
     setFarmersLoading(true);
-    void listPlanteursForSite(accountId, siteId, farmerQuery)
+    void listPlanteursForSite(
+      accountId,
+      siteId,
+      farmerQuery,
+      siteId === currentSiteId ? currentCooperativeId : null
+    )
       .then((rows) => {
         if (alive) setFarmers(rows);
       })
@@ -126,7 +132,7 @@ export default function EnquetesDisponiblesScreen() {
     return () => {
       alive = false;
     };
-  }, [accountId, farmerQuery, pending, siteId]);
+  }, [accountId, currentCooperativeId, currentSiteId, farmerQuery, pending, siteId]);
 
   const askFarmer = (item: ProducerSurveyItem) => {
     if (!siteId) return;

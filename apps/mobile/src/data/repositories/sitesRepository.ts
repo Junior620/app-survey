@@ -2,6 +2,7 @@ import type { Site, SiteListItem } from '@appsurvey/shared';
 import { getDatabase, newId, nowIso, runTransaction } from '../db';
 import { enqueueOutboxInTx } from './outboxRepository';
 import { DEFAULT_COOPERATIVE_ID } from '../syncConstants';
+import { planteurCooperativeFilter } from '../cooperativeFilter';
 
 type SiteRow = {
   id: string;
@@ -246,8 +247,13 @@ export async function archiveSite(accountId: string, siteId: string): Promise<vo
   });
 }
 
-export async function getSiteDashboardCounts(accountId: string, siteId: string) {
+export async function getSiteDashboardCounts(
+  accountId: string,
+  siteId: string,
+  cooperativeId: string | null = null
+) {
   const db = await getDatabase();
+  const coop = planteurCooperativeFilter(cooperativeId);
   const row = await db.getFirstAsync<{
     planteurs: number;
     secteurs: number;
@@ -257,14 +263,15 @@ export async function getSiteDashboardCounts(accountId: string, siteId: string) 
     outbox: number;
   }>(
     `SELECT
-      (SELECT COUNT(*) FROM planteurs WHERE site_id = ? AND account_id = ? AND status = 'active') AS planteurs,
+      (SELECT COUNT(*) FROM planteurs
+        WHERE site_id = ? AND account_id = ? AND status = 'active' AND ${coop.sql}) AS planteurs,
       (SELECT COUNT(*) FROM secteurs WHERE site_id = ? AND account_id = ? AND status = 'active') AS secteurs,
       (SELECT COUNT(*) FROM parcelles WHERE site_id = ? AND account_id = ? AND mapping_status = 'not_started') AS parcelles_unmapped,
       (SELECT COUNT(*) FROM formations WHERE site_id = ? AND account_id = ? AND status IN ('planned','in_progress')) AS formations,
       (SELECT COUNT(*) FROM missions WHERE site_id = ? AND account_id = ? AND status = 'todo') AS missions,
       (SELECT COUNT(*) FROM sync_outbox WHERE account_id = ? AND transfer_status = 'pending') AS outbox`,
     [
-      siteId, accountId,
+      siteId, accountId, ...coop.params,
       siteId, accountId,
       siteId, accountId,
       siteId, accountId,
