@@ -183,8 +183,13 @@ export async function listConsentRows(
        AND entity_id IN (${placeholders})`,
     [...ids]
   );
+  const planterSigned = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM attachments WHERE entity_type = 'planteur_signature' AND entity_id = ?`,
+    [planteurId]
+  );
+  const signedAtRegistration = (planterSigned?.n ?? 0) > 0;
   const byId = new Map<string, { hasSignature: boolean; hasPhoto: boolean }>();
-  for (const row of rows) byId.set(row.id, { hasSignature: false, hasPhoto: false });
+  for (const row of rows) byId.set(row.id, { hasSignature: signedAtRegistration, hasPhoto: false });
   for (const att of attachments) {
     const flags = byId.get(att.entity_id);
     if (!flags) continue;
@@ -205,17 +210,20 @@ export async function listConsentRows(
 
 export async function consentArtifactFlags(
   accountId: string,
-  consentId: string
+  consentId: string,
+  planteurId?: string | null
 ): Promise<{ hasSignature: boolean; hasPhoto: boolean }> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<{ entity_type: string }>(
     `SELECT entity_type FROM attachments
-     WHERE entity_id = ? AND entity_type IN ('consent_signature', 'consent_photo')`,
-    [consentId]
+     WHERE (entity_id = ? AND entity_type IN ('consent_signature', 'consent_photo'))
+        OR (entity_id = ? AND entity_type = 'planteur_signature')`,
+    [consentId, planteurId ?? '']
   );
   const types = new Set(rows.map((r) => r.entity_type));
   return {
-    hasSignature: types.has('consent_signature'),
+    // The signature taken when the planter was registered stands for the consent signature.
+    hasSignature: types.has('consent_signature') || types.has('planteur_signature'),
     hasPhoto: types.has('consent_photo'),
   };
 }
@@ -224,7 +232,7 @@ async function resumeFrom(
   accountId: string,
   record: SurveyConsentRecord
 ): Promise<{ step: ConsentStep; record: SurveyConsentRecord; snapshot: ConsentSnapshot }> {
-  const artifacts = await consentArtifactFlags(accountId, record.id);
+  const artifacts = await consentArtifactFlags(accountId, record.id, record.planteurId);
   const snapshot = snapshotOf(record, artifacts);
   return { step: resolveConsentStep(snapshot), record, snapshot };
 }

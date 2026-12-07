@@ -16,6 +16,7 @@ export * from './repositories/secteursRepository';
 export * from './repositories/planteursRepository';
 export * from './repositories/formationsRepository';
 export * from './repositories/attachmentsRepository';
+export * from './repositories/planterSignatureRepository';
 export * from './repositories/missionsRepository';
 export * from './repositories/questionnairesRepository';
 export * from './repositories/questionnaireAssignmentsRepository';

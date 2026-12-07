@@ -5,11 +5,13 @@ import {
   AppScreen,
   AppHeader,
   PrimaryButton,
+  SecondaryButton,
   FormTextField,
   ChoiceCard,
   KeyboardAwareScrollView,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
+import { SignaturePad, type SignaturePadHandle } from '../../src/components/consent/SignaturePad';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
@@ -20,7 +22,9 @@ import {
   findPlanteurDuplicates,
   getPlanteurById,
   getSiteById,
+  hasPlanterSignature,
   listSecteursForSite,
+  savePlanterSignature,
   updatePlanteur,
   type SecteurListItem,
 } from '../../src/data';
@@ -58,6 +62,12 @@ export default function PlanteurFormScreen() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const defaultSecteurApplied = useRef(false);
+  /** The planter signs once here; the signature serves every survey consent. */
+  const padRef = useRef<SignaturePadHandle>(null);
+  const [inked, setInked] = useState(false);
+  const [alreadySigned, setAlreadySigned] = useState(false);
+  const [resign, setResign] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const baselineRef = useRef<string | null>(null);
   const skipDirtyRef = useRef(false);
   const saveAndQuitRef = useRef<(() => Promise<void>) | null>(null);
@@ -73,6 +83,7 @@ export default function PlanteurFormScreen() {
       parcelleCode,
       parcelleName,
       superficie,
+      inked,
     });
 
   const leaveClean = () => {
@@ -107,6 +118,7 @@ export default function PlanteurFormScreen() {
             setNom(p.nom);
             setPrenoms(p.prenoms);
             setTelephone(p.telephone || '');
+            setAlreadySigned(await hasPlanterSignature(p.id).catch(() => false));
             setSecteurId(p.secteurId);
             setSiteId(p.siteId);
             setIdAvail((p.idDocumentAvailability as typeof idAvail) || 'not_collected');
@@ -207,6 +219,11 @@ export default function PlanteurFormScreen() {
     await doSave();
   };
 
+  const saveSignatureFor = async (planteurId: string) => {
+    if (!padRef.current || padRef.current.isEmpty()) return;
+    await savePlanterSignature(accountId, planteurId, padRef.current.toSvg());
+  };
+
   const doSave = async () => {
     if (!siteId || !secteurId) return;
     setSaving(true);
@@ -220,6 +237,7 @@ export default function PlanteurFormScreen() {
           secteurId,
           idDocumentAvailability: idAvail,
         });
+        await saveSignatureFor(params.planteurId);
         haptics.notificationSuccess();
         skipDirtyRef.current = true;
         Alert.alert(
@@ -238,6 +256,7 @@ export default function PlanteurFormScreen() {
           secteurId,
           idDocumentAvailability: idAvail,
         });
+        await saveSignatureFor(p.id);
         if (parcelleCode.trim() && parcelleName.trim()) {
           const ha = superficie.replace(',', '.');
           await createParcelle(accountId, {
@@ -276,6 +295,7 @@ export default function PlanteurFormScreen() {
         style={styles.flex}
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={!drawing}
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       >
@@ -347,6 +367,25 @@ export default function PlanteurFormScreen() {
                 { value: 'provided', text: 'Fourni', iconName: 'check' },
               ]}
             />
+
+            <Text style={styles.section}>Signature du planteur</Text>
+            {alreadySigned && !resign ? (
+              <>
+                <Text style={styles.hint}>✓ Signature enregistrée. Elle vaut pour le consentement de toutes les enquêtes.</Text>
+                <SecondaryButton title="Signer à nouveau" onPress={() => setResign(true)} />
+              </>
+            ) : (
+              <>
+                <Text style={styles.hint}>
+                  Le planteur signe dans le cadre. Cette signature servira pour le consentement de toutes ses
+                  enquêtes.
+                </Text>
+                <View onTouchStart={() => setDrawing(true)} onTouchEnd={() => setDrawing(false)} onTouchCancel={() => setDrawing(false)}>
+                  <SignaturePad ref={padRef} onChange={(empty) => setInked(!empty)} />
+                </View>
+                <SecondaryButton title="Effacer la signature" onPress={() => padRef.current?.clear()} disabled={!inked} />
+              </>
+            )}
 
             {!isEdit ? (
               <>
