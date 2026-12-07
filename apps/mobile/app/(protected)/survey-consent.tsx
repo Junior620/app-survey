@@ -16,7 +16,7 @@ import { ParticipantPhotoStep } from '../../src/components/consent/steps/Partici
 import { SignatureStep } from '../../src/components/consent/steps/SignatureStep';
 import type { SignaturePadHandle } from '../../src/components/consent/SignaturePad';
 import { saveAttachmentFromUri } from '../../src/data/repositories/attachmentsRepository';
-import { hasPlanterSignature } from '../../src/data/repositories/planterSignatureRepository';
+import { hasPlanterPhoto, hasPlanterSignature } from '../../src/data/repositories/planterSignatureRepository';
 import { getPlanteurById } from '../../src/data/repositories/planteursRepository';
 import {
   consentResumeStep,
@@ -114,11 +114,18 @@ export default function SurveyConsentScreen() {
     router.back();
   };
 
-  /** The planter signed when registered: the consent has no signature step for them. */
+  /** Signature / photo taken when the planter was registered: the consent skips those steps. */
   const planterSignedRef = useRef(false);
+  const planterPhotoRef = useRef(false);
   const skipSigned = (next: ConsentStep | null, forward: boolean): ConsentStep | null => {
-    if (next !== 'signature' || !planterSignedRef.current) return next;
-    return forward ? (nextConsentStep('signature') ?? 'recap') : previousConsentStep('signature');
+    let step = next;
+    for (let i = 0; i < 3 && step; i++) {
+      const done =
+        (step === 'signature' && planterSignedRef.current) || (step === 'photo' && planterPhotoRef.current);
+      if (!done) return step;
+      step = forward ? (nextConsentStep(step) ?? 'recap') : previousConsentStep(step);
+    }
+    return step;
   };
 
   const moveTo = (next: ConsentStep) => {
@@ -173,6 +180,7 @@ export default function SurveyConsentScreen() {
           // The planter is the respondent: their registered name is used, never typed again.
           const planter = await getPlanteurById(accountId, params.planteurId);
           planterSignedRef.current = await hasPlanterSignature(params.planteurId).catch(() => false);
+          planterPhotoRef.current = await hasPlanterPhoto(params.planteurId).catch(() => false);
           const registered = planter ? `${planter.prenoms} ${planter.nom}`.trim() || planter.code : '';
           if (alive) {
             setPlanterName(registered || null);

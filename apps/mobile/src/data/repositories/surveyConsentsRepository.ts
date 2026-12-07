@@ -183,13 +183,15 @@ export async function listConsentRows(
        AND entity_id IN (${placeholders})`,
     [...ids]
   );
-  const planterSigned = await db.getFirstAsync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM attachments WHERE entity_type = 'planteur_signature' AND entity_id = ?`,
+  const atRegistration = await db.getAllAsync<{ entity_type: string }>(
+    `SELECT DISTINCT entity_type FROM attachments
+     WHERE entity_id = ? AND entity_type IN ('planteur_signature', 'planteur_photo')`,
     [planteurId]
   );
-  const signedAtRegistration = (planterSigned?.n ?? 0) > 0;
+  const signedAtRegistration = atRegistration.some((a) => a.entity_type === 'planteur_signature');
+  const photoAtRegistration = atRegistration.some((a) => a.entity_type === 'planteur_photo');
   const byId = new Map<string, { hasSignature: boolean; hasPhoto: boolean }>();
-  for (const row of rows) byId.set(row.id, { hasSignature: signedAtRegistration, hasPhoto: false });
+  for (const row of rows) byId.set(row.id, { hasSignature: signedAtRegistration, hasPhoto: photoAtRegistration });
   for (const att of attachments) {
     const flags = byId.get(att.entity_id);
     if (!flags) continue;
@@ -217,14 +219,14 @@ export async function consentArtifactFlags(
   const rows = await db.getAllAsync<{ entity_type: string }>(
     `SELECT entity_type FROM attachments
      WHERE (entity_id = ? AND entity_type IN ('consent_signature', 'consent_photo'))
-        OR (entity_id = ? AND entity_type = 'planteur_signature')`,
+        OR (entity_id = ? AND entity_type IN ('planteur_signature', 'planteur_photo'))`,
     [consentId, planteurId ?? '']
   );
   const types = new Set(rows.map((r) => r.entity_type));
   return {
     // The signature taken when the planter was registered stands for the consent signature.
     hasSignature: types.has('consent_signature') || types.has('planteur_signature'),
-    hasPhoto: types.has('consent_photo'),
+    hasPhoto: types.has('consent_photo') || types.has('planteur_photo'),
   };
 }
 

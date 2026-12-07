@@ -3,10 +3,34 @@ import { getDatabase } from '../db';
 import { saveAttachmentFromUri } from './attachmentsRepository';
 
 /**
- * The planter signs once, when registered. The signature is an attachment of the planter and
- * stands for the consent signature of every survey of that planter.
+ * The planter signs and is photographed once, when registered. Both are attachments of the
+ * planter and stand for the consent signature and photo of every survey of that planter.
+ * When they were not taken at registration, the consent asks for them.
  */
 export const PLANTER_SIGNATURE_ENTITY = 'planteur_signature';
+export const PLANTER_PHOTO_ENTITY = 'planteur_photo';
+
+export async function hasPlanterPhoto(planteurId: string): Promise<boolean> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM attachments WHERE entity_type = ? AND entity_id = ?`,
+    [PLANTER_PHOTO_ENTITY, planteurId]
+  );
+  return (row?.n ?? 0) > 0;
+}
+
+export async function savePlanterPhoto(accountId: string, planteurId: string, uri: string): Promise<void> {
+  await saveAttachmentFromUri({
+    accountId,
+    authorId: accountId,
+    entityType: PLANTER_PHOTO_ENTITY,
+    entityId: planteurId,
+    sourceUri: uri,
+    mimeType: 'image/jpeg',
+    caption: 'planteur-photo',
+    accessLevel: 'restricted_protection',
+  });
+}
 
 export async function hasPlanterSignature(planteurId: string): Promise<boolean> {
   const db = await getDatabase();

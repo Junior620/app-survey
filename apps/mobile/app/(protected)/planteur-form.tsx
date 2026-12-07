@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Alert, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet, Alert, Pressable, Platform, Image } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   AppScreen,
@@ -22,8 +23,10 @@ import {
   findPlanteurDuplicates,
   getPlanteurById,
   getSiteById,
+  hasPlanterPhoto,
   hasPlanterSignature,
   listSecteursForSite,
+  savePlanterPhoto,
   savePlanterSignature,
   updatePlanteur,
   type SecteurListItem,
@@ -68,6 +71,8 @@ export default function PlanteurFormScreen() {
   const [alreadySigned, setAlreadySigned] = useState(false);
   const [resign, setResign] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [alreadyPhoto, setAlreadyPhoto] = useState(false);
   const baselineRef = useRef<string | null>(null);
   const skipDirtyRef = useRef(false);
   const saveAndQuitRef = useRef<(() => Promise<void>) | null>(null);
@@ -84,6 +89,7 @@ export default function PlanteurFormScreen() {
       parcelleName,
       superficie,
       inked,
+      photoUri,
     });
 
   const leaveClean = () => {
@@ -119,6 +125,7 @@ export default function PlanteurFormScreen() {
             setPrenoms(p.prenoms);
             setTelephone(p.telephone || '');
             setAlreadySigned(await hasPlanterSignature(p.id).catch(() => false));
+            setAlreadyPhoto(await hasPlanterPhoto(p.id).catch(() => false));
             setSecteurId(p.secteurId);
             setSiteId(p.siteId);
             setIdAvail((p.idDocumentAvailability as typeof idAvail) || 'not_collected');
@@ -220,8 +227,21 @@ export default function PlanteurFormScreen() {
   };
 
   const saveSignatureFor = async (planteurId: string) => {
-    if (!padRef.current || padRef.current.isEmpty()) return;
-    await savePlanterSignature(accountId, planteurId, padRef.current.toSvg());
+    if (padRef.current && !padRef.current.isEmpty()) {
+      await savePlanterSignature(accountId, planteurId, padRef.current.toSvg());
+    }
+    if (photoUri) await savePlanterPhoto(accountId, planteurId, photoUri);
+  };
+
+  const takePhoto = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission refusée', 'Autorisez la caméra pour photographier le planteur.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.5 });
+    if (result.canceled || !result.assets?.[0]) return;
+    setPhotoUri(result.assets[0].uri);
   };
 
   const doSave = async () => {
@@ -378,12 +398,32 @@ export default function PlanteurFormScreen() {
               <>
                 <Text style={styles.hint}>
                   Le planteur signe dans le cadre. Cette signature servira pour le consentement de toutes ses
-                  enquêtes.
+                  enquêtes. Facultatif ici : sans signature, elle sera demandée au consentement.
                 </Text>
                 <View onTouchStart={() => setDrawing(true)} onTouchEnd={() => setDrawing(false)} onTouchCancel={() => setDrawing(false)}>
                   <SignaturePad ref={padRef} onChange={(empty) => setInked(!empty)} />
                 </View>
                 <SecondaryButton title="Effacer la signature" onPress={() => padRef.current?.clear()} disabled={!inked} />
+              </>
+            )}
+
+            <Text style={styles.section}>Photo du planteur</Text>
+            {photoUri ? (
+              <>
+                <Image source={{ uri: photoUri }} style={styles.photo} accessibilityLabel="Photo du planteur" />
+                <SecondaryButton title="Reprendre la photo" onPress={() => void takePhoto()} />
+              </>
+            ) : (
+              <>
+                <Text style={styles.hint}>
+                  {alreadyPhoto
+                    ? '✓ Photo enregistrée. Elle vaut pour le consentement de toutes les enquêtes.'
+                    : 'Facultatif ici : sans photo, elle sera prise au consentement.'}
+                </Text>
+                <SecondaryButton
+                  title={alreadyPhoto ? 'Prendre une nouvelle photo' : 'Prendre la photo'}
+                  onPress={() => void takePhoto()}
+                />
               </>
             )}
 
@@ -432,6 +472,7 @@ export default function PlanteurFormScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  photo: { width: 160, height: 160, borderRadius: radius.m, backgroundColor: colors.bordure, alignSelf: 'center' },
   container: { padding: spacing.m, paddingBottom: spacing.xxl + 120 },
   ctx: {
     ...typography.presets.labelSmall,
