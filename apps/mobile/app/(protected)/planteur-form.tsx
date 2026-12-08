@@ -254,8 +254,8 @@ export default function PlanteurFormScreen() {
       Alert.alert('Site requis', 'Ouvrez un site et choisissez un secteur.');
       return;
     }
-    if (!code.trim() || !nom.trim() || !prenoms.trim()) {
-      Alert.alert('Champs requis', 'Code, nom et prénoms sont obligatoires.');
+    if (!code.trim() || !nom.trim()) {
+      Alert.alert('Champs requis', 'Le code et le nom sont obligatoires.');
       return;
     }
     const ageValue = parseAge(age);
@@ -428,10 +428,9 @@ export default function PlanteurFormScreen() {
               autoComplete="family-name"
             />
             <FormTextField
-              label="Prénoms"
+              label="Prénoms (facultatif)"
               value={prenoms}
               onChangeText={setPrenoms}
-              required
               returnKeyType="next"
               autoComplete="given-name"
             />
@@ -578,8 +577,6 @@ export default function PlanteurFormScreen() {
               loading={saving}
               disabled={!secteurId}
             />
-            <View style={{ height: spacing.s }} />
-            <PrimaryButton title="Vérifier les doublons" onPress={checkDupes} />
           </>
         )}
       </KeyboardAwareScrollView>
