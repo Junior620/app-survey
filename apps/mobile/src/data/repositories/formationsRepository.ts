@@ -262,7 +262,13 @@ export async function getSeance(accountId: string, seanceId: string): Promise<Se
 
 export async function createSeance(
   accountId: string,
-  input: { formationId: string; startsAt: string; lieu?: string | null }
+  input: {
+    formationId: string;
+    startsAt: string;
+    lieu?: string | null;
+    /** Cooperative where the session takes place (kept in the synced payload). */
+    siteCooperativeId?: string | null;
+  }
 ) {
   const db = await getDatabase();
   const id = newId();

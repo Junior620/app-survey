@@ -10,7 +10,6 @@ export const Routes = {
 
   agentHome: '/(protected)/(agent)',
   agentTerrain: '/(protected)/(agent)/terrain',
-  agentActivites: '/(protected)/(agent)/activites',
   agentSync: '/(protected)/(agent)/sync',
   agentPlus: '/(protected)/(agent)/plus',
   agentPlanteurs: '/(protected)/(agent)/planteurs',

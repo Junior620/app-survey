@@ -69,16 +69,6 @@ function AgentLayoutContent() {
         }}
       />
       <Tabs.Screen
-        name="activites"
-        options={{
-          title: t('tabs.activities'),
-          tabBarIcon: ({ color }) => (
-            <SemanticIcon name="clipboard" size={layout.iconSize} color={String(color)} />
-          ),
-          tabBarAccessibilityLabel: t('tabs.activitiesA11y'),
-        }}
-      />
-      <Tabs.Screen
         name="sync"
         options={{
           title: t('tabs.sync'),

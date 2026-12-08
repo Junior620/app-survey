@@ -7,7 +7,7 @@ import { DemoModeBanner } from '../../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../../src/theme';
 import { useDemoModeStore } from '../../../src/stores/useDemoModeStore';
 import { useSiteContext } from '../../../src/stores/useSiteContext';
-import { Routes, useSmartNavigation } from '../../../src/navigation';
+import { useSmartNavigation } from '../../../src/navigation';
 import { haptics } from '../../../src/utils/haptics';
 
 type LinkItem = {
@@ -43,14 +43,6 @@ export default function PlusScreen() {
       icon: 'visit',
       available: true,
       onPress: () => nav.openVisites(),
-    },
-    {
-      id: 'lots',
-      title: t('lots.title'),
-      subtitle: t('lots.cocoaLot'),
-      icon: 'lotClosed',
-      available: true,
-      onPress: () => router.navigate(Routes.agentLots as never),
     },
     {
       id: 'secteurs',

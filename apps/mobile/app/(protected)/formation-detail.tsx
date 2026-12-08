@@ -30,6 +30,8 @@ import {
   type SeanceRow,
 } from '../../src/data/repositories/formationsRepository';
 import { useSmartBack } from '../../src/navigation';
+import { listSiteCooperatives, type SiteCooperativeListItem } from '../../src/data';
+import { useSiteContext } from '../../src/stores/useSiteContext';
 import { haptics } from '../../src/utils/haptics';
 import { TRAINING_THEMES } from '../../src/training/trainingStats';
 
@@ -47,6 +49,11 @@ export default function FormationDetailScreen() {
   const [formation, setFormation] = useState<FormationRow | null>(null);
   const [seances, setSeances] = useState<SeanceRow[]>([]);
   const [lieu, setLieu] = useState('');
+  /** The session's cooperative, detected from the cooperative opened on the site screen. */
+  const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
+  const [cooperatives, setCooperatives] = useState<SiteCooperativeListItem[]>([]);
+  const [seanceCoopId, setSeanceCoopId] = useState<string | null>(null);
+  const [choosingCoop, setChoosingCoop] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editTheme, setEditTheme] = useState('');
   const [editFormateur, setEditFormateur] = useState('');
@@ -67,10 +74,18 @@ export default function FormationDetailScreen() {
         setEditObjectives(f.objectives || '');
       }
       setSeances(await listSeances(accountId, formationId));
+      const site = siteId || f?.site_id;
+      const coops = site ? await listSiteCooperatives(site).catch(() => []) : [];
+      setCooperatives(coops);
+      // Opened from a cooperative: that one. A site with one cooperative: that one.
+      const detected =
+        coops.find((c) => c.id === currentCooperativeId)?.id ?? (coops.length === 1 ? coops[0].id : null);
+      setSeanceCoopId((prev) => (prev && coops.some((c) => c.id === prev) ? prev : detected));
+      setChoosingCoop(false);
     } finally {
       setLoading(false);
     }
-  }, [accountId, formationId]);
+  }, [accountId, formationId, siteId, currentCooperativeId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -98,13 +113,21 @@ export default function FormationDetailScreen() {
     }
   };
 
+  const coopLabel = (c: SiteCooperativeListItem) => (c.code ? `${c.code} — ${c.name}` : c.name);
+  const seanceCoop = cooperatives.find((c) => c.id === seanceCoopId) ?? null;
+
   const onAddSeance = async () => {
     if (!formationId) return;
+    if (cooperatives.length > 0 && !seanceCoop) {
+      Alert.alert('Coopérative requise', 'Choisissez la coopérative où se tient la séance.');
+      return;
+    }
     try {
       const id = await createSeance(accountId, {
         formationId,
         startsAt: new Date().toISOString(),
-        lieu: lieu.trim() || null,
+        lieu: seanceCoop ? coopLabel(seanceCoop) : lieu.trim() || null,
+        siteCooperativeId: seanceCoop?.id ?? null,
       });
       haptics.notificationSuccess();
       setLieu('');
@@ -203,13 +226,47 @@ export default function FormationDetailScreen() {
             )}
 
             <Text style={styles.section}>Nouvelle séance</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Lieu (optionnel)"
-              value={lieu}
-              onChangeText={setLieu}
-              placeholderTextColor={colors.horsLigne}
-            />
+            {cooperatives.length === 0 ? (
+              <TextInput
+                style={styles.input}
+                placeholder="Lieu (optionnel)"
+                value={lieu}
+                onChangeText={setLieu}
+                placeholderTextColor={colors.horsLigne}
+              />
+            ) : seanceCoop && !choosingCoop ? (
+              <View style={styles.coopCard}>
+                <SemanticIcon name="home" size={20} color={colors.vert} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.coopKicker}>Coopérative (détectée automatiquement)</Text>
+                  <Text style={styles.coopName}>{coopLabel(seanceCoop)}</Text>
+                </View>
+                {cooperatives.length > 1 ? (
+                  <Pressable onPress={() => setChoosingCoop(true)} hitSlop={8} accessibilityRole="button">
+                    <Text style={styles.coopChange}>Changer</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <View style={{ marginBottom: spacing.s }}>
+                <Text style={styles.coopKicker}>Dans quelle coopérative se tient la séance ?</Text>
+                {cooperatives.map((c) => (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => {
+                      haptics.selection();
+                      setSeanceCoopId(c.id);
+                      setChoosingCoop(false);
+                    }}
+                    style={[styles.coopOption, seanceCoopId === c.id && styles.coopOptionOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: seanceCoopId === c.id }}
+                  >
+                    <Text style={styles.coopName}>{coopLabel(c)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
             <PrimaryButton title="Créer une séance" onPress={onAddSeance} />
 
             <Text style={[styles.section, { marginTop: spacing.l }]}>Séances</Text>
@@ -258,6 +315,31 @@ export default function FormationDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  coopCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    padding: spacing.sm,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.vert,
+    backgroundColor: colors.vertClair,
+    marginBottom: spacing.s,
+  },
+  coopKicker: { ...typography.presets.labelSmall, color: colors.texteSecondaire, marginBottom: 2 },
+  coopName: { ...typography.presets.labelMedium, fontFamily: typography.fontFamily.bold, color: colors.texte },
+  coopChange: { ...typography.presets.labelMedium, color: colors.vert, fontFamily: typography.fontFamily.bold },
+  coopOption: {
+    minHeight: 48,
+    justifyContent: 'center',
+    padding: spacing.s,
+    borderRadius: radius.s,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
+    marginTop: spacing.xs,
+  },
+  coopOptionOn: { borderColor: colors.vert, backgroundColor: colors.vertClair },
   themeWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.s },
   themeChip: {
     minHeight: 44,

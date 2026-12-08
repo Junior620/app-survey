@@ -52,12 +52,12 @@ export function resolveFallback(
       if (siteId) {
         return `${Routes.enquetesDisponibles}?siteId=${encodeURIComponent(siteId)}`;
       }
-      return Routes.agentActivites;
+      return Routes.agentHome;
 
     case 'enquetes-disponibles':
       return siteId
         ? `${Routes.siteDashboard}?siteId=${encodeURIComponent(siteId)}`
-        : Routes.agentActivites;
+        : Routes.agentHome;
 
     case 'formation-detail':
     case 'seance-detail':
@@ -93,7 +93,7 @@ export function resolveFallback(
 
     default:
       if (seg.startsWith('s21') || seg.startsWith('s22') || seg.startsWith('s26')) {
-        return Routes.agentActivites;
+        return Routes.agentHome;
       }
       return destinationForRole(role);
   }
@@ -110,7 +110,7 @@ export function routeForOrigin(
     case 'terrain':
       return Routes.agentTerrain;
     case 'activities':
-      return Routes.agentActivites;
+      return Routes.agentHome;
     case 'formation':
       return Routes.agentFormations;
     case 'map':
