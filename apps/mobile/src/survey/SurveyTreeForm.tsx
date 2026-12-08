@@ -32,7 +32,7 @@ import {
   type AnswerPath,
   type ResponseTree,
 } from './responseTree';
-import { PLANTER_ROW_ID } from './household/planterRespondent';
+import { PLANTER_ROW_ID, answeredInPlanterForm } from './household/planterRespondent';
 
 type LinkedResponses = Array<{
   questionnaireId: string;
@@ -204,6 +204,8 @@ function SectionBody(props: {
   const { section, definition, tree, path, locale, linkedResponses } = props;
   const questions = section.questions.filter((question) => {
     const self = questionSelf(question, tree, path, definition);
+    // Already given in the planter form (age, schooling): not asked again.
+    if (answeredInPlanterForm(path, question.stableKey, self)) return false;
     const result = enablementOf(question, contextFor(definition, tree, path, self, { linkedResponses }));
     return isShown(result);
   });

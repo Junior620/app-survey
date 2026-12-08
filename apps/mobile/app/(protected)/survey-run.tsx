@@ -61,7 +61,11 @@ import {
   usesHouseholdMembers,
 } from '../../src/survey/household/householdLink';
 import { withDerivedSignals } from '../../src/survey/household/householdSignals';
-import { seedPlanterRespondent } from '../../src/survey/household/planterRespondent';
+import {
+  prefillPlanterEducation,
+  prefillPlanterHousehold,
+  seedPlanterRespondent,
+} from '../../src/survey/household/planterRespondent';
 import { getPlanteurById } from '../../src/data/repositories/planteursRepository';
 import { getActiveCampaign, getCampaign } from '../../src/data/repositories/campaignsRepository';
 import { responseInCampaign } from '../../src/survey/campaigns';
@@ -244,6 +248,11 @@ export default function SurveyRunScreen() {
                 );
                 const prepared = selectHouseholdSource(nextTree, households);
                 nextTree = prepared.tree;
+                // The planter's schooling comes from the planter form.
+                if (params.questionnaireId!.startsWith(EDUCATION_QUESTIONNAIRE_ID)) {
+                  const planter = await getPlanteurById(accountId, params.planteurId);
+                  if (planter && existing?.businessStatus !== 'submitted') nextTree = prefillPlanterEducation(nextTree, planter);
+                }
                 if (prepared.household) {
                   links = [
                     {
@@ -277,6 +286,8 @@ export default function SurveyRunScreen() {
                   nextTree,
                   `${planter.prenoms} ${planter.nom}`.trim() || planter.code
                 );
+                // The planter's age comes from the planter form.
+                if (existing?.businessStatus !== 'submitted') nextTree = prefillPlanterHousehold(nextTree, planter);
               }
             }
             setLinkedResponses(links);

@@ -780,4 +780,18 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
       await tx.execAsync(`PRAGMA user_version = 14`);
     });
   }
+
+  if (version < 15) {
+    // Age and education level of the planter, asked when registering them (not again in the household survey).
+    await runTransaction(db, async (tx) => {
+      const cols = await tx.getAllAsync<{ name: string }>(`PRAGMA table_info(planteurs)`);
+      if (!cols.some((c) => c.name === 'age')) {
+        await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN age INTEGER`);
+      }
+      if (!cols.some((c) => c.name === 'niveau_scolarite')) {
+        await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN niveau_scolarite TEXT`);
+      }
+      await tx.execAsync(`PRAGMA user_version = 15`);
+    });
+  }
 }

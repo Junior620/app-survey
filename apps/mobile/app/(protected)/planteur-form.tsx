@@ -36,7 +36,16 @@ import {
   type SiteCooperativeListItem,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
+import { PLANTER_EDUCATION_LEVELS } from '../../src/survey/household/planterRespondent';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
+
+/** Age in whole years, or null when empty or out of range. */
+function parseAge(raw: string): number | null {
+  const t = raw.trim();
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isInteger(n) && n >= 10 && n <= 110 ? n : null;
+}
 
 export default function PlanteurFormScreen() {
   const router = useRouter();
@@ -60,6 +69,9 @@ export default function PlanteurFormScreen() {
   const [nom, setNom] = useState('');
   const [prenoms, setPrenoms] = useState('');
   const [telephone, setTelephone] = useState('');
+  /** Asked here once; the household surveys reuse them for the planter. */
+  const [age, setAge] = useState('');
+  const [niveau, setNiveau] = useState<string | null>(null);
   const [idAvail, setIdAvail] = useState<'not_collected' | 'not_available' | 'provided'>(
     'not_collected'
   );
@@ -90,6 +102,8 @@ export default function PlanteurFormScreen() {
       nom,
       prenoms,
       telephone,
+      age,
+      niveau,
       secteurId,
       siteCoopId,
       idAvail,
@@ -130,6 +144,8 @@ export default function PlanteurFormScreen() {
             setNom(p.nom);
             setPrenoms(p.prenoms);
             setTelephone(p.telephone || '');
+            setAge(p.age != null ? String(p.age) : '');
+            setNiveau(p.niveauScolarite);
             setAlreadySigned(await hasPlanterSignature(p.id).catch(() => false));
             setAlreadyPhoto(await hasPlanterPhoto(p.id).catch(() => false));
             setSecteurId(p.secteurId);
@@ -152,6 +168,8 @@ export default function PlanteurFormScreen() {
               nom: p.nom,
               prenoms: p.prenoms,
               telephone: p.telephone || '',
+              age: p.age != null ? String(p.age) : '',
+              niveau: p.niveauScolarite,
               secteurId: p.secteurId,
               siteCoopId: ownCoop,
               idAvail: (p.idDocumentAvailability as typeof idAvail) || 'not_collected',
@@ -198,6 +216,8 @@ export default function PlanteurFormScreen() {
               nom: '',
               prenoms: '',
               telephone: '',
+              age: '',
+              niveau: null,
               secteurId: defaultSecteur,
               siteCoopId: openedCoop,
               idAvail: 'not_collected',
@@ -236,6 +256,16 @@ export default function PlanteurFormScreen() {
     }
     if (!code.trim() || !nom.trim() || !prenoms.trim()) {
       Alert.alert('Champs requis', 'Code, nom et prénoms sont obligatoires.');
+      return;
+    }
+    const ageValue = parseAge(age);
+    if (age.trim() && ageValue == null) {
+      Alert.alert('Âge invalide', 'Saisissez l’âge en années, entre 10 et 110 ans.');
+      return;
+    }
+    // New planters: age and schooling are required (the household survey no longer asks them).
+    if (!isEdit && (ageValue == null || !niveau)) {
+      Alert.alert('Champs requis', 'Indiquez l’âge et le niveau de scolarité du planteur.');
       return;
     }
     if (cooperatives.length > 0 && !siteCoopId) {
@@ -288,6 +318,8 @@ export default function PlanteurFormScreen() {
           secteurId,
           siteCooperativeId: siteCoopId,
           idDocumentAvailability: idAvail,
+          age: parseAge(age),
+          niveauScolarite: niveau,
         });
         await saveSignatureFor(params.planteurId);
         haptics.notificationSuccess();
@@ -308,6 +340,8 @@ export default function PlanteurFormScreen() {
           secteurId,
           siteCooperativeId: siteCoopId,
           idDocumentAvailability: idAvail,
+          age: parseAge(age),
+          niveauScolarite: niveau,
         });
         await saveSignatureFor(p.id);
         for (let i = 0; i < parcelles.length; i++) {
@@ -408,6 +442,30 @@ export default function PlanteurFormScreen() {
               keyboardType="phone-pad"
               returnKeyType="done"
             />
+
+            <FormTextField
+              label="Âge (ans)"
+              value={age}
+              onChangeText={(t) => setAge(t.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              required={!isEdit}
+              maxLength={3}
+            />
+
+            <Text style={styles.label}>Niveau de scolarité{isEdit ? '' : ' *'}</Text>
+            <View style={styles.levels}>
+              {PLANTER_EDUCATION_LEVELS.map((l) => (
+                <Pressable
+                  key={l.code}
+                  onPress={() => setNiveau(l.code)}
+                  style={[styles.level, niveau === l.code && styles.secteurOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: niveau === l.code }}
+                >
+                  <Text style={styles.secteurText}>{l.label}</Text>
+                </Pressable>
+              ))}
+            </View>
 
             <Text style={styles.label}>Secteur *</Text>
             {secteurs.length === 0 ? (
@@ -574,6 +632,16 @@ const styles = StyleSheet.create({
     marginTop: spacing.m,
     marginBottom: spacing.s,
     color: colors.texte,
+  },
+  levels: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.s },
+  level: {
+    paddingHorizontal: spacing.s,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: radius.s,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
   },
   parcelleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   parcelleBadge: {

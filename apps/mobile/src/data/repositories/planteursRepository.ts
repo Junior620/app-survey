@@ -15,6 +15,10 @@ export type PlanteurCreateInput = {
   siteCooperativeId?: string | null;
   villageId?: string | null;
   idDocumentAvailability?: 'provided' | 'not_available' | 'not_collected';
+  /** Age in years, given at registration. */
+  age?: number | null;
+  /** Education level code (see PLANTER_EDUCATION_LEVELS). */
+  niveauScolarite?: string | null;
 };
 
 export type PlanteurListItem = {
@@ -34,6 +38,8 @@ export type PlanteurDetail = PlanteurListItem & {
   idDocumentAvailability: string;
   idDocumentType: string | null;
   idDocumentNumber: string | null;
+  age: number | null;
+  niveauScolarite: string | null;
   createdAt: string;
   updatedAt: string;
   revision: number;
@@ -73,6 +79,8 @@ type PlanteurDbRow = {
   created_at: string;
   updated_at: string;
   revision: number;
+  age?: number | null;
+  niveau_scolarite?: string | null;
 };
 
 type ParcelleDbRow = {
@@ -108,6 +116,8 @@ function mapPlanteur(row: PlanteurDbRow): PlanteurDetail {
     idDocumentAvailability: row.id_document_availability,
     idDocumentType: row.id_document_type,
     idDocumentNumber: row.id_document_number,
+    age: row.age ?? null,
+    niveauScolarite: row.niveau_scolarite ?? null,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -237,6 +247,8 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
     villageId: input.villageId ?? null,
     siteCooperativeId: input.siteCooperativeId ?? null,
     idDocumentAvailability: input.idDocumentAvailability ?? 'not_collected',
+    age: input.age ?? null,
+    niveauScolarite: input.niveauScolarite ?? null,
     status: 'active' as const,
     revision: 1,
     createdAt: ts,
@@ -249,8 +261,8 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
           cooperative_id, site_cooperative_id, id_document_type, id_document_number,
-          id_document_availability, status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?, 'active', ?, ?, 1)`,
+          id_document_availability, age, niveau_scolarite, status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?, ?, ?, 'active', ?, ?, 1)`,
         [
           id,
           accountId,
@@ -263,6 +275,8 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
           input.siteId,
           payload.siteCooperativeId,
           payload.idDocumentAvailability,
+          payload.age,
+          payload.niveauScolarite,
           ts,
           ts,
         ]
@@ -291,6 +305,9 @@ export async function updatePlanteur(
     /** Omitted: the planter keeps their cooperative. */
     siteCooperativeId?: string | null;
     idDocumentAvailability?: 'provided' | 'not_available' | 'not_collected';
+    /** Omitted: the stored value is kept. */
+    age?: number | null;
+    niveauScolarite?: string | null;
   }
 ): Promise<PlanteurDetail> {
   const db = await getDatabase();
@@ -312,9 +329,12 @@ export async function updatePlanteur(
       const idAvail = input.idDocumentAvailability ?? row.id_document_availability;
       const siteCoop =
         input.siteCooperativeId === undefined ? row.site_cooperative_id ?? null : input.siteCooperativeId;
+      const age = input.age === undefined ? row.age ?? null : input.age;
+      const niveau = input.niveauScolarite === undefined ? row.niveau_scolarite ?? null : input.niveauScolarite;
       await tx.runAsync(
         `UPDATE planteurs SET code = ?, nom = ?, prenoms = ?, telephone = ?, secteur_id = ?,
-         site_cooperative_id = ?, id_document_availability = ?, updated_at = ?, revision = ?
+         site_cooperative_id = ?, id_document_availability = ?, age = ?, niveau_scolarite = ?,
+         updated_at = ?, revision = ?
          WHERE id = ?`,
         [
           input.code.trim(),
@@ -324,6 +344,8 @@ export async function updatePlanteur(
           input.secteurId,
           siteCoop,
           idAvail,
+          age,
+          niveau,
           ts,
           revision,
           planteurId,
@@ -343,6 +365,8 @@ export async function updatePlanteur(
         idDocumentAvailability: idAvail,
         idDocumentType: row.id_document_type,
         idDocumentNumber: row.id_document_number,
+        age,
+        niveauScolarite: niveau,
         status: 'active',
         createdAt: row.created_at,
         updatedAt: ts,
