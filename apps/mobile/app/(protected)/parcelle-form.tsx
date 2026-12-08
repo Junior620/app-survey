@@ -18,7 +18,6 @@ import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
 import {
   absolutePathFor,
-  archiveParcelle,
   canValidateMapping,
   listAttachmentsForEntity,
   createParcelle,
@@ -319,25 +318,6 @@ export default function ParcelleFormScreen() {
     mapping?.mappingStatus === 'pending_validation' &&
     geometry?.reviewStatus === 'pending_validation';
 
-  const onArchive = () => {
-    if (!params.parcelleId) return;
-    Alert.alert('Archiver la parcelle', 'Retirer cette parcelle de la liste active ?', [
-      { text: 'Annuler', style: 'cancel' },
-      {
-        text: 'Archiver',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await archiveParcelle(accountId, params.parcelleId!);
-            haptics.notificationSuccess();
-            leaveClean();
-          } catch (e: unknown) {
-            Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec');
-          }
-        },
-      },
-    ]);
-  };
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
@@ -481,12 +461,6 @@ export default function ParcelleFormScreen() {
                 ) : null}
               </View>
             ) : null}
-            {isEdit ? (
-              <View style={styles.archiveBlock}>
-                <SecondaryButton title="Archiver la parcelle" onPress={onArchive} />
-                <Text style={styles.hint}>Archivage soft — pas de suppression définitive.</Text>
-              </View>
-            ) : null}
           </>
         )}
       </KeyboardAwareScrollView>
@@ -496,7 +470,6 @@ export default function ParcelleFormScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: spacing.m, paddingBottom: spacing.xxl },
-  archiveBlock: { marginTop: spacing.l, gap: spacing.s },
   mappingCard: {
     marginTop: spacing.l,
     gap: spacing.s,
