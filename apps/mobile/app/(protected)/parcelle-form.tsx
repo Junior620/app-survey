@@ -24,6 +24,7 @@ import {
   createParcelle,
   getLatestGeometry,
   getParcelleById,
+  suggestParcelle,
   updateParcelle,
   validateParcelMapping,
   type AttachmentRow,
@@ -71,6 +72,7 @@ export default function ParcelleFormScreen() {
   const baselineRef = useRef<string | null>(null);
   const skipDirtyRef = useRef(false);
   const saveAndQuitRef = useRef<(() => Promise<void>) | null>(null);
+  const suggestedRef = useRef(false);
 
   const formSnapshot = () => JSON.stringify({ code, name, superficie, annee });
   const leaveClean = () => {
@@ -94,11 +96,25 @@ export default function ParcelleFormScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      let alive = true;
       if (!isEdit || !params.parcelleId) {
         setLoading(false);
-        return;
+        // New plot: named P2, P3… after the planter's plots, with a code made for it.
+        if (params.planteurId && !suggestedRef.current) {
+          suggestedRef.current = true;
+          void suggestParcelle(params.planteurId)
+            .then((next) => {
+              if (!alive) return;
+              setCode(next.code);
+              setName(next.name);
+              baselineRef.current = JSON.stringify({ code: next.code, name: next.name, superficie: '', annee: '' });
+            })
+            .catch(() => undefined);
+        }
+        return () => {
+          alive = false;
+        };
       }
-      let alive = true;
       (async () => {
         setLoading(true);
         try {
@@ -127,7 +143,7 @@ export default function ParcelleFormScreen() {
       return () => {
         alive = false;
       };
-    }, [accountId, isEdit, params.parcelleId])
+    }, [accountId, isEdit, params.parcelleId, params.planteurId])
   );
 
   // Create mode: baseline once on first paint
@@ -156,7 +172,7 @@ export default function ParcelleFormScreen() {
 
   const onSave = async () => {
     if (!code.trim() || !name.trim()) {
-      Alert.alert('Champs requis', 'Code et nom sont obligatoires.');
+      Alert.alert('Champs requis', 'Le nom de la parcelle est obligatoire.');
       return;
     }
     if (!isEdit && (!planteurId || !siteId)) {
@@ -298,7 +314,6 @@ export default function ParcelleFormScreen() {
           <ActivityIndicator color={colors.vert} />
         ) : (
           <>
-            <FormTextField label="Code" value={code} onChangeText={setCode} required />
             <FormTextField label="Nom" value={name} onChangeText={setName} required />
             <FormTextField
               label="Superficie déclarée (ha)"

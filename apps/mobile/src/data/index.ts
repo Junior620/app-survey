@@ -28,3 +28,4 @@ export * from './repositories/mappingSettingsRepository';
 export * from './repositories/mapFeaturesRepository';
 export * from './repositories/siteCooperativesRepository';
 export * from './attachmentsPolicy';
+export * from './planteurCode';

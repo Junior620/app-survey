@@ -28,7 +28,10 @@ import {
   listSiteCooperatives,
   savePlanterPhoto,
   savePlanterSignature,
+  suggestPlanteurCode,
   updatePlanteur,
+  parcelleCode as makeParcelleCode,
+  parcelleName as makeParcelleName,
   type SecteurListItem,
   type SiteCooperativeListItem,
 } from '../../src/data';
@@ -60,9 +63,9 @@ export default function PlanteurFormScreen() {
   const [idAvail, setIdAvail] = useState<'not_collected' | 'not_available' | 'provided'>(
     'not_collected'
   );
-  const [parcelleCode, setParcelleCode] = useState('');
-  const [parcelleName, setParcelleName] = useState('');
-  const [superficie, setSuperficie] = useState('');
+  /** Plots of a new planter, named P1, P2… by position: only the declared area is typed. */
+  const [parcelles, setParcelles] = useState<string[]>(['']);
+  const codeSuggested = useRef(false);
   const [dupes, setDupes] = useState<
     { code: string; nom: string; prenoms: string; match: string }[]
   >([]);
@@ -90,9 +93,7 @@ export default function PlanteurFormScreen() {
       secteurId,
       siteCoopId,
       idAvail,
-      parcelleCode,
-      parcelleName,
-      superficie,
+      parcelles,
       inked,
       photoUri,
     });
@@ -154,9 +155,9 @@ export default function PlanteurFormScreen() {
               secteurId: p.secteurId,
               siteCoopId: ownCoop,
               idAvail: (p.idDocumentAvailability as typeof idAvail) || 'not_collected',
-              parcelleCode: '',
-              parcelleName: '',
-              superficie: '',
+              parcelles: [''],
+              inked: false,
+              photoUri: null,
             });
           } finally {
             if (alive) setLoading(false);
@@ -169,6 +170,14 @@ export default function PlanteurFormScreen() {
             listSiteCooperatives(siteIdParam),
           ]);
           if (!alive) return;
+          // The code is proposed once (site code + next number); the agent can still change it.
+          let suggestedCode = code;
+          if (!codeSuggested.current) {
+            suggestedCode = await suggestPlanteurCode(site?.code ?? '').catch(() => '');
+            if (!alive) return;
+            codeSuggested.current = true;
+            setCode(suggestedCode);
+          }
           setCooperatives(coops);
           // New planter: in the cooperative opened from the site screen.
           const openedCoop =
@@ -185,16 +194,16 @@ export default function PlanteurFormScreen() {
           setLoading(false);
           setTimeout(() => {
             baselineRef.current = JSON.stringify({
-              code: '',
+              code: suggestedCode,
               nom: '',
               prenoms: '',
               telephone: '',
               secteurId: defaultSecteur,
               siteCoopId: openedCoop,
               idAvail: 'not_collected',
-              parcelleCode: '',
-              parcelleName: '',
-              superficie: '',
+              parcelles: [''],
+              inked: false,
+              photoUri: null,
             });
           }, 0);
         } else {
@@ -301,14 +310,15 @@ export default function PlanteurFormScreen() {
           idDocumentAvailability: idAvail,
         });
         await saveSignatureFor(p.id);
-        if (parcelleCode.trim() && parcelleName.trim()) {
-          const ha = superficie.replace(',', '.');
+        for (let i = 0; i < parcelles.length; i++) {
+          const ha = parcelles[i].trim().replace(',', '.');
+          const value = ha ? Number(ha) : NaN;
           await createParcelle(accountId, {
             planteurId: p.id,
             siteId,
-            code: parcelleCode,
-            name: parcelleName,
-            superficieDeclareeHa: ha ? Number(ha) : null,
+            code: makeParcelleCode(code, i),
+            name: makeParcelleName(i),
+            superficieDeclareeHa: Number.isFinite(value) ? value : null,
           });
         }
         haptics.notificationSuccess();
@@ -418,25 +428,6 @@ export default function PlanteurFormScreen() {
               ))
             )}
 
-            <Text style={styles.section}>Signature du planteur</Text>
-            {alreadySigned && !resign ? (
-              <>
-                <Text style={styles.hint}>✓ Signature enregistrée. Elle vaut pour le consentement de toutes les enquêtes.</Text>
-                <SecondaryButton title="Signer à nouveau" onPress={() => setResign(true)} />
-              </>
-            ) : (
-              <>
-                <Text style={styles.hint}>
-                  Le planteur signe dans le cadre. Cette signature servira pour le consentement de toutes ses
-                  enquêtes. Facultatif ici : sans signature, elle sera demandée au consentement.
-                </Text>
-                <View onTouchStart={() => setDrawing(true)} onTouchEnd={() => setDrawing(false)} onTouchCancel={() => setDrawing(false)}>
-                  <SignaturePad ref={padRef} onChange={(empty) => setInked(!empty)} />
-                </View>
-                <SecondaryButton title="Effacer la signature" onPress={() => padRef.current?.clear()} disabled={!inked} />
-              </>
-            )}
-
             <Text style={styles.section}>Photo du planteur</Text>
             {photoUri ? (
               <>
@@ -459,25 +450,63 @@ export default function PlanteurFormScreen() {
 
             {!isEdit ? (
               <>
-                <Text style={styles.section}>Parcelle (optionnel)</Text>
-                <FormTextField
-                  label="Code parcelle"
-                  value={parcelleCode}
-                  onChangeText={setParcelleCode}
-                />
-                <FormTextField
-                  label="Nom parcelle"
-                  value={parcelleName}
-                  onChangeText={setParcelleName}
-                />
-                <FormTextField
-                  label="Superficie déclarée (ha)"
-                  value={superficie}
-                  onChangeText={setSuperficie}
-                  keyboardType="decimal-pad"
-                />
+                <Text style={styles.section}>Parcelles</Text>
+                {parcelles.length === 0 ? (
+                  <Text style={styles.hint}>Aucune parcelle. Touchez « + » pour en ajouter une.</Text>
+                ) : null}
+                {parcelles.map((ha, i) => (
+                  <View key={i} style={styles.parcelleRow}>
+                    <View style={styles.parcelleBadge}>
+                      <Text style={styles.parcelleBadgeText}>{makeParcelleName(i)}</Text>
+                    </View>
+                    <View style={styles.flex}>
+                      <FormTextField
+                        label="Superficie déclarée (ha)"
+                        value={ha}
+                        onChangeText={(t) => setParcelles((list) => list.map((x, j) => (j === i ? t : x)))}
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                    <Pressable
+                      onPress={() => setParcelles((list) => list.filter((_, j) => j !== i))}
+                      style={styles.parcelleRemove}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Retirer la parcelle ${makeParcelleName(i)}`}
+                      hitSlop={8}
+                    >
+                      <Text style={styles.parcelleRemoveText}>✕</Text>
+                    </Pressable>
+                  </View>
+                ))}
+                <Pressable
+                  onPress={() => setParcelles((list) => [...list, ''])}
+                  style={styles.addParcelle}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ajouter la parcelle ${makeParcelleName(parcelles.length)}`}
+                >
+                  <Text style={styles.addParcelleText}>+ Ajouter une parcelle ({makeParcelleName(parcelles.length)})</Text>
+                </Pressable>
               </>
             ) : null}
+
+            <Text style={styles.section}>Signature du planteur</Text>
+            {alreadySigned && !resign ? (
+              <>
+                <Text style={styles.hint}>✓ Signature enregistrée. Elle vaut pour le consentement de toutes les enquêtes.</Text>
+                <SecondaryButton title="Signer à nouveau" onPress={() => setResign(true)} />
+              </>
+            ) : (
+              <>
+                <Text style={styles.hint}>
+                  Le planteur signe dans le cadre. Cette signature servira pour le consentement de toutes ses
+                  enquêtes. Facultatif ici : sans signature, elle sera demandée au consentement.
+                </Text>
+                <View onTouchStart={() => setDrawing(true)} onTouchEnd={() => setDrawing(false)} onTouchCancel={() => setDrawing(false)}>
+                  <SignaturePad ref={padRef} onChange={(empty) => setInked(!empty)} />
+                </View>
+                <SecondaryButton title="Effacer la signature" onPress={() => padRef.current?.clear()} disabled={!inked} />
+              </>
+            )}
 
             {dupes.length > 0 ? (
               <Text style={styles.dupe}>
@@ -546,6 +575,29 @@ const styles = StyleSheet.create({
     marginBottom: spacing.s,
     color: colors.texte,
   },
+  parcelleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  parcelleBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.s,
+    backgroundColor: colors.vertClair,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  parcelleBadgeText: { ...typography.presets.labelLarge, fontFamily: typography.fontFamily.bold, color: colors.vert },
+  parcelleRemove: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
+  parcelleRemoveText: { ...typography.presets.labelLarge, color: colors.attention },
+  addParcelle: {
+    minHeight: 48,
+    borderRadius: radius.s,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.vert,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.s,
+  },
+  addParcelleText: { ...typography.presets.labelLarge, color: colors.vert, fontFamily: typography.fontFamily.semibold },
   dupe: {
     ...typography.presets.bodySmall,
     color: colors.attention,

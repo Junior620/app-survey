@@ -1,0 +1,42 @@
+/**
+ * Automatic codes on the planter form: planters are numbered per site (NKG-0001, NKG-0002…)
+ * and their plots are named P1, P2, P3… The agent no longer types them.
+ */
+
+/** Site code reduced to letters and digits, used as the planter code prefix. */
+export function planteurCodePrefix(siteCode: string): string {
+  const clean = siteCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return clean || 'P';
+}
+
+/** Next free number after the highest one already used with this prefix. */
+export function nextPlanteurCode(siteCode: string, existingCodes: string[]): string {
+  const prefix = planteurCodePrefix(siteCode);
+  const pattern = new RegExp(`^${prefix}-([0-9]+)$`, 'i');
+  let max = 0;
+  for (const code of existingCodes) {
+    const m = pattern.exec(code.trim());
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${prefix}-${String(max + 1).padStart(4, '0')}`;
+}
+
+/** Plot name from its position: P1 for the first, P2 for the second… */
+export function parcelleName(index: number): string {
+  return `P${index + 1}`;
+}
+
+/** Plot code, unique for the account: the planter code followed by the plot name. */
+export function parcelleCode(planteurCode: string, index: number): string {
+  return `${planteurCode.trim()}-${parcelleName(index)}`;
+}
+
+/** Position (0-based) of the next plot after the highest P-number already used: P1, P2 → 2, i.e. P3. */
+export function nextParcelleIndex(existingNames: string[]): number {
+  let max = 0;
+  for (const name of existingNames) {
+    const m = /^P([0-9]+)$/i.exec(name.trim());
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return Math.max(max, existingNames.length);
+}

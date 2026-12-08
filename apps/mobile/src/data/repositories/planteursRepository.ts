@@ -1,6 +1,7 @@
 import { getDatabase, newId, nowIso, runTransaction } from '../db';
 import { enqueueOutboxInTx } from './outboxRepository';
 import { planteurCooperativeFilter } from '../cooperativeFilter';
+import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix } from '../planteurCode';
 
 export type PlanteurCreateInput = {
   code: string;
@@ -598,4 +599,36 @@ export async function archiveParcelle(accountId: string, parcelleId: string): Pr
       revision
     );
   });
+}
+
+/**
+ * Suggested code for a new planter of the site: site code then the next number (NKG-0008).
+ * Every planter of the phone is counted, archived ones too, since codes stay unique.
+ */
+export async function suggestPlanteurCode(siteCode: string): Promise<string> {
+  const db = await getDatabase();
+  const prefix = planteurCodePrefix(siteCode);
+  const rows = await db.getAllAsync<{ code: string }>(
+    `SELECT code FROM planteurs WHERE upper(code) LIKE ? || '-%'`,
+    [prefix]
+  );
+  return nextPlanteurCode(siteCode, rows.map((r) => r.code));
+}
+
+/**
+ * Name and code for a new plot of the planter: the next P-number (P3 after P1 and P2) and a code
+ * made from the planter code, kept unique among every plot of the phone.
+ */
+export async function suggestParcelle(planteurId: string): Promise<{ name: string; code: string }> {
+  const db = await getDatabase();
+  const planteur = await db.getFirstAsync<{ code: string }>(`SELECT code FROM planteurs WHERE id = ?`, [planteurId]);
+  const plots = await db.getAllAsync<{ name: string }>(`SELECT name FROM parcelles WHERE planteur_id = ?`, [planteurId]);
+  let index = nextParcelleIndex(plots.map((p) => p.name));
+  const base = planteur?.code ?? 'PARCELLE';
+  for (;;) {
+    const code = parcelleCode(base, index);
+    const taken = await db.getFirstAsync<{ n: number }>(`SELECT 1 AS n FROM parcelles WHERE code = ?`, [code]);
+    if (!taken) return { name: parcelleName(index), code };
+    index += 1;
+  }
 }
