@@ -5,9 +5,12 @@ import type {
   SurveyAnswerValue,
 } from '@appsurvey/shared';
 import { resolveLocalized } from '@appsurvey/shared';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ChoiceCard, FormTextField, FormUnitField, QuestionCard } from '../components/common';
+import { ChoiceCard, DropdownSelect, FormTextField, FormUnitField, QuestionCard } from '../components/common';
+
+/** Up to this many answers (Oui / Non) stay as buttons; longer lists open as a drop-down list. */
+const BUTTONS_UP_TO = 2;
 import { useLocaleStore } from '../stores/useLocaleStore';
 import { colors, radius, spacing, typography } from '../theme';
 import {
@@ -33,6 +36,7 @@ import {
   type ResponseTree,
 } from './responseTree';
 import { PLANTER_ROW_ID, answeredInPlanterForm } from './household/planterRespondent';
+import { numberedLabel } from './questionNumbers';
 
 type LinkedResponses = Array<{
   questionnaireId: string;
@@ -264,7 +268,7 @@ function QuestionBlock({
 
   return (
     <QuestionCard
-      title={label}
+      title={numberedLabel(definition, question.stableKey, label)}
       required={question.required}
       helpText={help}
       errorMessage={errorMessage}
@@ -299,16 +303,29 @@ function QuestionBlock({
       ) : null}
       {question.type === 'single_choice' ? (
         <View style={styles.stack}>
-          <ChoiceCard
-            selectedValue={typeof self === 'string' ? self : null}
-            onSelect={(value) => {
-              if (!readOnly) onChange(applyAnswer(definition, tree, path, question.stableKey, value));
-            }}
-            choices={question.options.map((option) => ({
-              value: option.stableKey,
-              text: resolveLocalized(option.label, locale),
-            }))}
-          />
+          {question.options.length <= BUTTONS_UP_TO ? (
+            <ChoiceCard
+              selectedValue={typeof self === 'string' ? self : null}
+              onSelect={(value) => {
+                if (!readOnly) onChange(applyAnswer(definition, tree, path, question.stableKey, value));
+              }}
+              choices={question.options.map((option) => ({
+                value: option.stableKey,
+                text: resolveLocalized(option.label, locale),
+              }))}
+            />
+          ) : (
+            <DropdownSelect
+              title={label}
+              value={typeof self === 'string' ? self : null}
+              onSelect={(value) => onChange(applyAnswer(definition, tree, path, question.stableKey, value))}
+              options={question.options.map((option) => ({
+                value: option.stableKey,
+                label: resolveLocalized(option.label, locale),
+              }))}
+              disabled={readOnly}
+            />
+          )}
           <SpecialValueButtons
             question={question}
             value={self}
@@ -320,6 +337,7 @@ function QuestionBlock({
       ) : null}
       {question.type === 'multi_choice' && question.optionSource ? (
         <LinkedMulti
+          title={label}
           question={question}
           definition={definition}
           selected={Array.isArray(self) ? self.map(String) : []}
@@ -329,6 +347,7 @@ function QuestionBlock({
       ) : null}
       {question.type === 'multi_choice' && !question.optionSource ? (
         <MultiSelect
+          title={label}
           question={question}
           selected={Array.isArray(self) ? self.map(String) : []}
           locale={locale}
@@ -338,6 +357,7 @@ function QuestionBlock({
       ) : null}
       {question.type === 'linked_single_choice' ? (
         <LinkedSelect
+          title={label}
           question={question}
           definition={definition}
           tree={tree}
@@ -542,70 +562,34 @@ function MultiSelect({
   onChange,
   readOnly,
   locale,
+  title,
 }: {
   question: QuestionDefinition;
   selected: string[];
   onChange: (codes: string[]) => void;
   readOnly: boolean;
   locale: 'fr' | 'en';
+  title?: string;
 }) {
-  const [query, setQuery] = useState('');
-  const options = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const selectedSet = new Set(selected);
-    const visible = question.options.filter((option) => {
-      if (selectedSet.has(option.stableKey)) return true;
-      if (!needle) return true;
-      return resolveLocalized(option.label, locale).toLowerCase().includes(needle);
-    });
-    return [
-      ...visible.filter((option) => selectedSet.has(option.stableKey)),
-      ...visible.filter((option) => !selectedSet.has(option.stableKey)),
-    ];
-  }, [locale, query, question.options, selected]);
-
+  const options = useMemo(
+    () =>
+      question.options.map((option) => ({
+        value: option.stableKey,
+        label: resolveLocalized(option.label, locale),
+        exclusive: option.isExclusive === true,
+      })),
+    [locale, question.options]
+  );
   return (
-    <View style={styles.stack}>
-      <Text style={styles.counter}>{selected.length} sélection(s)</Text>
-      {question.options.length > 8 ? (
-            <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Rechercher"
-          placeholderTextColor={colors.horsLigne}
-          style={styles.listInput}
-        />
-      ) : null}
-      {options.map((option) => {
-        const on = selected.includes(option.stableKey);
-        return (
-          <Pressable
-            key={option.stableKey}
-            disabled={readOnly}
-            onPress={() => {
-              const exclusive = question.options.find((item) => item.isExclusive);
-              if (!on && option.isExclusive) {
-                onChange([option.stableKey]);
-                return;
-              }
-              const withoutExclusive = selected.filter((code) => code !== exclusive?.stableKey);
-              if (on) {
-                onChange(withoutExclusive.filter((code) => code !== option.stableKey));
-                return;
-              }
-              const max = question.validation.maxSelections;
-              if (max != null && withoutExclusive.length >= max) return;
-              onChange([...withoutExclusive, option.stableKey]);
-            }}
-            style={[styles.multi, on && styles.multiOn]}
-          >
-            <Text style={[styles.multiText, on && styles.multiTextOn]}>
-              {resolveLocalized(option.label, locale)}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <DropdownSelect
+      multiple
+      title={title}
+      options={options}
+      selected={selected}
+      onChangeMulti={onChange}
+      maxSelections={question.validation.maxSelections}
+      disabled={readOnly}
+    />
   );
 }
 
@@ -615,12 +599,14 @@ function LinkedMulti({
   selected,
   onChange,
   readOnly,
+  title,
 }: {
   question: QuestionDefinition;
   definition: QuestionnaireDefinitionSnapshot;
   selected: string[];
   onChange: (codes: string[]) => void;
   readOnly: boolean;
+  title?: string;
 }) {
   const rosterKey = question.optionSource?.rosterKey ?? 'hh_roster';
   const members = (definition as QuestionnaireDefinitionSnapshot & {
@@ -634,26 +620,17 @@ function LinkedMulti({
     );
   }
   return (
-    <View style={styles.stack}>
-      {members.map((member) => {
+    <DropdownSelect
+      multiple
+      title={title}
+      options={members.map((member) => {
         const code = String(member.member_code ?? '');
-        const name = String(member.display_name ?? '') || code;
-        const on = selected.includes(code);
-        return (
-          <Pressable
-            key={code}
-            disabled={readOnly}
-            onPress={() => {
-              const next = on ? selected.filter((item) => item !== code) : [...selected, code];
-              onChange(next);
-            }}
-            style={[styles.multi, on && styles.multiOn]}
-          >
-            <Text style={[styles.multiText, on && styles.multiTextOn]}>{name}</Text>
-          </Pressable>
-        );
+        return { value: code, label: String(member.display_name ?? '') || code };
       })}
-    </View>
+      selected={selected}
+      onChangeMulti={onChange}
+      disabled={readOnly}
+    />
   );
 }
 
@@ -666,6 +643,7 @@ function LinkedSelect({
   value,
   onSelect,
   readOnly,
+  title,
 }: {
   question: QuestionDefinition;
   definition: QuestionnaireDefinitionSnapshot;
@@ -675,6 +653,7 @@ function LinkedSelect({
   value: string | null;
   onSelect: (code: string) => void;
   readOnly: boolean;
+  title?: string;
 }) {
   const source = question.optionSource ?? { type: 'roster' as const, rosterKey: 'hh_roster' };
   const external =
@@ -701,16 +680,27 @@ function LinkedSelect({
       </Text>
     );
   }
+  const choices = eligible.map((option) => ({ value: option.code, label: option.label || option.code }));
+  if (choices.length <= BUTTONS_UP_TO) {
+    return (
+      <ChoiceCard
+        selectedValue={value}
+        onSelect={(code) => {
+          if (!readOnly && code) onSelect(String(code));
+        }}
+        choices={choices.map((choice) => ({ value: choice.value, text: choice.label }))}
+      />
+    );
+  }
   return (
-    <ChoiceCard
-      selectedValue={value}
+    <DropdownSelect
+      title={title}
+      options={choices}
+      value={value}
       onSelect={(code) => {
-        if (!readOnly && code) onSelect(String(code));
+        if (!readOnly) onSelect(code);
       }}
-      choices={eligible.map((option) => ({
-        value: option.code,
-        text: option.label || option.code,
-      }))}
+      disabled={readOnly}
     />
   );
 }
@@ -821,18 +811,5 @@ const styles = StyleSheet.create({
   unknownOn: { backgroundColor: colors.vert, borderColor: colors.vert },
   unknownText: { ...typography.presets.bodyMedium, color: colors.texte, fontFamily: typography.fontFamily.bold },
   unknownTextOn: { color: colors.blanc },
-  counter: { ...typography.presets.labelSmall, color: colors.vert, fontFamily: typography.fontFamily.bold },
-  multi: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.bordure,
-    borderRadius: radius.s,
-    padding: spacing.s,
-    backgroundColor: colors.blanc,
-    justifyContent: 'center',
-  },
-  multiOn: { backgroundColor: colors.vert, borderColor: colors.vert },
-  multiText: { ...typography.presets.bodyMedium, color: colors.texte },
-  multiTextOn: { color: colors.blanc, fontFamily: typography.fontFamily.bold },
   linkedEmpty: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
 });

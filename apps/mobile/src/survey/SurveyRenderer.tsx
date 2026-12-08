@@ -9,9 +9,11 @@ import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import {
   ChoiceCard,
+  DropdownSelect,
   FormTextField,
   FormUnitField,
   QuestionCard,
+  ValidationMessage,
 } from '../components/common';
 import { colors, radius, spacing, typography } from '../theme';
 import { GeoQuestionField } from '../components/mapping/GeoQuestionField';
@@ -200,6 +202,21 @@ function renderInput(
     case 'yes_no':
     case 'single_choice': {
       const options = question.options.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      if (options.length > 2) {
+        // Longer lists open as a drop-down list.
+        return (
+          <View>
+            <DropdownSelect
+              title={resolveLocalized(question.label, locale)}
+              value={typeof value === 'string' ? value : null}
+              onSelect={(v) => onChange(v)}
+              options={options.map((opt) => ({ value: opt.stableKey, label: resolveLocalized(opt.label, locale) }))}
+              disabled={readOnly}
+            />
+            {error ? <ValidationMessage message={error} /> : null}
+          </View>
+        );
+      }
       return (
         <ChoiceCard
           selectedValue={typeof value === 'string' ? value : null}
@@ -213,36 +230,21 @@ function renderInput(
       );
     }
     case 'multi_choice': {
-      const selected = Array.isArray(value) ? value : [];
+      const selected = Array.isArray(value) ? value.map(String) : [];
       const options = question.options.slice().sort((a, b) => a.sortOrder - b.sortOrder);
       return (
-        <View style={styles.choices}>
-          {options.map((opt) => {
-            const on = selected.includes(opt.stableKey);
-            return (
-              <Pressable
-                key={opt.stableKey}
-                disabled={readOnly}
-                onPress={() => {
-                  if (opt.isExclusive) {
-                    onChange(on ? [] : [opt.stableKey]);
-                    return;
-                  }
-                  const withoutExclusive = selected.filter(
-                    (k) => !options.find((o) => o.stableKey === k)?.isExclusive
-                  );
-                  if (on) onChange(withoutExclusive.filter((k) => k !== opt.stableKey));
-                  else onChange([...withoutExclusive, opt.stableKey]);
-                }}
-                style={[styles.multiChip, on && styles.multiChipOn]}
-              >
-                <Text style={[styles.multiText, on && styles.multiTextOn]}>
-                  {resolveLocalized(opt.label, locale)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <DropdownSelect
+          multiple
+          title={resolveLocalized(question.label, locale)}
+          options={options.map((opt) => ({
+            value: opt.stableKey,
+            label: resolveLocalized(opt.label, locale),
+            exclusive: opt.isExclusive === true,
+          }))}
+          selected={selected}
+          onChangeMulti={(codes) => onChange(codes)}
+          disabled={readOnly}
+        />
       );
     }
     case 'geopoint':

@@ -21,6 +21,7 @@ export * from './EmptyState';
 export * from './ErrorState';
 export * from './LoadingSkeleton';
 export * from './ChoiceCard';
+export * from './DropdownSelect';
 export * from './SensitiveContentNotice';
 export * from './ReadOnlyBanner';
 export * from './icons';
