@@ -4,11 +4,13 @@ import type {
 } from '@appsurvey/shared/src/types/questionnaire';
 import type { PaperCodeMap } from '@appsurvey/shared/src/types/ruleAst';
 import { EDUCATION_QUESTIONNAIRE_ID, HOUSEHOLD_QUESTIONNAIRE_ID } from './householdSurvey';
+import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions';
 
-export const EDUCATION_VERSION = 1;
+/** Version 2: only the children of school age (4 to 17 years), never the planter. */
+export const EDUCATION_VERSION = 2;
 export const EDUCATION_QUESTION_KEYS = ['read', 'school_ever', 'edu', 'school_now', 'edu_attain'] as const;
 export const EDUCATION_EMPTY_MESSAGE =
-  'Les membres du ménage doivent d’abord être renseignés dans l’Enquête ménage.';
+  'Aucun enfant de 4 à 17 ans dans l’Enquête ménage. Remplissez d’abord l’Enquête ménage : ajoutez chaque enfant avec son âge.';
 
 const YES: PaperCodeMap = { '1': '01', '0': '00' };
 
@@ -38,7 +40,7 @@ function q(
   };
 }
 
-export function buildEducationSnapshot(): QuestionnaireDefinitionSnapshot {
+function buildEducationSnapshotBase(): QuestionnaireDefinitionSnapshot {
   return {
     questionnaireId: EDUCATION_QUESTIONNAIRE_ID,
     versionNumber: EDUCATION_VERSION,
@@ -149,4 +151,8 @@ export function buildEducationSnapshot(): QuestionnaireDefinitionSnapshot {
       },
     ],
   };
+}
+
+export function buildEducationSnapshot(): QuestionnaireDefinitionSnapshot {
+  return withOptionalQuestions(buildEducationSnapshotBase(), OPTIONAL_QUESTIONS.education);
 }

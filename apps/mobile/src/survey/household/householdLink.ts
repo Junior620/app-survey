@@ -57,11 +57,11 @@ export function alignEducationRoster(education: ResponseTree, household: Respons
 }
 
 /**
- * The « Travail des enfants » survey only keeps the household's children: members under 18,
+ * Child surveys only keep the household's children: members under 18 (and from `minAge`),
  * never the planter, and nobody when the planter answered « Non » to « enfants de moins de 18 ans ».
  * Answers stay on the row, so a child shown again finds them back.
  */
-export function alignChildLabourRoster(tree: ResponseTree, household: ResponseTree | null): ResponseTree {
+function alignChildRoster(tree: ResponseTree, household: ResponseTree | null, minAge: number): ResponseTree {
   const next = alignEducationRoster(tree, household);
   if (!household) return next;
   const said = household.answers.has_children;
@@ -70,10 +70,24 @@ export function alignChildLabourRoster(tree: ResponseTree, household: ResponseTr
   for (const row of rosterRows(next, { level: 'root' }, 'hh_roster')) {
     if (!row.activity.active) continue;
     const age = ages.get(row.rowId);
-    const child = !noChildren && row.rowId !== PLANTER_ROW_ID && age != null && age < CHILD_MAX_AGE_EXCLUSIVE;
+    const child =
+      !noChildren && row.rowId !== PLANTER_ROW_ID && age != null && age >= minAge && age < CHILD_MAX_AGE_EXCLUSIVE;
     if (!child) row.activity = { active: false, reason: 'branch_hidden' };
   }
   return next;
+}
+
+/** « Travail des enfants »: every child under 18. */
+export function alignChildLabourRoster(tree: ResponseTree, household: ResponseTree | null): ResponseTree {
+  return alignChildRoster(tree, household, 0);
+}
+
+/** First age with a schooling question (« a-t-il fait des études » is asked above 3 years). */
+export const EDUCATION_MIN_AGE = 4;
+
+/** « Scolarisation »: the children of school age, 4 to 17 years, never the planter. */
+export function alignSchoolChildrenRoster(tree: ResponseTree, household: ResponseTree | null): ResponseTree {
+  return alignChildRoster(tree, household, EDUCATION_MIN_AGE);
 }
 
 export function selectHouseholdSource(

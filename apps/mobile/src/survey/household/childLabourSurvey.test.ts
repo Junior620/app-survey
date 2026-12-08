@@ -5,7 +5,7 @@ import {
   CHILD_LABOUR_QUESTIONNAIRE_ID,
 } from './childLabourSurvey';
 import { buildHouseholdSnapshot, HOUSEHOLD_QUESTIONNAIRE_ID } from './householdSurvey';
-import { alignChildLabourRoster, selectHouseholdSource } from './householdLink';
+import { alignChildLabourRoster, alignSchoolChildrenRoster, selectHouseholdSource } from './householdLink';
 import { PLANTER_ROW_ID, seedPlanterRespondent } from './planterRespondent';
 import {
   applyAnswer,
@@ -88,6 +88,15 @@ describe('travail des enfants', () => {
       alignChildLabourRoster
     );
     assert.deepEqual(activeRows(picked.tree), ['m-awa', 'm-koffi']);
+  });
+
+  it('scolarisation : les enfants de 4 à 17 ans, jamais le planteur', () => {
+    let home = homeWith('01');
+    home = addRosterRow(home, 'hh_roster', 'm-bebe', 'Bébé');
+    home = applyAnswer(household, home, member('m-bebe'), 'age', 1);
+    assert.deepEqual(activeRows(alignSchoolChildrenRoster(emptyResponseTree(), home)), ['m-awa', 'm-koffi']);
+    assert.deepEqual(activeRows(alignChildLabourRoster(emptyResponseTree(), home)), ['m-awa', 'm-koffi', 'm-bebe']);
+    assert.deepEqual(activeRows(alignSchoolChildrenRoster(emptyResponseTree(), homeWith('00'))), []);
   });
 
   it('personne quand le planteur répond Non', () => {

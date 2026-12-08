@@ -6,6 +6,7 @@ import type {
 } from '@appsurvey/shared/src/types/questionnaire';
 import type { Expr } from '@appsurvey/shared/src/types/ruleAst';
 import { HOUSEHOLD_QUESTIONNAIRE_ID } from './householdSurvey';
+import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions';
 
 /**
  * Questionnaire enfant « Travail des enfants » (enquête de prévalence en zone cacaoyère),
@@ -13,7 +14,8 @@ import { HOUSEHOLD_QUESTIONNAIRE_ID } from './householdSurvey';
  * numéro d'ordre, prénom, sexe et âge (A12 à A15) viennent de l'Enquête ménage.
  */
 export const CHILD_LABOUR_QUESTIONNAIRE_ID = 'protection-enfant-travail';
-export const CHILD_LABOUR_VERSION = 1;
+/** Version 2: « Autre, précisez », details and modules E, G are optional. */
+export const CHILD_LABOUR_VERSION = 2;
 export const CHILD_LABOUR_TITLE = 'Travail des enfants';
 /** Members strictly under this age get a child block. */
 export const CHILD_MAX_AGE_EXCLUSIVE = 18;
@@ -123,7 +125,7 @@ const WELLBEING: Array<[string, string]> = [
 
 const NO_ANSWER = 'ATTENTION : Ne pas lire les réponses à l’enfant.';
 
-export function buildChildLabourSnapshot(): QuestionnaireDefinitionSnapshot {
+function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
   let n = 1;
   const q = (
     sectionId: string,
@@ -599,4 +601,8 @@ export function buildChildLabourSnapshot(): QuestionnaireDefinitionSnapshot {
       },
     ],
   };
+}
+
+export function buildChildLabourSnapshot(): QuestionnaireDefinitionSnapshot {
+  return withOptionalQuestions(buildChildLabourSnapshotBase(), OPTIONAL_QUESTIONS.childLabour);
 }

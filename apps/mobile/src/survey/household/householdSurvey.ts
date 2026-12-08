@@ -7,9 +7,11 @@ import type {
 import type { Expr, PaperCodeMap } from '@appsurvey/shared/src/types/ruleAst';
 import { DISTANCE_RANGE_PAIRS } from '../distanceRanges';
 import { PLANTER_ROW_ID } from './planterRespondent';
+import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions';
 
 export const HOUSEHOLD_QUESTIONNAIRE_ID = 'enquete-menage';
-export const HOUSEHOLD_VERSION = 5;
+/** Version 6: secondary questions (costs, details) are optional. */
+export const HOUSEHOLD_VERSION = 6;
 /** First version where the planter is seeded at the top of the household roster. */
 export const PLANTER_SEEDED_VERSION = 2;
 export const EDUCATION_QUESTIONNAIRE_ID = 'protection-enfant-education';
@@ -164,7 +166,7 @@ const difficulty = opts([
   ['9777', 'Non concerné'],
 ]);
 
-export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
+function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
   const members = 'composition';
   const services = 'services';
   const housing = 'housing';
@@ -775,4 +777,8 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
     },
     childDetection: 'skip',
   };
+}
+
+export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
+  return withOptionalQuestions(buildHouseholdSnapshotBase(), OPTIONAL_QUESTIONS.household);
 }

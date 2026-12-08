@@ -52,8 +52,8 @@ function withTypes(codes: string[]): ResponseTree {
 
 describe('autres activités agricoles — chasse', () => {
   it('1-6 exactement quatre questions, dépendances absentes, aucune ligne', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 7);
-    assert.equal(definition.versionNumber, 7);
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 8);
+    assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
     assert.equal(previous.versionNumber, 4);
@@ -164,7 +164,7 @@ describe('autres activités agricoles — chasse', () => {
     assert.equal(v4.state, 'superseded');
     assert.equal(v4.definitionJson, v4Raw);
     assert.equal(current.state, 'published');
-    assert.equal(current.versionNumber, 7);
+    assert.equal(current.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     const loaded = snapshotForResponse(
       rows.map((item) => ({ versionNumber: item.versionNumber, state: item.state, body: item.definitionJson })),
       4

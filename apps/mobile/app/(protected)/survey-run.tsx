@@ -57,6 +57,7 @@ import {
 import { CHILD_LABOUR_QUESTIONNAIRE_ID } from '../../src/survey/household/childLabourSurvey';
 import {
   alignChildLabourRoster,
+  alignSchoolChildrenRoster,
   educationLinksForHousehold,
   householdMembers,
   selectHouseholdSource,
@@ -249,10 +250,15 @@ export default function SurveyRunScreen() {
                     : null
                 );
                 // Travail des enfants: only the children under 18 of the household list.
+                // Scolarisation: the children of school age only (never the planter).
                 const prepared = selectHouseholdSource(
                   nextTree,
                   households,
-                  params.questionnaireId!.startsWith(CHILD_LABOUR_QUESTIONNAIRE_ID) ? alignChildLabourRoster : undefined
+                  params.questionnaireId!.startsWith(CHILD_LABOUR_QUESTIONNAIRE_ID)
+                    ? alignChildLabourRoster
+                    : params.questionnaireId!.startsWith(EDUCATION_QUESTIONNAIRE_ID)
+                      ? alignSchoolChildrenRoster
+                      : undefined
                 );
                 nextTree = prepared.tree;
                 // The planter's schooling comes from the planter form.
