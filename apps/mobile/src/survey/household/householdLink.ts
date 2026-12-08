@@ -5,7 +5,9 @@ import {
   type ResponseLink,
   type ResponseTree,
 } from '../responseTree';
+import { CHILD_MAX_AGE_EXCLUSIVE } from './childLabourSurvey';
 import { EDUCATION_QUESTIONNAIRE_ID, HOUSEHOLD_QUESTIONNAIRE_ID } from './householdSurvey';
+import { PLANTER_ROW_ID } from './planterRespondent';
 
 export function pinnedHouseholdLink(tree: ResponseTree): ResponseLink | null {
   return tree.meta?.linkedResponses?.household ?? null;
@@ -54,9 +56,30 @@ export function alignEducationRoster(education: ResponseTree, household: Respons
   return next;
 }
 
+/**
+ * The « Travail des enfants » survey only keeps the household's children: members under 18,
+ * never the planter, and nobody when the planter answered « Non » to « enfants de moins de 18 ans ».
+ * Answers stay on the row, so a child shown again finds them back.
+ */
+export function alignChildLabourRoster(tree: ResponseTree, household: ResponseTree | null): ResponseTree {
+  const next = alignEducationRoster(tree, household);
+  if (!household) return next;
+  const said = household.answers.has_children;
+  const noChildren = said?.activity.active === true && said.value === '00';
+  const ages = new Map(householdMembers(household).map((member) => [member.member_code, member.age]));
+  for (const row of rosterRows(next, { level: 'root' }, 'hh_roster')) {
+    if (!row.activity.active) continue;
+    const age = ages.get(row.rowId);
+    const child = !noChildren && row.rowId !== PLANTER_ROW_ID && age != null && age < CHILD_MAX_AGE_EXCLUSIVE;
+    if (!child) row.activity = { active: false, reason: 'branch_hidden' };
+  }
+  return next;
+}
+
 export function selectHouseholdSource(
   education: ResponseTree,
-  households: Array<{ responseId: string; templateVersion: number; tree: ResponseTree }>
+  households: Array<{ responseId: string; templateVersion: number; tree: ResponseTree }>,
+  align: (tree: ResponseTree, household: ResponseTree | null) => ResponseTree = alignEducationRoster
 ): {
   tree: ResponseTree;
   household: { responseId: string; templateVersion: number; tree: ResponseTree } | null;
@@ -72,7 +95,7 @@ export function selectHouseholdSource(
         templateVersion: chosen.templateVersion,
       })
     : education;
-  return { tree: alignEducationRoster(base, chosen?.tree ?? null), household: chosen };
+  return { tree: align(base, chosen?.tree ?? null), household: chosen };
 }
 
 export function educationLinksForHousehold(

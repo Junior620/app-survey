@@ -9,7 +9,7 @@ import { DISTANCE_RANGE_PAIRS } from '../distanceRanges';
 import { PLANTER_ROW_ID } from './planterRespondent';
 
 export const HOUSEHOLD_QUESTIONNAIRE_ID = 'enquete-menage';
-export const HOUSEHOLD_VERSION = 4;
+export const HOUSEHOLD_VERSION = 5;
 /** First version where the planter is seeded at the top of the household roster. */
 export const PLANTER_SEEDED_VERSION = 2;
 export const EDUCATION_QUESTIONNAIRE_ID = 'protection-enfant-education';
@@ -17,6 +17,7 @@ export const EDUCATION_QUESTIONNAIRE_ID = 'protection-enfant-education';
 export const HOUSEHOLD_QUESTION_KEYS = [
   'hhlist',
   'respondent',
+  'has_children',
   'sex',
   'age',
   'relation',
@@ -117,6 +118,14 @@ const yesNo = opts([
   ['00', 'Non'],
 ]);
 const unknown = [{ code: UNKNOWN, label: 'Ne sais pas' }];
+/** A listed member who is a child (not the planter). */
+const CHILD_UNDER_18: Expr = {
+  kind: 'and',
+  conditions: [
+    { kind: 'lessThan', field: 'age', value: 18 },
+    { kind: 'not', condition: { kind: 'rowIdEquals', field: 'respondent' } },
+  ],
+};
 const fieldOneOf = (field: string, ...codes: string[]): Expr => ({
   kind: 'or',
   conditions: codes.map((code) => ({ kind: 'equals', field, value: code })),
@@ -616,6 +625,38 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
               id: 'V-planter',
               assertion: { kind: 'equals', field: 'self', value: PLANTER_ROW_ID },
               message: 'ERREUR : Seul le planteur peut répondre à l’enquête ménage.',
+            },
+          ],
+        }),
+        // Version 5: the children listed here feed the « Travail des enfants » survey.
+        q(members, 'has_children', 'single_choice', 'Avez-vous des enfants de moins de 18 ans dans votre ménage ?', 3, {
+          help: 'Si oui, chaque enfant doit être dans la liste des membres ci-dessus, avec son âge. Ils seront repris dans l’enquête Travail des enfants.',
+          options: yesNo,
+          config: { codeMap: YES },
+          validationRules: [
+            {
+              id: 'V-children-listed',
+              assertion: {
+                kind: 'or',
+                conditions: [
+                  { kind: 'equals', field: 'self', value: '00' },
+                  { kind: 'countCompare', rosterKey: 'hh_roster', where: CHILD_UNDER_18, op: 'greaterThan', value: 0 },
+                ],
+              },
+              message: 'ERREUR : Aucun membre de moins de 18 ans dans la liste. Ajoutez chaque enfant dans la liste des membres avec son âge.',
+            },
+          ],
+          warningRules: [
+            {
+              id: 'W-children-unlisted',
+              assertion: {
+                kind: 'or',
+                conditions: [
+                  { kind: 'equals', field: 'self', value: '01' },
+                  { kind: 'countCompare', rosterKey: 'hh_roster', where: CHILD_UNDER_18, op: 'equals', value: 0 },
+                ],
+              },
+              message: 'ATTENTION : La liste contient des membres de moins de 18 ans. Vérifiez la réponse.',
             },
           ],
         }),

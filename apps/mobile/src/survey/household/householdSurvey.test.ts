@@ -81,12 +81,12 @@ function warnings(tree: ResponseTree, key: string, path: AnswerPath): string[] {
 }
 
 describe('enquête ménage et travail des enfants', () => {
-  it('compte 49 questions ménage et 5 questions éducation', () => {
+  it('compte 50 questions ménage et 5 questions éducation', () => {
     const keys = [...HOUSEHOLD_QUESTION_KEYS];
-    assert.equal(keys.length, 49);
-    assert.equal(new Set(keys).size, 49);
+    assert.equal(keys.length, 50);
+    assert.equal(new Set(keys).size, 50);
     assert.equal(EDUCATION_QUESTION_KEYS.length, 5);
-    assert.equal(keys.length + EDUCATION_QUESTION_KEYS.length, 54);
+    assert.equal(keys.length + EDUCATION_QUESTION_KEYS.length, 55);
     assert.equal(household.versionNumber, HOUSEHOLD_VERSION);
     assert.equal(household.category, 'menage');
     assert.equal(education.category, 'protection_enfant');
@@ -390,6 +390,6 @@ describe('planteur répondant et distances en plages', () => {
       assert.equal(question.type, 'single_choice', key);
       assert.deepEqual(question.options.map((option) => option.stableKey), DISTANCE_RANGE_CODES, key);
     }
-    assert.equal(household.versionNumber, 4);
+    assert.ok(household.versionNumber >= 4);
   });
 });

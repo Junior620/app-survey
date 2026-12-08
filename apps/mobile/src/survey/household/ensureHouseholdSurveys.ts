@@ -1,4 +1,10 @@
 import { getDatabase, nowIso } from '../../data/db';
+import {
+  buildChildLabourSnapshot,
+  CHILD_LABOUR_QUESTIONNAIRE_ID,
+  CHILD_LABOUR_TITLE,
+  CHILD_LABOUR_VERSION,
+} from './childLabourSurvey';
 import { buildEducationSnapshot, EDUCATION_VERSION } from './educationSurvey';
 import {
   buildHouseholdSnapshot,
@@ -115,5 +121,14 @@ export async function ensureHouseholdSurveysPublished(
     'Scolarisation',
     'protection_enfant',
     buildEducationSnapshot()
+  );
+  await publishIfMissing(
+    accountId,
+    siteId,
+    CHILD_LABOUR_QUESTIONNAIRE_ID,
+    CHILD_LABOUR_VERSION,
+    CHILD_LABOUR_TITLE,
+    'protection_enfant',
+    buildChildLabourSnapshot()
   );
 }

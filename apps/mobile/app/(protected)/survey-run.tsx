@@ -54,7 +54,9 @@ import {
   HOUSEHOLD_VERSION,
   PLANTER_SEEDED_VERSION,
 } from '../../src/survey/household/householdSurvey';
+import { CHILD_LABOUR_QUESTIONNAIRE_ID } from '../../src/survey/household/childLabourSurvey';
 import {
+  alignChildLabourRoster,
   educationLinksForHousehold,
   householdMembers,
   selectHouseholdSource,
@@ -246,7 +248,12 @@ export default function SurveyRunScreen() {
                     ? { id: households[0].responseId, version: households[0].templateVersion }
                     : null
                 );
-                const prepared = selectHouseholdSource(nextTree, households);
+                // Travail des enfants: only the children under 18 of the household list.
+                const prepared = selectHouseholdSource(
+                  nextTree,
+                  households,
+                  params.questionnaireId!.startsWith(CHILD_LABOUR_QUESTIONNAIRE_ID) ? alignChildLabourRoster : undefined
+                );
                 nextTree = prepared.tree;
                 // The planter's schooling comes from the planter form.
                 if (params.questionnaireId!.startsWith(EDUCATION_QUESTIONNAIRE_ID)) {
