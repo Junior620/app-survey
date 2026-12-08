@@ -9,7 +9,6 @@ const IMMERSIVE_SEGMENTS = [
   'nouveau-planteur',
   'parcelle-form',
   'parcelle-mapping',
-  'mission-form',
   'mapping-info',
   'parcelles-carte',
   'cartes-hors-ligne',

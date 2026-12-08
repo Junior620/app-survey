@@ -20,7 +20,6 @@ export function resolveFallback(
   const seg = lastSegment(pathname ?? '');
   const planteurId = ids?.planteurId;
   const siteId = ids?.siteId;
-  const missionId = ids?.missionId;
 
   switch (seg) {
     case 'planteur-detail':
@@ -60,10 +59,6 @@ export function resolveFallback(
         ? `${Routes.siteDashboard}?siteId=${encodeURIComponent(siteId)}`
         : Routes.agentActivites;
 
-    case 'mission-detail':
-    case 'mission-form':
-      return Routes.agentMissions;
-
     case 'formation-detail':
     case 'seance-detail':
     case 'formations':
@@ -91,11 +86,6 @@ export function resolveFallback(
     case 's51-resolution-conflits':
       return Routes.agentSync;
 
-    case 'mission-detail-placeholder':
-      return missionId
-        ? `${Routes.missionDetail}?missionId=${encodeURIComponent(missionId)}`
-        : Routes.agentMissions;
-
     default:
       if (seg.startsWith('s21') || seg.startsWith('s22') || seg.startsWith('s26')) {
         return Routes.agentActivites;
@@ -116,10 +106,6 @@ export function routeForOrigin(
       return Routes.agentTerrain;
     case 'activities':
       return Routes.agentActivites;
-    case 'mission':
-      return ids?.missionId
-        ? `${Routes.missionDetail}?missionId=${encodeURIComponent(ids.missionId)}`
-        : Routes.agentMissions;
     case 'formation':
       return Routes.agentFormations;
     case 'map':

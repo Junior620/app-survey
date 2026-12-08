@@ -128,8 +128,8 @@ export default function SiteFormScreen() {
     if (!siteId) return;
     const deps = await getSiteDependencies(accountId, siteId);
     const detail =
-      deps.planteurs + deps.secteurs + deps.formations + deps.missions > 0
-        ? `\n\nDonnées liées conservées : ${deps.planteurs} planteur(s), ${deps.secteurs} secteur(s), ${deps.formations} formation(s), ${deps.missions} mission(s). Aucune suppression définitive.`
+      deps.planteurs + deps.secteurs + deps.formations > 0
+        ? `\n\nDonnées liées conservées : ${deps.planteurs} planteur(s), ${deps.secteurs} secteur(s), ${deps.formations} formation(s). Aucune suppression définitive.`
         : '\n\nAucune donnée liée. Le site sera archivé (pas effacé).';
 
     Alert.alert('Archiver le site', `Confirmer l’archivage ?${detail}`, [

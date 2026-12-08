@@ -15,7 +15,6 @@ export const Routes = {
   agentPlus: '/(protected)/(agent)/plus',
   agentPlanteurs: '/(protected)/(agent)/planteurs',
   agentVisites: '/(protected)/(agent)/visites',
-  agentMissions: '/(protected)/(agent)/missions',
   agentFormations: '/(protected)/(agent)/formations',
   agentLots: '/(protected)/(agent)/lots',
 
@@ -37,8 +36,6 @@ export const Routes = {
   formations: '/(protected)/formations',
   formationDetail: '/(protected)/formation-detail',
   seanceDetail: '/(protected)/seance-detail',
-  missionForm: '/(protected)/mission-form',
-  missionDetail: '/(protected)/mission-detail',
   mappingInfo: '/(protected)/mapping-info',
   parcellesCarte: '/(protected)/parcelles-carte',
   cartesHorsLigne: '/(protected)/cartes-hors-ligne',

@@ -105,7 +105,6 @@ function AgentLayoutContent() {
         }}
       />
       {/* Legacy / nested screens — keep reachable, hide from tab bar */}
-      <Tabs.Screen name="missions" options={{ href: null }} />
       <Tabs.Screen name="formations" options={{ href: null }} />
       <Tabs.Screen name="planteurs" options={{ href: null }} />
       <Tabs.Screen name="visites" options={{ href: null }} />

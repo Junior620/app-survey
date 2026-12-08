@@ -218,48 +218,6 @@ export function useSmartNavigation() {
       } as never);
     },
 
-    async openMission(missionId: string, opts?: OpenOpts) {
-      if (
-        pathMatches(pathname, 'mission-detail') &&
-        useWorkContextStore.getState().active?.ids.missionId === missionId
-      ) {
-        return;
-      }
-      await setCtx({
-        kind: 'mission',
-        ids: { missionId },
-        title: 'Mission',
-        origin: opts?.origin ?? 'activities',
-        previousRoute: pathname ?? undefined,
-      });
-      router.push({
-        pathname: Routes.missionDetail,
-        params: { missionId },
-      } as never);
-    },
-
-    async openMissionForm(opts?: OpenOpts & { missionId?: string; siteId?: string }) {
-      const siteId = opts?.siteId ?? useSiteContext.getState().currentSiteId ?? undefined;
-      await setCtx({
-        kind: 'mission',
-        ids: { missionId: opts?.missionId, siteId },
-        title: opts?.missionId ? 'Modifier mission' : 'Nouvelle mission',
-        origin: opts?.origin ?? 'activities',
-        previousRoute: pathname ?? undefined,
-      });
-      router.push({
-        pathname: Routes.missionForm,
-        params: {
-          ...(opts?.missionId ? { missionId: opts.missionId, mode: 'edit' } : {}),
-          ...(siteId ? { siteId } : {}),
-        },
-      } as never);
-    },
-
-    openMissions() {
-      navigateTab(Routes.agentMissions);
-    },
-
     async openFormations(siteId?: string | null, opts?: OpenOpts) {
       const sid = siteId ?? useSiteContext.getState().currentSiteId;
       if (sid) await setCurrentSiteId(sid);

@@ -78,8 +78,6 @@ export default function ProtectedLayout() {
       <Stack.Screen name="formations" />
       <Stack.Screen name="formation-detail" />
       <Stack.Screen name="seance-detail" />
-      <Stack.Screen name="mission-form" />
-      <Stack.Screen name="mission-detail" />
       <Stack.Screen name="mapping-info" />
       <Stack.Screen name="parcelle-mapping" />
       <Stack.Screen name="parcelles-carte" />

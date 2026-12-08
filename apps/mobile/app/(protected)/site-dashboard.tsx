@@ -55,8 +55,6 @@ export default function SiteDashboardScreen() {
 
   const accountId = user?.id || profile?.id || 'local-account';
   const siteId = params.siteId || currentSiteId;
-  const canAdminQuestionnaires =
-    !!userRole && roleHasPermission(userRole, 'questionnaire.admin');
   const canEditSite =
     (!!userRole && roleHasPermission(userRole, 'site.write')) || demoEnabled;
 
@@ -142,6 +140,7 @@ export default function SiteDashboardScreen() {
     router.replace('/(public)/s02-login' as never);
   };
 
+  /** Only what the agent needs inside a cooperative, in this order. */
   const modules: ModuleLink[] = [
     {
       id: 'planteurs',
@@ -152,28 +151,12 @@ export default function SiteDashboardScreen() {
       onPress: () => void nav.openPlanteurs(),
     },
     {
-      id: 'visites',
-      title: t('sites.visits'),
-      subtitle: t('sites.visitsSubtitle'),
-      icon: 'visit',
+      id: 'enquetes',
+      title: t('surveys.title'),
+      subtitle: t('surveys.availableLegacy'),
+      icon: 'questionnaire',
       available: true,
-      onPress: () => void nav.openVisites(),
-    },
-    {
-      id: 'lots',
-      title: t('lots.title'),
-      subtitle: t('lots.traceability'),
-      icon: 'lotClosed',
-      available: true,
-      route: '/(protected)/(agent)/lots',
-    },
-    {
-      id: 'secteurs',
-      title: t('sites.sectors'),
-      subtitle: t('sites.sectorsCount', { count: counts.secteurs }),
-      icon: 'map',
-      available: true,
-      route: `/(protected)/secteurs?siteId=${siteId}`,
+      onPress: () => void nav.openEnquetes(siteId),
     },
     {
       id: 'formations',
@@ -185,26 +168,6 @@ export default function SiteDashboardScreen() {
       available: true,
       onPress: () => void nav.openFormations(siteId),
     },
-    {
-      id: 'enquetes',
-      title: t('surveys.title'),
-      subtitle: t('surveys.availableLegacy'),
-      icon: 'questionnaire',
-      available: true,
-      onPress: () => void nav.openEnquetes(siteId),
-    },
-    ...(canAdminQuestionnaires
-      ? [
-          {
-            id: 'q-admin',
-            title: t('sites.manageQuestionnaires'),
-            subtitle: t('sites.manageQuestionnairesSubtitle'),
-            icon: 'settings' as SemanticIconName,
-            available: true,
-            route: `/(protected)/(admin)/questionnaires?siteId=${siteId}`,
-          },
-        ]
-      : []),
     {
       id: 'mapping',
       title: t('mapping.title'),
@@ -281,12 +244,6 @@ export default function SiteDashboardScreen() {
           <ActivityIndicator color={colors.vert} />
         ) : (
           <>
-            <Text style={styles.dataCaption}>{t('sites.localData')}</Text>
-            <View style={styles.kpiRow}>
-              <Kpi label={t('sites.farmers')} value={counts.planteurs} />
-              <Kpi label={t('sites.localQueue')} value={counts.outboxPending} />
-            </View>
-
             <Text style={styles.sectionTitle}>{t('sites.modules')}</Text>
             {modules.map((m) => (
               <Pressable
@@ -333,12 +290,6 @@ export default function SiteDashboardScreen() {
   );
 }
 
-const Kpi: React.FC<{ label: string; value: number }> = ({ label, value }) => (
-  <View style={styles.kpi}>
-    <Text style={styles.kpiValue}>{value}</Text>
-    <Text style={styles.kpiLabel}>{label}</Text>
-  </View>
-);
 
 const styles = StyleSheet.create({
   coopBar: {
@@ -370,33 +321,6 @@ const styles = StyleSheet.create({
     ...typography.presets.bodyMedium,
     color: colors.texteSecondaire,
     padding: spacing.m,
-  },
-  dataCaption: {
-    ...typography.presets.labelSmall,
-    color: colors.texteSecondaire,
-    fontFamily: typography.fontFamily.semibold,
-    marginBottom: spacing.xs,
-  },
-  kpiRow: {
-    flexDirection: 'row',
-    gap: spacing.s,
-    marginBottom: spacing.l,
-  },
-  kpi: {
-    flex: 1,
-    backgroundColor: colors.vertClair,
-    borderRadius: radius.s,
-    padding: spacing.s,
-    alignItems: 'center',
-  },
-  kpiValue: {
-    ...typography.presets.titleMedium,
-    color: colors.vert,
-    fontFamily: typography.fontFamily.bold,
-  },
-  kpiLabel: {
-    ...typography.presets.labelSmall,
-    color: colors.texteSecondaire,
   },
   sectionTitle: {
     ...typography.presets.titleSmall,
