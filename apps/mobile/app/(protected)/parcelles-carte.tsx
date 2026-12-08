@@ -7,7 +7,7 @@ import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
 import { getSiteById, listMapFeatures, listSiteMapPlots, type SiteMapPlot } from '../../src/data';
-import { mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
+import { isShownOnMap, mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { formatHa, mappingStatusChip, mappingStatusLabel } from '../../src/mapping/labels';
 import { shareParcelExport } from '../../src/mapping/exportPlots';
@@ -61,7 +61,7 @@ export default function ParcellesCarteScreen() {
           ]);
           if (!alive) return;
           setPlots(rows);
-          setFeatures(poi);
+          setFeatures(poi.filter((f) => isShownOnMap(f.featureType)));
           setSiteName(site?.name ?? null);
         } finally {
           if (alive) setLoading(false);
@@ -154,7 +154,7 @@ export default function ParcellesCarteScreen() {
                 router.push({ pathname: Routes.cartesHorsLigne, params: siteId ? { siteId } : {} } as never)
               }
             />
-            <HeaderButton icon="add" label="Ajouter un point d’intérêt" onPress={addPoi} />
+            <HeaderButton icon="add" label="Ajouter une infrastructure" onPress={addPoi} />
             <HeaderButton icon="exportFile" label="Exporter" onPress={askExport} disabled={exporting} />
           </View>
         }
@@ -198,7 +198,7 @@ export default function ParcellesCarteScreen() {
           </View>
           {exportOpen ? (
             <View style={styles.sheet}>
-              <Text style={styles.sheetTitle}>Exporter les parcelles et les repères</Text>
+              <Text style={styles.sheetTitle}>Exporter les parcelles et les infrastructures</Text>
               {EXPORT_FORMATS.map((f) => (
                 <Pressable
                   key={f.id}
@@ -225,16 +225,18 @@ export default function ParcellesCarteScreen() {
                   : `${selectedPoi.geometry.coordinates.length} points`}
                 {selectedPoi.accuracyM != null ? ` · ± ${selectedPoi.accuracyM} m` : ''}
               </Text>
-              <Pressable
-                style={styles.open}
-                onPress={() =>
-                  router.push({ pathname: Routes.mapFeatureForm, params: { featureId: selectedPoi.id } } as never)
-                }
-                accessibilityRole="button"
-              >
-                <Text style={styles.openText}>Modifier le repère</Text>
-                <SemanticIcon name="next" size={18} color={colors.blanc} />
-              </Pressable>
+              {selectedPoi.featureType !== 'maison' ? (
+                <Pressable
+                  style={styles.open}
+                  onPress={() =>
+                    router.push({ pathname: Routes.mapFeatureForm, params: { featureId: selectedPoi.id } } as never)
+                  }
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.openText}>Modifier</Text>
+                  <SemanticIcon name="next" size={18} color={colors.blanc} />
+                </Pressable>
+              ) : null}
             </View>
           ) : mapPlots.length === 0 ? (
             <View style={styles.sheet}>

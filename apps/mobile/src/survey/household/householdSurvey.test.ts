@@ -363,7 +363,7 @@ describe('enquête ménage et travail des enfants', () => {
 });
 
 describe('planteur répondant et distances en plages', () => {
-  it('le planteur est en tête de liste et répondant par défaut, un autre membre peut répondre', () => {
+  it('le planteur est en tête de liste et seul répondant possible', () => {
     const seeded = seedPlanterRespondent(emptyResponseTree(), '  Awa Ndiaye ');
     const rows = rosterRows(seeded, root, 'hh_roster');
     assert.equal(rows[0]?.rowId, PLANTER_ROW_ID);
@@ -374,9 +374,9 @@ describe('planteur répondant et distances en plages', () => {
     assert.equal(ok.length, 0);
     let other = addRosterRow(seeded, 'hh_roster', 'm-2', 'Koffi');
     other = applyAnswer(household, other, root, 'respondent', 'm-2');
-    // Planter absent: another household member answers.
-    assert.equal(other.answers.respondent?.value, 'm-2');
-    assert.equal(collectUserFacing(household, other, root, respondent, 'validationRules', 'fr').length, 0);
+    // Another household member cannot answer in the planter's place.
+    const errors = collectUserFacing(household, other, root, respondent, 'validationRules', 'fr');
+    assert.ok(errors.some((message) => message.includes('planteur')));
   });
 
   it('un brouillon déjà rempli n’est pas modifié', () => {
@@ -390,6 +390,6 @@ describe('planteur répondant et distances en plages', () => {
       assert.equal(question.type, 'single_choice', key);
       assert.deepEqual(question.options.map((option) => option.stableKey), DISTANCE_RANGE_CODES, key);
     }
-    assert.equal(household.versionNumber, 3);
+    assert.equal(household.versionNumber, 4);
   });
 });

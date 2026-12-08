@@ -16,6 +16,7 @@ import {
 } from './basemaps';
 import { escapeXml, exportFileName, toCsv, toGeoJson, toGpx, toKml, type ExportPlot, type ExportPoi } from './geoExport';
 import { distanceM, evaluateCapture, type LngLat, type Vertex } from './geometry';
+import { INFRASTRUCTURE_TYPES, isShownOnMap, mapFeatureTypeInfo } from './mapFeatures';
 
 describe('basemaps', () => {
   it('uses the configured satellite tiles, else the default', () => {
@@ -260,4 +261,19 @@ it('the satellite map gets roads and place names on top; the plan has no extra l
   const plan = rasterStyle(PLAN_BASEMAP) as { layers: { id: string }[] };
   assert.deepEqual(plan.layers.map((l) => l.id), ['background', 'basemap']);
   assert.match(PLAN_BASEMAP.tiles![0]!, /cartocdn\.com\/rastertiles\/voyager/);
+});
+
+it('offers only water points, schools, health centres and stores as infrastructures', () => {
+  assert.deepEqual(
+    INFRASTRUCTURE_TYPES.map((t) => t.label),
+    ['Point d’eau', 'École', 'Centre de santé', 'Magasin / séchoir']
+  );
+  assert.equal(isShownOnMap('maison'), true);
+  assert.equal(isShownOnMap('centre_sante'), true);
+  for (const old of ['piste', 'arbre_remarquable', 'entree_plantation', 'autre']) {
+    assert.equal(isShownOnMap(old), false);
+  }
+  // Older records keep a readable label.
+  assert.equal(mapFeatureTypeInfo('piste').label, 'Piste ou chemin d’accès');
+  assert.equal(mapFeatureTypeInfo('inconnu').id, 'autre');
 });

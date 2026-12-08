@@ -1,32 +1,53 @@
 /**
- * Points of interest and tracks of the site (as GPS Waypoints “waypoints” and “tracks”):
- * the planter's house, the plantation entrance, a store, a water point, a path…
- * Pure functions (tested with node:test).
+ * Infrastructures of the site (store, water point, school, health centre) and the planter's
+ * household, as GPS Waypoints “waypoints”. Pure functions (tested with node:test).
  */
 import type { LngLat } from './geometry';
 
 export type MapFeatureType =
   | 'maison'
-  | 'entree_plantation'
   | 'magasin'
   | 'point_eau'
   | 'ecole'
+  | 'centre_sante'
+  // No longer offered; kept so that older records still read and draw.
+  | 'entree_plantation'
   | 'arbre_remarquable'
   | 'piste'
   | 'autre';
 
 export type MapFeatureKind = 'point' | 'line';
 
-export const MAP_FEATURE_TYPES: Array<{ id: MapFeatureType; label: string; kind: MapFeatureKind; color: string }> = [
-  { id: 'maison', label: 'Maison du planteur', kind: 'point', color: '#8E44AD' },
-  { id: 'entree_plantation', label: 'Entrée de plantation', kind: 'point', color: '#16A085' },
+export type MapFeatureTypeInfo = { id: MapFeatureType; label: string; kind: MapFeatureKind; color: string };
+
+/** Every known type; 'autre' stays last: it is the fallback of unknown values. */
+export const MAP_FEATURE_TYPES: MapFeatureTypeInfo[] = [
+  { id: 'maison', label: 'Ménage du planteur', kind: 'point', color: '#8E44AD' },
   { id: 'magasin', label: 'Magasin / séchoir', kind: 'point', color: '#D35400' },
   { id: 'point_eau', label: 'Point d’eau', kind: 'point', color: '#2980B9' },
   { id: 'ecole', label: 'École', kind: 'point', color: '#C0392B' },
+  { id: 'centre_sante', label: 'Centre de santé', kind: 'point', color: '#E91E63' },
+  { id: 'entree_plantation', label: 'Entrée de plantation', kind: 'point', color: '#16A085' },
   { id: 'arbre_remarquable', label: 'Arbre remarquable', kind: 'point', color: '#27AE60' },
   { id: 'piste', label: 'Piste ou chemin d’accès', kind: 'line', color: '#7F8C8D' },
-  { id: 'autre', label: 'Autre repère', kind: 'point', color: '#34495E' },
+  { id: 'autre', label: 'Autre', kind: 'point', color: '#34495E' },
 ];
+
+/** Infrastructures the agent records for the site, in the order shown. */
+export const INFRASTRUCTURE_TYPE_IDS: readonly MapFeatureType[] = ['point_eau', 'ecole', 'centre_sante', 'magasin'];
+
+export const INFRASTRUCTURE_TYPES: MapFeatureTypeInfo[] = INFRASTRUCTURE_TYPE_IDS.map(
+  (id) => MAP_FEATURE_TYPES.find((t) => t.id === id)!
+);
+
+export function isInfrastructure(type: string): boolean {
+  return (INFRASTRUCTURE_TYPE_IDS as readonly string[]).includes(type);
+}
+
+/** Shown on the site map: the infrastructures and the planters' households. */
+export function isShownOnMap(type: string): boolean {
+  return type === 'maison' || isInfrastructure(type);
+}
 
 export function mapFeatureTypeInfo(type: string) {
   return MAP_FEATURE_TYPES.find((t) => t.id === type) ?? MAP_FEATURE_TYPES[MAP_FEATURE_TYPES.length - 1]!;

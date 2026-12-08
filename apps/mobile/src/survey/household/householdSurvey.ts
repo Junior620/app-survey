@@ -9,7 +9,7 @@ import { DISTANCE_RANGE_PAIRS } from '../distanceRanges';
 import { PLANTER_ROW_ID } from './planterRespondent';
 
 export const HOUSEHOLD_QUESTIONNAIRE_ID = 'enquete-menage';
-export const HOUSEHOLD_VERSION = 3;
+export const HOUSEHOLD_VERSION = 4;
 /** First version where the planter is seeded at the top of the household roster. */
 export const PLANTER_SEEDED_VERSION = 2;
 export const EDUCATION_QUESTIONNAIRE_ID = 'protection-enfant-education';
@@ -607,9 +607,17 @@ export function buildHouseholdSnapshot(): QuestionnaireDefinitionSnapshot {
             },
           ],
         }),
-        q(members, 'respondent', 'linked_single_choice', 'Qui répond à cet entretien ?', 2, {
-          help: 'Le planteur répond. S’il est absent, choisissez le membre du ménage qui répond à sa place.',
+        // Version 4: only the planter answers the household interview (no stand-in member).
+        q(members, 'respondent', 'linked_single_choice', 'Répondant de cet entretien (le planteur)', 2, {
+          help: 'L’enquête ménage est répondue uniquement par le planteur. S’il est absent, revenez plus tard.',
           optionSource: { type: 'roster', rosterKey: 'hh_roster', scope: 'local' },
+          validationRules: [
+            {
+              id: 'V-planter',
+              assertion: { kind: 'equals', field: 'self', value: PLANTER_ROW_ID },
+              message: 'ERREUR : Seul le planteur peut répondre à l’enquête ménage.',
+            },
+          ],
         }),
       ],
       sections: [

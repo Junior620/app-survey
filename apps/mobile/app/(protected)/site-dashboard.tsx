@@ -180,6 +180,14 @@ export default function SiteDashboardScreen() {
       onPress: () => void nav.openMapping(siteId),
     },
     {
+      id: 'infrastructures',
+      title: 'Infrastructures',
+      subtitle: 'Points d’eau, écoles, centres de santé, magasins',
+      icon: 'map',
+      available: true,
+      route: `/(protected)/infrastructures?siteId=${siteId}`,
+    },
+    {
       id: 'nouveau-planteur',
       title: t('farmers.new'),
       subtitle: t('sites.registerLocal'),

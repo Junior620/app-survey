@@ -16,7 +16,8 @@ import { archiveMapFeature, getMapFeature, saveMapFeature } from '../../src/data
 import { Routes, promptUnsavedExit, useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import {
-  MAP_FEATURE_TYPES,
+  INFRASTRUCTURE_TYPES,
+  isInfrastructure,
   mapFeatureTypeInfo,
   type MapFeatureGeometry,
   type MapFeatureType,
@@ -37,8 +38,8 @@ function toGeoAnswer(g: MapFeatureGeometry, accuracyM: number | null, capturedAt
 }
 
 /**
- * A point of interest (house, plantation entrance, water point…) or a track (path), as the
- * GPS Waypoints "waypoints" and "tracks". Shared with the agents of the site.
+ * An infrastructure of the site (water point, school, health centre, store), as a GPS Waypoints
+ * "waypoint". Shared with the agents of the site. The household is taken from the planter page.
  */
 export default function MapFeatureFormScreen() {
   const router = useRouter();
@@ -56,7 +57,7 @@ export default function MapFeatureFormScreen() {
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
-  const [featureType, setFeatureType] = useState<MapFeatureType>(params.planteurId ? 'maison' : 'point_eau');
+  const [featureType, setFeatureType] = useState<MapFeatureType>('point_eau');
   const [label, setLabel] = useState('');
   const [geometry, setGeometry] = useState<MapFeatureGeometry | null>(null);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
@@ -173,7 +174,7 @@ export default function MapFeatureFormScreen() {
   };
 
   const onArchive = () =>
-    Alert.alert('Supprimer ce repère', 'Il ne sera plus affiché sur la carte des agents du site.', [
+    Alert.alert('Supprimer cette infrastructure', 'Elle ne sera plus affichée sur la carte des agents du site.', [
       { text: 'Annuler', style: 'cancel' },
       {
         text: 'Supprimer',
@@ -197,7 +198,7 @@ export default function MapFeatureFormScreen() {
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
-        title={isEdit ? 'Point d’intérêt' : 'Nouveau point d’intérêt'}
+        title={isEdit ? info.label : 'Nouvelle infrastructure'}
         subtitle={params.planteurName || undefined}
         onBack={goBack}
       />
@@ -206,9 +207,9 @@ export default function MapFeatureFormScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Type de repère</Text>
+            <Text style={styles.cardTitle}>Type d’infrastructure</Text>
             <View style={styles.chips}>
-              {MAP_FEATURE_TYPES.map((t) => (
+              {(isInfrastructure(featureType) ? INFRASTRUCTURE_TYPES : [info, ...INFRASTRUCTURE_TYPES]).map((t) => (
                 <Pressable
                   key={t.id}
                   onPress={() => chooseType(t.id)}
@@ -228,7 +229,7 @@ export default function MapFeatureFormScreen() {
                 setLabel(v);
                 setDirty(true);
               }}
-              placeholder={info.kind === 'line' ? 'Ex. piste vers le village' : 'Ex. puits derrière la maison'}
+              placeholder={info.kind === 'line' ? 'Ex. piste vers le village' : 'Ex. puits du quartier, EPP Kouassikro'}
               maxLength={120}
             />
           </View>
@@ -248,7 +249,7 @@ export default function MapFeatureFormScreen() {
               <Text style={styles.hint}>
                 {info.kind === 'line'
                   ? 'Marchez le long de la piste en ajoutant des points, ou dessinez-la sur la carte.'
-                  : 'Placez-vous sur le repère et prenez votre position, ou placez-le sur la carte.'}
+                  : 'Placez-vous à l’infrastructure et prenez votre position, ou placez-la sur la carte.'}
               </Text>
             )}
             <SecondaryButton
@@ -260,7 +261,7 @@ export default function MapFeatureFormScreen() {
           </View>
 
           <PrimaryButton title="Enregistrer" onPress={() => void onSave()} loading={saving} disabled={!geometry} />
-          {isEdit ? <SecondaryButton title="Supprimer ce repère" onPress={onArchive} /> : null}
+          {isEdit ? <SecondaryButton title="Supprimer cette infrastructure" onPress={onArchive} /> : null}
         </ScrollView>
       )}
     </AppScreen>

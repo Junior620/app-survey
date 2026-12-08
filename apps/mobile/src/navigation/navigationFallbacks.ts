@@ -77,6 +77,11 @@ export function resolveFallback(
     case 'map-feature-form':
       return Routes.parcellesCarte;
 
+    case 'infrastructures':
+      return siteId
+        ? `${Routes.siteDashboard}?siteId=${encodeURIComponent(siteId)}`
+        : Routes.agentHome;
+
     case 'site-dashboard':
     case 'site-cooperatives':
     case 'site-form':

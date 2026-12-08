@@ -73,7 +73,6 @@ type AutoKind = AutoVertexRule['kind'];
 const MODES: Array<{ id: CaptureMode; label: string }> = [
   { id: 'point', label: 'Point moyenné' },
   { id: 'walked_contour', label: 'Contour marché' },
-  { id: 'drawn_contour', label: 'Dessin sur carte' },
 ];
 
 const fmtM = (v: number | null | undefined) =>
@@ -658,9 +657,6 @@ export default function ParcelleMappingScreen() {
               {EUDR_POLYGON_THRESHOLD_HA} ha, le contour est obligatoire à partir de{' '}
               {EUDR_POLYGON_THRESHOLD_HA} ha.
               {declared == null ? ' Surface inconnue : contour proposé par défaut.' : ''}
-              {mode === 'drawn_contour'
-                ? ' Le dessin sur carte sert quand on ne peut pas faire le tour à pied ; il doit être vérifié.'
-                : ''}
             </Text>
           </View>
 

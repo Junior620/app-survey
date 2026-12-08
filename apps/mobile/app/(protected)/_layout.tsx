@@ -84,6 +84,7 @@ export default function ProtectedLayout() {
       <Stack.Screen name="cartes-hors-ligne" />
       <Stack.Screen name="geo-capture" />
       <Stack.Screen name="map-feature-form" />
+      <Stack.Screen name="infrastructures" />
       <Stack.Screen name="s21-dashboard" />
       <Stack.Screen name="s21-sommaire" />
       <Stack.Screen name="s22-sections" />
