@@ -71,9 +71,9 @@ export type ParcelMapProps = {
 /** Plot colours by mapping status (the same meaning as the status chips). */
 export const PLOT_STATUS_COLOR: Record<string, string> = {
   validated: colors.succes,
-  pending_validation: colors.attention,
-  point_only: colors.info,
-  contour_complete: colors.info,
+  pending_validation: colors.succes,
+  point_only: colors.succes,
+  contour_complete: colors.succes,
   contour_draft: colors.info,
   not_started: colors.horsLigne,
 };

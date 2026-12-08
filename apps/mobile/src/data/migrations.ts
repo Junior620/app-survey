@@ -769,4 +769,15 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
       `);
     });
   }
+
+  if (version < 14) {
+    // Position of the plantation, taken in one tap on the spot (JSON: lat, lng, accuracy, time).
+    await runTransaction(db, async (tx) => {
+      const cols = await tx.getAllAsync<{ name: string }>(`PRAGMA table_info(parcelles)`);
+      if (!cols.some((c) => c.name === 'position_json')) {
+        await tx.execAsync(`ALTER TABLE parcelles ADD COLUMN position_json TEXT`);
+      }
+      await tx.execAsync(`PRAGMA user_version = 14`);
+    });
+  }
 }

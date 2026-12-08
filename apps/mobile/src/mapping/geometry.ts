@@ -644,7 +644,7 @@ export function evaluateCapture(
       issues.push({
         code: 'polygon_required',
         severity: 'error',
-        message: `Parcelle déclarée à ${fmt(declaredHa, 2)} ha : le contour est obligatoire à partir de ${EUDR_POLYGON_THRESHOLD_HA} ha.`,
+        message: `Parcelle estimée à ${fmt(declaredHa, 2)} ha : le contour est obligatoire à partir de ${EUDR_POLYGON_THRESHOLD_HA} ha.`,
       });
     }
     if (options.neighbours?.length) {
@@ -735,7 +735,7 @@ export function evaluateCapture(
       issues.push({
         code: 'area_gap',
         severity: 'warning',
-        message: `Surface mesurée ${fmt(areaHa, 2)} ha contre ${fmt(declaredHa, 2)} ha déclarés (${areaGapRatio > 0 ? '+' : ''}${Math.round(areaGapRatio * 100)} %).`,
+        message: `Surface mesurée ${fmt(areaHa, 2)} ha contre ${fmt(declaredHa, 2)} ha estimés (${areaGapRatio > 0 ? '+' : ''}${Math.round(areaGapRatio * 100)} %).`,
       });
     }
   }
@@ -755,8 +755,9 @@ export function evaluateCapture(
 export function mappingStatusAfterCapture(
   mode: CaptureMode,
   evaluation: Pick<CaptureEvaluation, 'ready'>
-): 'point_only' | 'contour_complete' | 'pending_validation' {
-  if (evaluation.ready) return 'pending_validation';
+): 'point_only' | 'contour_complete' {
+  // No validation step: a saved capture is final and sent at once. Its checks stay on the plot.
+  void evaluation;
   return mode === 'point' ? 'point_only' : 'contour_complete';
 }
 

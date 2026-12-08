@@ -575,13 +575,9 @@ export default function ParcelleMappingScreen() {
       haptics.notificationSuccess();
       leavingRef.current = true;
       await deleteMappingDraft(parcelleId).catch(() => undefined);
-      const submitted = res.mappingStatus === 'pending_validation';
-      const blocking = res.evaluation.issues.filter((i) => i.severity === 'error');
       Alert.alert(
-        submitted ? 'Relevé envoyé en validation' : 'Relevé enregistré, non soumis',
-        submitted
-          ? 'Enregistré en local. Le responsable de site pourra le valider après synchronisation.'
-          : `Enregistré en local mais pas soumis à validation :\n• ${blocking.map((i) => i.message).join('\n• ')}`,
+        'Relevé enregistré',
+        'Il part tout seul au serveur dès qu’il y a du réseau.',
         [{ text: 'OK', onPress: () => router.back() }]
       );
     } catch (e) {
@@ -658,7 +654,7 @@ export default function ParcelleMappingScreen() {
               ))}
             </View>
             <Text style={styles.hint}>
-              Surface déclarée : {formatHa(declared)}. Règle EUDR : un point suffit sous{' '}
+              Surface estimée : {formatHa(declared)}. Règle EUDR : un point suffit sous{' '}
               {EUDR_POLYGON_THRESHOLD_HA} ha, le contour est obligatoire à partir de{' '}
               {EUDR_POLYGON_THRESHOLD_HA} ha.
               {declared == null ? ' Surface inconnue : contour proposé par défaut.' : ''}
@@ -942,11 +938,11 @@ export default function ParcelleMappingScreen() {
                 ))
               )}
               <Text style={styles.hint}>
-                {evaluation.ready
-                  ? 'Le relevé sera soumis à la validation du responsable de site.'
-                  : evaluation.storable
-                    ? 'Le relevé peut être enregistré mais ne sera pas soumis à validation.'
-                    : 'Ce relevé ne peut pas être enregistré : recommencez.'}
+                {evaluation.storable
+                  ? 'Le relevé sera envoyé dès qu’il y a du réseau.'
+                  : isContourMode(mode)
+                    ? 'Ce relevé ne peut pas être enregistré : continuez ou corrigez le contour.'
+                    : 'Ce relevé ne peut pas être enregistré : revenez en arrière et refaites la mesure.'}
               </Text>
               {mode === 'point' && pointJustification ? (
                 <Fact label="Justification" value={pointJustification} />
@@ -956,7 +952,7 @@ export default function ParcelleMappingScreen() {
               ) : null}
               <SecondaryButton title={`Ajouter une photo (${photoCount})`} onPress={() => void takePhoto()} />
               <PrimaryButton
-                title={evaluation.ready ? 'Enregistrer et soumettre' : 'Enregistrer sans soumettre'}
+                title="Enregistrer et envoyer"
                 onPress={() => void onSave()}
                 loading={saving}
                 disabled={!evaluation.storable}
@@ -970,15 +966,6 @@ export default function ParcelleMappingScreen() {
               {isContourMode(mode) ? (
                 <Text style={styles.hint}>Touchez un sommet sur la carte pour le déplacer ou le supprimer.</Text>
               ) : null}
-              <SecondaryButton
-                title="Recommencer"
-                onPress={() =>
-                  Alert.alert('Recommencer', 'Effacer ce relevé et recommencer ?', [
-                    { text: 'Annuler', style: 'cancel' },
-                    { text: 'Recommencer', style: 'destructive', onPress: reset },
-                  ])
-                }
-              />
             </View>
           ) : null}
         </ScrollView>

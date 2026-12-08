@@ -9,18 +9,20 @@ import {
   StatusChip,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography } from '../../src/theme';
-import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
-import { canValidateMapping, listParcellesForMapping, type MappingListItem } from '../../src/data';
+import { listParcellesForMapping, type MappingListItem } from '../../src/data';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { formatHa, mappingStatusChip, mappingStatusLabel } from '../../src/mapping/labels';
 import { haptics } from '../../src/utils/haptics';
 
-type Filter = 'todo' | 'pending' | 'all';
+type Filter = 'todo' | 'done' | 'all';
+
+/** Mapped plots: a point or a contour was saved (older captures may still say pending or validated). */
+const MAPPED = new Set(['point_only', 'contour_complete', 'pending_validation', 'validated']);
 
 /**
  * Site mapping: the active plots of the site with their mapping status. Opens the plot,
- * where the GPS capture and (for site managers) the validation are.
+ * where the GPS capture is.
  */
 export default function MappingSiteScreen() {
   const { goBack } = useSmartBack();
@@ -29,12 +31,10 @@ export default function MappingSiteScreen() {
   const params = useLocalSearchParams<{ siteId?: string }>();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = params.siteId || currentSiteId || null;
-  const role = useAuthStore((s) => s.userRole);
-  const validator = canValidateMapping(role);
 
   const [items, setItems] = useState<MappingListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<Filter>(validator ? 'pending' : 'todo');
+  const [filter, setFilter] = useState<Filter>('todo');
 
   useFocusEffect(
     useCallback(() => {
@@ -56,8 +56,8 @@ export default function MappingSiteScreen() {
 
   const counts = useMemo(
     () => ({
-      todo: items.filter((i) => i.mappingStatus !== 'validated' && i.mappingStatus !== 'pending_validation').length,
-      pending: items.filter((i) => i.mappingStatus === 'pending_validation').length,
+      todo: items.filter((i) => !MAPPED.has(i.mappingStatus)).length,
+      done: items.filter((i) => MAPPED.has(i.mappingStatus)).length,
       all: items.length,
     }),
     [items]
@@ -65,14 +65,14 @@ export default function MappingSiteScreen() {
   const visible = items.filter((i) =>
     filter === 'all'
       ? true
-      : filter === 'pending'
-        ? i.mappingStatus === 'pending_validation'
-        : i.mappingStatus !== 'validated' && i.mappingStatus !== 'pending_validation'
+      : filter === 'done'
+        ? MAPPED.has(i.mappingStatus)
+        : !MAPPED.has(i.mappingStatus)
   );
 
   const filters: Array<{ id: Filter; label: string }> = [
     { id: 'todo', label: `À relever (${counts.todo})` },
-    { id: 'pending', label: `À valider (${counts.pending})` },
+    { id: 'done', label: `Cartographiées (${counts.done})` },
     { id: 'all', label: `Toutes (${counts.all})` },
   ];
 
@@ -132,7 +132,7 @@ export default function MappingSiteScreen() {
         ) : visible.length === 0 ? (
           <EmptyState
             semanticIcon="map"
-            title={filter === 'pending' ? 'Aucun relevé à valider' : 'Aucune parcelle'}
+            title={filter === 'done' ? 'Aucune parcelle cartographiée' : 'Aucune parcelle'}
             description={
               siteId
                 ? 'Les parcelles se créent depuis la fiche du planteur.'
@@ -156,7 +156,7 @@ export default function MappingSiteScreen() {
                   {p.code} — {p.name}
                 </Text>
                 <Text style={styles.meta}>
-                  {p.planteurName || 'Planteur —'} · déclarée {formatHa(p.superficieDeclareeHa)}
+                  {p.planteurName || 'Planteur —'} · estimée {formatHa(p.superficieDeclareeHa)}
                   {p.superficieMesureeHa != null ? ` · mesurée ${formatHa(p.superficieMesureeHa)}` : ''}
                 </Text>
                 <StatusChip

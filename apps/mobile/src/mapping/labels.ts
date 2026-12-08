@@ -3,11 +3,12 @@ import type { StatusType } from '../components/common/StatusChip';
 /** French labels for `parcelles.mapping_status`. */
 export const MAPPING_STATUS_LABEL: Record<string, string> = {
   not_started: 'Non cartographiée',
-  point_only: 'Point relevé (non soumis)',
+  point_only: 'Cartographiée (point)',
   contour_draft: 'Contour en cours',
-  contour_complete: 'Contour relevé (non soumis)',
-  pending_validation: 'En attente de validation',
-  validated: 'Cartographie validée',
+  contour_complete: 'Cartographiée (contour)',
+  // Plots captured before the validation step was removed.
+  pending_validation: 'Cartographiée',
+  validated: 'Cartographiée',
 };
 
 export function mappingStatusLabel(status: string | null | undefined): string {
@@ -18,11 +19,10 @@ export function mappingStatusLabel(status: string | null | undefined): string {
 export function mappingStatusChip(status: string | null | undefined): StatusType {
   switch (status) {
     case 'validated':
-      return 'valide';
     case 'pending_validation':
-      return 'encours';
     case 'point_only':
     case 'contour_complete':
+      return 'valide';
     case 'contour_draft':
       return 'incomplet';
     default:
@@ -40,7 +40,7 @@ export const CAPTURE_FLAG_LABEL: Record<string, string> = {
   accuracy_too_low: 'Précision GPS insuffisante',
   accuracy_unknown: 'Précision GPS inconnue',
   polygon_required: 'Contour requis (≥ 4 ha)',
-  area_gap: 'Écart important avec la surface déclarée',
+  area_gap: 'Écart important avec la surface estimée',
   drawn_on_map: 'Sommets placés à la main sur la carte',
   weak_accuracy: 'Précision faible justifiée',
   overlaps_neighbour: 'Chevauche une parcelle voisine',

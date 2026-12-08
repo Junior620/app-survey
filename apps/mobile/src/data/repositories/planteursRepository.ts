@@ -1,6 +1,7 @@
 import { getDatabase, newId, nowIso, runTransaction } from '../db';
 import { enqueueOutboxInTx } from './outboxRepository';
 import { planteurCooperativeFilter } from '../cooperativeFilter';
+import { parsePlantationPosition, type PlantationPosition } from '../../mapping/plantationPosition';
 import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix } from '../planteurCode';
 
 export type PlanteurCreateInput = {
@@ -50,6 +51,8 @@ export type ParcelleListItem = {
   anneePlantation: number | null;
   mappingStatus: string;
   status: string;
+  /** Where the plantation is, taken with « Prendre ma position ici ». */
+  position: PlantationPosition | null;
 };
 
 type PlanteurDbRow = {
@@ -85,6 +88,7 @@ type ParcelleDbRow = {
   methode_mesure: string | null;
   mapping_status: string;
   status: string;
+  position_json?: string | null;
   created_at: string;
   updated_at: string;
   revision: number;
@@ -124,6 +128,7 @@ function mapParcelle(row: ParcelleDbRow): ParcelleListItem {
     anneePlantation: row.annee_plantation,
     mappingStatus: row.mapping_status,
     status: row.status,
+    position: parsePlantationPosition(row.position_json ?? null),
   };
 }
 
@@ -538,6 +543,7 @@ export async function updateParcelle(
         anneePlantation: input.anneePlantation ?? null,
         mappingStatus: row.mapping_status,
         status: 'active',
+        position: parsePlantationPosition(row.position_json ?? null),
       };
       // The server keeps a validated status only while this id is unchanged (migration 013).
       const geometry = await tx.getFirstAsync<{ id: string }>(
@@ -631,4 +637,40 @@ export async function suggestParcelle(planteurId: string): Promise<{ name: strin
     if (!taken) return { name: parcelleName(index), code };
     index += 1;
   }
+}
+
+/**
+ * Records where the plantation is (one GPS reading on the spot). The plot payload carries it,
+ * so the server and the other phones of the site receive it with the plot.
+ */
+export async function setParcellePosition(
+  accountId: string,
+  parcelleId: string,
+  position: PlantationPosition
+): Promise<void> {
+  const db = await getDatabase();
+  const ts = nowIso();
+  await runTransaction(db, async (tx) => {
+    const row = await tx.getFirstAsync<ParcelleDbRow>(`SELECT * FROM parcelles WHERE id = ?`, [parcelleId]);
+    if (!row) throw new Error('Parcelle introuvable');
+    if (row.status === 'archived') throw new Error('Parcelle archivée : position impossible.');
+    const revision = row.revision + 1;
+    await tx.runAsync(
+      `UPDATE parcelles SET position_json = ?, updated_at = ?, revision = ? WHERE id = ?`,
+      [JSON.stringify(position), ts, revision, parcelleId]
+    );
+    const geometry = await tx.getFirstAsync<{ id: string }>(
+      `SELECT id FROM geometry_versions WHERE parcelle_id = ? ORDER BY created_at DESC LIMIT 1`,
+      [parcelleId]
+    );
+    await enqueueOutboxInTx(
+      tx,
+      accountId,
+      'parcelle',
+      parcelleId,
+      'update',
+      { ...mapParcelle({ ...row, position_json: JSON.stringify(position) }), geometryVersionId: geometry?.id ?? null },
+      revision
+    );
+  });
 }

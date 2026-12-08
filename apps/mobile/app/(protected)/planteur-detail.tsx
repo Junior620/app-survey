@@ -230,7 +230,7 @@ export default function PlanteurDetailScreen() {
               <EmptyState
                 semanticIcon="map"
                 title="Aucune parcelle"
-                description="Ajoutez une parcelle déclarée (sans GPS)."
+                description="Ajoutez une parcelle (le GPS se fait ensuite)."
                 actionTitle={planteur.status === 'active' ? 'Nouvelle parcelle' : undefined}
                 onAction={
                   planteur.status === 'active'

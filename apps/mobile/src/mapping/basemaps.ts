@@ -22,6 +22,11 @@ export type RasterBasemap = {
   maxzoom: number;
   /** Tiles may be downloaded for offline use (the OpenStreetMap policy forbids it for its plan). */
   offlineAllowed: boolean;
+  /**
+   * Transparent layers drawn over the basemap (XYZ templates, bottom first): roads and the names
+   * of regions, towns and neighbourhoods. Online only; a missing tile just leaves the imagery.
+   */
+  overlays?: string[];
 };
 
 /**
@@ -33,8 +38,21 @@ export const DEFAULT_SATELLITE_TILES =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 export const DEFAULT_SATELLITE_ATTRIBUTION = 'Imagerie © Esri, Maxar, Earthstar Geographics';
 
-export const PLAN_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const PLAN_ATTRIBUTION = '© les contributeurs d’OpenStreetMap';
+/**
+ * Street plan without shops, restaurants or other public places: only roads (national roads
+ * stand out), water, and the names of regions, towns and neighbourhoods. CARTO « Voyager »,
+ * drawn from OpenStreetMap. Its free use is limited: check the CARTO terms before a large rollout.
+ */
+export const PLAN_TILES = ['a', 'b', 'c', 'd'].map(
+  (sub) => `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png`
+);
+export const PLAN_ATTRIBUTION = '© les contributeurs d’OpenStreetMap © CARTO';
+
+/** Over the satellite imagery: roads, then administrative limits and place names (no shops). */
+export const SATELLITE_LABEL_OVERLAYS = [
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+];
 
 export function satelliteBasemap(env: {
   tiles?: string | undefined;
@@ -49,13 +67,14 @@ export function satelliteBasemap(env: {
     minzoom: 0,
     maxzoom: 19,
     offlineAllowed: true,
+    overlays: SATELLITE_LABEL_OVERLAYS,
   };
 }
 
 export const PLAN_BASEMAP: RasterBasemap = {
   id: 'plan',
   label: 'Plan',
-  tiles: [PLAN_TILES],
+  tiles: PLAN_TILES,
   attribution: PLAN_ATTRIBUTION,
   minzoom: 0,
   maxzoom: 19,
@@ -102,15 +121,17 @@ export function rasterStyle(basemap: RasterBasemap): Record<string, unknown> {
   if (basemap.url) source.url = basemap.url;
   else source.tiles = basemap.tiles;
   if (basemap.attribution) source.attribution = basemap.attribution;
-  return {
-    version: 8,
-    name: basemap.label,
-    sources: { basemap: source },
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#E8EBE4' } },
-      { id: 'basemap', type: 'raster', source: 'basemap' },
-    ],
-  };
+  const sources: Record<string, unknown> = { basemap: source };
+  const layers: Record<string, unknown>[] = [
+    { id: 'background', type: 'background', paint: { 'background-color': '#E8EBE4' } },
+    { id: 'basemap', type: 'raster', source: 'basemap' },
+  ];
+  (basemap.overlays ?? []).forEach((template, i) => {
+    const id = `overlay-${i}`;
+    sources[id] = { type: 'raster', tiles: [template], tileSize: 256, minzoom: 0, maxzoom: 19 };
+    layers.push({ id, type: 'raster', source: id });
+  });
+  return { version: 8, name: basemap.label, sources, layers };
 }
 
 // ---------------------------------------------------------------------------

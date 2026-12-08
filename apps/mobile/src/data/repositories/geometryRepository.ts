@@ -14,6 +14,7 @@ import {
   type CaptureMode,
   type ParcelFeature,
 } from '../../mapping/geometry';
+import { parsePlantationPosition, plantationPositionFeature } from '../../mapping/plantationPosition';
 
 export type GeometryReviewStatus = 'not_submitted' | 'pending_validation' | 'validated';
 
@@ -68,6 +69,7 @@ type ParcelleRow = {
   mapping_status: string;
   status: string;
   revision: number;
+  position_json?: string | null;
 };
 
 /** Roles allowed to validate a plot mapping (also enforced by migration 013). */
@@ -153,13 +155,15 @@ function parcellePayload(row: ParcelleRow, geometryVersionId: string | null) {
     mappingStatus: row.mapping_status,
     geometryVersionId,
     status: row.status,
+    // The server stores the whole payload: keep the plantation position in every update.
+    position: parsePlantationPosition(row.position_json ?? null),
   };
 }
 
 async function readParcelle(tx: DbTx, parcelleId: string): Promise<ParcelleRow> {
   const row = await tx.getFirstAsync<ParcelleRow>(
     `SELECT id, planteur_id, site_id, code, name, annee_plantation, superficie_declaree_ha,
-            superficie_mesuree_ha, methode_mesure, mapping_status, status, revision
+            superficie_mesuree_ha, methode_mesure, mapping_status, status, revision, position_json
      FROM parcelles WHERE id = ?`,
     [parcelleId]
   );
@@ -462,15 +466,23 @@ export async function listSiteMapPlots(siteId: string | null): Promise<SiteMapPl
   );
   const latest = new Map<string, GeometryVersion>();
   for (const row of rows) latest.set(row.parcelle_id, mapGeometry(row));
+  // Plots not mapped yet still show where the plantation is, when its position was taken.
+  const positionRows = await db.getAllAsync<{ id: string; position_json: string | null }>(
+    `SELECT id, position_json FROM parcelles
+     WHERE status = 'active' AND position_json IS NOT NULL AND (? IS NULL OR site_id = ?)`,
+    [siteId, siteId]
+  );
+  const positions = new Map(positionRows.map((r) => [r.id, parsePlantationPosition(r.position_json)]));
   return items.map((item) => {
     const g = latest.get(item.id) ?? null;
+    const position = g?.feature ? null : positions.get(item.id) ?? null;
     return {
       ...item,
-      feature: g?.feature ?? null,
+      feature: g?.feature ?? (position ? plantationPositionFeature(position) : null),
       geometryMode: g?.mode ?? null,
       geometryAreaHa: g?.areaHa ?? null,
-      accuracyM: g?.accuracyM ?? null,
-      capturedAt: g?.createdAt ?? null,
+      accuracyM: g?.accuracyM ?? position?.accuracyM ?? null,
+      capturedAt: g?.createdAt ?? (position?.capturedAt || null),
       reviewStatus: g?.reviewStatus ?? null,
     };
   });

@@ -23,9 +23,8 @@ const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string; hint: string }> =
 ];
 
 const LEGEND: Array<{ status: string; label: string }> = [
-  { status: 'validated', label: 'Validée' },
-  { status: 'pending_validation', label: 'À valider' },
-  { status: 'point_only', label: 'Relevée, non soumise' },
+  { status: 'contour_complete', label: 'Cartographiée' },
+  { status: 'not_started', label: 'Position seule' },
 ];
 
 /** All the mapped plots of a site on the map, like the KoboCollect "view data on map". */
@@ -250,7 +249,7 @@ export default function ParcellesCarteScreen() {
                 {selected.code} — {selected.name}
               </Text>
               <Text style={styles.meta}>
-                {selected.planteurName || 'Planteur —'} · déclarée {formatHa(selected.superficieDeclareeHa)}
+                {selected.planteurName || 'Planteur —'} · estimée {formatHa(selected.superficieDeclareeHa)}
                 {selected.geometryAreaHa != null ? ` · mesurée ${formatHa(selected.geometryAreaHa)}` : ''}
               </Text>
               <StatusChip

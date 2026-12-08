@@ -461,7 +461,7 @@ export default function PlanteurFormScreen() {
                     </View>
                     <View style={styles.flex}>
                       <FormTextField
-                        label="Superficie déclarée (ha)"
+                        label="Superficie estimée (ha)"
                         value={ha}
                         onChangeText={(t) => setParcelles((list) => list.map((x, j) => (j === i ? t : x)))}
                         keyboardType="decimal-pad"

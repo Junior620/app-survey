@@ -225,7 +225,7 @@ export type OfflineArea = {
 /** The offline downloader needs a style URL: the satellite style is written to a local file. */
 async function satelliteStyleUrl(): Promise<string> {
   await ensureMapsDir();
-  await FileSystem.writeAsStringAsync(SATELLITE_STYLE_FILE, JSON.stringify(rasterStyle(SATELLITE_BASEMAP)));
+  await FileSystem.writeAsStringAsync(SATELLITE_STYLE_FILE, JSON.stringify(rasterStyle({ ...SATELLITE_BASEMAP, overlays: [] })));
   return SATELLITE_STYLE_FILE.startsWith('file://') ? SATELLITE_STYLE_FILE : `file://${SATELLITE_STYLE_FILE}`;
 }
 

@@ -251,3 +251,13 @@ describe('geo export', () => {
     assert.equal(exportFileName(null, 'geojson', new Date('2026-12-01T08:00:00Z')), 'parcelles-tous-sites-2026-12-01.geojson');
   });
 });
+
+it('the satellite map gets roads and place names on top; the plan has no extra layer', () => {
+  const sat = rasterStyle(satelliteBasemap()) as { layers: { id: string }[]; sources: Record<string, { tiles?: string[] }> };
+  assert.deepEqual(sat.layers.map((l) => l.id), ['background', 'basemap', 'overlay-0', 'overlay-1']);
+  assert.match(sat.sources['overlay-0']!.tiles![0]!, /World_Transportation/);
+  assert.match(sat.sources['overlay-1']!.tiles![0]!, /World_Boundaries_and_Places/);
+  const plan = rasterStyle(PLAN_BASEMAP) as { layers: { id: string }[] };
+  assert.deepEqual(plan.layers.map((l) => l.id), ['background', 'basemap']);
+  assert.match(PLAN_BASEMAP.tiles![0]!, /cartocdn\.com\/rastertiles\/voyager/);
+});

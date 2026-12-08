@@ -107,7 +107,7 @@ export default function MappingControlsScreen() {
               </Section>
 
               <Section
-                title={`Surface mesurée très différente de la déclarée (plus de ${report.areaGapPct} %)`}
+                title={`Surface mesurée très différente de l’estimation (plus de ${report.areaGapPct} %)`}
                 empty="Aucun écart important."
                 count={report.areaGaps.length}
               >

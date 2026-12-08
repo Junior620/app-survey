@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Alert, ActivityIndicator, Image, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import * as Location from 'expo-location';
 import {
   AppScreen,
   AppHeader,
@@ -24,6 +25,7 @@ import {
   createParcelle,
   getLatestGeometry,
   getParcelleById,
+  setParcellePosition,
   suggestParcelle,
   updateParcelle,
   validateParcelMapping,
@@ -41,6 +43,41 @@ import {
   mappingStatusLabel,
 } from '../../src/mapping/labels';
 import { openRing, type LngLat } from '../../src/mapping/geometry';
+import { accuracyLevel } from '../../src/mapping/mappingSettings';
+import { useMappingSettings } from '../../src/mapping/useMappingSettings';
+import { formatPlantationPosition, type PlantationPosition } from '../../src/mapping/plantationPosition';
+
+/** Listens to the GPS a few seconds and keeps the most precise reading (stops early once excellent). */
+async function readBestPosition(
+  goodEnoughM: number,
+  maxMs = 8000
+): Promise<Location.LocationObject | null> {
+  let best: Location.LocationObject | null = null;
+  let sub: Location.LocationSubscription | null = null;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, maxMs);
+    Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
+      (loc) => {
+        const acc = loc.coords.accuracy ?? Number.POSITIVE_INFINITY;
+        if (!best || acc < (best.coords.accuracy ?? Number.POSITIVE_INFINITY)) best = loc;
+        if (acc <= goodEnoughM) {
+          clearTimeout(timer);
+          resolve();
+        }
+      }
+    )
+      .then((s) => {
+        sub = s;
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+  });
+  (sub as Location.LocationSubscription | null)?.remove();
+  return best;
+}
 
 export default function ParcelleFormScreen() {
   const router = useRouter();
@@ -69,6 +106,8 @@ export default function ParcelleFormScreen() {
   const [photos, setPhotos] = useState<AttachmentRow[]>([]);
   const [geometry, setGeometry] = useState<GeometryVersion | null>(null);
   const [validating, setValidating] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const mappingSettings = useMappingSettings();
   const baselineRef = useRef<string | null>(null);
   const skipDirtyRef = useRef(false);
   const saveAndQuitRef = useRef<(() => Promise<void>) | null>(null);
@@ -272,6 +311,76 @@ export default function ParcelleFormScreen() {
       ? [geometry.feature.geometry.coordinates]
       : openRing(geometry.feature.geometry.coordinates[0] ?? []);
   const geometryFlags = (geometry?.flags ?? []).filter((f) => CAPTURE_FLAG_LABEL[f]);
+  const savePosition = async (pos: PlantationPosition) => {
+    if (!params.parcelleId) return;
+    await setParcellePosition(accountId, params.parcelleId, pos);
+    haptics.notificationSuccess();
+    setMapping(await getParcelleById(accountId, params.parcelleId));
+  };
+
+  /** « Prendre ma position ici »: the agent stands in the plantation, one tap records where it is. */
+  const takePosition = async () => {
+    if (!params.parcelleId || locating) return;
+    setLocating(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission refusée', 'Autorisez la localisation pour prendre la position de la plantation.');
+        return;
+      }
+      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) {
+        Alert.alert('GPS désactivé', 'Activez la localisation du téléphone, puis réessayez.');
+        return;
+      }
+      const loc = await readBestPosition(mappingSettings.accuracyExcellentM);
+      if (!loc) {
+        Alert.alert('Pas de signal GPS', 'Placez-vous à découvert, loin des toits, puis réessayez.');
+        return;
+      }
+      if (loc.mocked && !mappingSettings.allowExternalGnss) {
+        Alert.alert('Position refusée', 'Le téléphone donne une position fictive. Désactivez l’application de fausse position.');
+        return;
+      }
+      const accuracyM = loc.coords.accuracy != null ? Math.round(loc.coords.accuracy) : null;
+      const pos: PlantationPosition = {
+        lat: loc.coords.latitude,
+        lng: loc.coords.longitude,
+        accuracyM,
+        altitude: loc.coords.altitude ?? null,
+        capturedAt: new Date(loc.timestamp || Date.now()).toISOString(),
+      };
+      const level = accuracyLevel(accuracyM, mappingSettings);
+      if (level === 'blocked') {
+        Alert.alert(
+          'Précision trop faible',
+          `Le GPS est précis à ${accuracyM} m seulement. Mettez-vous à découvert et réessayez.`
+        );
+        return;
+      }
+      if (level === 'weak' || level === 'unknown') {
+        Alert.alert(
+          'Précision moyenne',
+          accuracyM != null
+            ? `Le GPS est précis à ${accuracyM} m. Enregistrer quand même cette position ?`
+            : 'La précision du GPS est inconnue. Enregistrer quand même cette position ?',
+          [
+            { text: 'Réessayer', style: 'cancel' },
+            { text: 'Enregistrer', onPress: () => void savePosition(pos).catch(showSaveError) },
+          ]
+        );
+        return;
+      }
+      await savePosition(pos);
+    } catch (e: unknown) {
+      showSaveError(e);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const showSaveError = (e: unknown) =>
+    Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec de l’enregistrement de la position.');
+
   const canValidate =
     canValidateMapping(userRole) &&
     mapping?.mappingStatus === 'pending_validation' &&
@@ -316,7 +425,7 @@ export default function ParcelleFormScreen() {
           <>
             <FormTextField label="Nom" value={name} onChangeText={setName} required />
             <FormTextField
-              label="Superficie déclarée (ha)"
+              label="Superficie estimée (ha)"
               value={superficie}
               onChangeText={setSuperficie}
               keyboardType="decimal-pad"
@@ -342,7 +451,7 @@ export default function ParcelleFormScreen() {
                   style={{ alignSelf: 'flex-start' }}
                 />
                 <Text style={styles.hint}>
-                  Surface déclarée {formatHa(mapping.superficieDeclareeHa)} · mesurée{' '}
+                  Surface estimée {formatHa(mapping.superficieDeclareeHa)} · mesurée{' '}
                   {formatHa(mapping.superficieMesureeHa, 3)}
                   {mapping.methodeMesure
                     ? ` · ${MEASUREMENT_METHOD_LABEL[mapping.methodeMesure] ?? mapping.methodeMesure}`
@@ -396,10 +505,40 @@ export default function ParcelleFormScreen() {
                     ))}
                   </ScrollView>
                 ) : null}
-                <SecondaryButton
-                  title={geometry ? 'Refaire le relevé GPS' : 'Relever la parcelle (GPS)'}
-                  onPress={openCapture}
-                />
+                <View style={styles.positionBlock}>
+                  <Text style={styles.positionTitle}>Position de la plantation</Text>
+                  {mapping.position ? (
+                    <>
+                      <Text style={styles.positionValue} selectable>
+                        {formatPlantationPosition(mapping.position)}
+                      </Text>
+                      <Text style={styles.hint}>
+                        {mapping.position.accuracyM != null ? `Précision ${mapping.position.accuracyM} m` : 'Précision inconnue'}
+                        {mapping.position.capturedAt
+                          ? ` · prise le ${new Date(mapping.position.capturedAt).toLocaleString('fr-FR')}`
+                          : ''}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text style={styles.hint}>
+                      Pas encore prise. Placez-vous dans la plantation et touchez le bouton.
+                    </Text>
+                  )}
+                  <PrimaryButton
+                    title={
+                      locating
+                        ? 'Recherche du GPS…'
+                        : mapping.position
+                          ? 'Reprendre ma position ici'
+                          : 'Prendre ma position ici'
+                    }
+                    onPress={() => void takePosition()}
+                    loading={locating}
+                  />
+                </View>
+                {!geometry ? (
+                  <SecondaryButton title="Relever la parcelle (GPS)" onPress={openCapture} />
+                ) : null}
                 {canValidate ? (
                   <PrimaryButton
                     title="Valider la cartographie"
@@ -440,6 +579,14 @@ const styles = StyleSheet.create({
     color: colors.texte,
   },
   flag: { ...typography.presets.labelSmall, color: colors.attentionFonce },
+  positionBlock: {
+    gap: spacing.xs,
+    padding: spacing.s,
+    borderRadius: radius.s,
+    backgroundColor: colors.vertClair,
+  },
+  positionTitle: { ...typography.presets.labelLarge, fontFamily: typography.fontFamily.bold, color: colors.texte },
+  positionValue: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.vert },
   photos: { gap: spacing.s },
   photo: { width: 96, height: 96, borderRadius: radius.m, backgroundColor: colors.bordure },
   hint: {

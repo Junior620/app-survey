@@ -1,4 +1,5 @@
 ﻿import { isRealSupabaseClient } from '@appsurvey/shared';
+import { parsePlantationPosition } from '../mapping/plantationPosition';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase, nowIso } from './db';
 import { supabaseClient } from '../services/authService';
@@ -505,6 +506,10 @@ async function applyRemoteRow(
       const hasMeasured = 'superficieMesureeHa' in payload;
       const measured = payload.superficieMesureeHa;
       const method = payload.methodeMesure ?? payload.methode_mesure;
+      // Plantation position: applied only when the payload carries it (archive payloads do not).
+      const hasPosition = 'position' in payload;
+      const position = parsePlantationPosition(payload.position);
+      const positionJson = position ? JSON.stringify(position) : null;
       if (await rowExists('parcelles', id)) {
         // Archive payloads carry only id + status: keep the other fields.
         await db.runAsync(
@@ -515,6 +520,7 @@ async function applyRemoteRow(
             methode_mesure = COALESCE(?, methode_mesure),
             annee_plantation = COALESCE(?, annee_plantation),
             mapping_status = COALESCE(?, mapping_status),
+            position_json = CASE WHEN ? = 1 THEN ? ELSE position_json END,
             status = ?, updated_at = ?, revision = ?
            WHERE id = ?`,
           [
@@ -526,6 +532,8 @@ async function applyRemoteRow(
             bind(method),
             bind(year),
             bind(mapping),
+            hasPosition ? 1 : 0,
+            positionJson,
             status,
             ts,
             remoteRev,
@@ -545,8 +553,8 @@ async function applyRemoteRow(
         `INSERT INTO parcelles (
           id, account_id, planteur_id, site_id, code, name, annee_plantation,
           superficie_declaree_ha, superficie_mesuree_ha, methode_mesure, mapping_status,
-          status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          status, created_at, updated_at, revision, position_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           ownerAccount,
@@ -563,6 +571,7 @@ async function applyRemoteRow(
           created,
           ts,
           remoteRev,
+          positionJson,
         ]
       );
       return 'applied';

@@ -252,7 +252,7 @@ describe('capture evaluation', () => {
     assert.deepEqual(ev.issues, []);
     assert.equal(ev.ready, true);
     assert.ok(Math.abs(ev.areaHa! - 1) < 1e-3);
-    assert.equal(mappingStatusAfterCapture('walked_contour', ev), 'pending_validation');
+    assert.equal(mappingStatusAfterCapture('walked_contour', ev), 'contour_complete');
   });
 
   it('refuses fewer than 4 vertices', () => {
@@ -382,7 +382,7 @@ describe('capture evaluation', () => {
   it('sends a good averaged point to validation under 4 ha', () => {
     const ev = evaluateCapture({ mode: 'point', point: goodPoint() }, 2.5);
     assert.deepEqual(ev.issues, []);
-    assert.equal(mappingStatusAfterCapture('point', ev), 'pending_validation');
+    assert.equal(mappingStatusAfterCapture('point', ev), 'point_only');
   });
 
   it('requires a contour from 4 ha declared', () => {
