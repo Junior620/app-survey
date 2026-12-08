@@ -41,7 +41,8 @@ import {
   mappingStatusLabel,
 } from '../../src/mapping/labels';
 import { openRing, type LngLat } from '../../src/mapping/geometry';
-import { takeCurrentPosition, weakPositionMessage } from '../../src/mapping/takeCurrentPosition';
+import { takeCurrentPosition } from '../../src/mapping/takeCurrentPosition';
+import { WeakPositionSheet } from '../../src/components/mapping/WeakPositionSheet';
 import { useMappingSettings } from '../../src/mapping/useMappingSettings';
 import { formatPlantationPosition, type PlantationPosition } from '../../src/mapping/plantationPosition';
 
@@ -285,6 +286,22 @@ export default function ParcelleFormScreen() {
     setMapping(await getParcelleById(accountId, params.parcelleId));
   };
 
+  /** Medium-accuracy reading waiting for the agent's choice (retry or keep). */
+  const [weakFix, setWeakFix] = useState<PlantationPosition | null>(null);
+  const [savingWeak, setSavingWeak] = useState(false);
+  const keepWeakFix = async () => {
+    if (!weakFix) return;
+    setSavingWeak(true);
+    try {
+      await savePosition(weakFix);
+      setWeakFix(null);
+    } catch (e: unknown) {
+      showSaveError(e);
+    } finally {
+      setSavingWeak(false);
+    }
+  };
+
   /** « Prendre ma position ici »: the agent stands in the plantation, one tap records where it is. */
   const takePosition = async () => {
     if (!params.parcelleId || locating) return;
@@ -296,10 +313,7 @@ export default function ParcelleFormScreen() {
         return;
       }
       if (res.weak) {
-        Alert.alert('Précision moyenne', weakPositionMessage(res.position.accuracyM), [
-          { text: 'Réessayer', style: 'cancel' },
-          { text: 'Enregistrer', onPress: () => void savePosition(res.position).catch(showSaveError) },
-        ]);
+        setWeakFix(res.position);
         return;
       }
       await savePosition(res.position);
@@ -464,6 +478,19 @@ export default function ParcelleFormScreen() {
           </>
         )}
       </KeyboardAwareScrollView>
+      <WeakPositionSheet
+        visible={weakFix != null}
+        place="Position de la plantation"
+        accuracyM={weakFix?.accuracyM ?? null}
+        settings={mappingSettings}
+        saving={savingWeak}
+        onClose={() => setWeakFix(null)}
+        onSave={() => void keepWeakFix()}
+        onRetry={() => {
+          setWeakFix(null);
+          void takePosition();
+        }}
+      />
     </AppScreen>
   );
 }

@@ -25,6 +25,8 @@ const fmt = (v: number) => v.toFixed(v < 10 ? 1 : 0).replace('.', ',');
 export function AccuracyGauge(props: {
   accuracyM: number | null;
   settings: Pick<MappingSettings, 'accuracyExcellentM' | 'accuracyAcceptableM' | 'accuracyWeakM'>;
+  /** Bar only, when the caller shows the value itself. */
+  barOnly?: boolean;
 }) {
   const s = props.settings;
   const level = accuracyLevel(props.accuracyM, s);
@@ -40,12 +42,14 @@ export function AccuracyGauge(props: {
   let from = 0;
   return (
     <View style={styles.root} accessibilityLabel={`${ACCURACY_LEVEL_LABEL[level]}${props.accuracyM != null ? `, ${fmt(props.accuracyM)} mètres` : ''}`}>
+      {props.barOnly ? null : (
       <View style={styles.header}>
         <Text style={[styles.value, { color: ACCURACY_LEVEL_COLOR[level] }]}>
           {props.accuracyM != null ? `± ${fmt(props.accuracyM)} m` : '— m'}
         </Text>
         <Text style={[styles.level, { color: ACCURACY_LEVEL_COLOR[level] }]}>{ACCURACY_LEVEL_LABEL[level]}</Text>
       </View>
+      )}
       <View style={styles.bar}>
         {zones.map((z, i) => {
           const left = pct(from);

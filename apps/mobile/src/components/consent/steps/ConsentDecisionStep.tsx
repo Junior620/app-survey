@@ -21,7 +21,8 @@ export function ConsentDecisionStep({
   busy?: boolean;
 }) {
   const { t } = useTranslation();
-  const ready = name.trim().length > 0;
+  const who = (planterName || name).trim();
+  const ready = who.length > 0;
   return (
     <View style={styles.card}>
       {planterName ? (
@@ -40,7 +41,7 @@ export function ConsentDecisionStep({
         />
       )}
       <Text style={styles.question}>
-        {ready ? t('consent.decisionQuestion', { name: name.trim() }) : t('consent.decisionPending')}
+        {ready ? t('consent.decisionQuestion', { name: who }) : t('consent.decisionPending')}
       </Text>
       <View style={styles.row}>
         <View style={styles.choice}>

@@ -39,7 +39,8 @@ import { haptics } from '../../src/utils/haptics';
 import { mappingStatusLabel } from '../../src/mapping/labels';
 import type { MapFeature } from '../../src/mapping/mapFeatures';
 import { formatPlantationPosition, type PlantationPosition } from '../../src/mapping/plantationPosition';
-import { takeCurrentPosition, weakPositionMessage } from '../../src/mapping/takeCurrentPosition';
+import { takeCurrentPosition } from '../../src/mapping/takeCurrentPosition';
+import { WeakPositionSheet } from '../../src/components/mapping/WeakPositionSheet';
 import { useMappingSettings } from '../../src/mapping/useMappingSettings';
 
 export default function PlanteurDetailScreen() {
@@ -109,6 +110,22 @@ export default function PlanteurDetailScreen() {
   const showHouseholdError = (e: unknown) =>
     Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec de l’enregistrement de la position.');
 
+  /** Medium-accuracy reading waiting for the agent's choice (retry or keep). */
+  const [weakHome, setWeakHome] = useState<PlantationPosition | null>(null);
+  const [savingWeakHome, setSavingWeakHome] = useState(false);
+  const keepWeakHome = async () => {
+    if (!weakHome) return;
+    setSavingWeakHome(true);
+    try {
+      await saveHousehold(weakHome);
+      setWeakHome(null);
+    } catch (e: unknown) {
+      showHouseholdError(e);
+    } finally {
+      setSavingWeakHome(false);
+    }
+  };
+
   /** « Emplacement du ménage »: the agent stands at the household, one tap records where it is. */
   const takeHouseholdPosition = async () => {
     if (!planteur || locatingHome) return;
@@ -120,10 +137,7 @@ export default function PlanteurDetailScreen() {
         return;
       }
       if (res.weak) {
-        Alert.alert('Précision moyenne', weakPositionMessage(res.position.accuracyM), [
-          { text: 'Réessayer', style: 'cancel' },
-          { text: 'Enregistrer', onPress: () => void saveHousehold(res.position).catch(showHouseholdError) },
-        ]);
+        setWeakHome(res.position);
         return;
       }
       await saveHousehold(res.position);
@@ -398,6 +412,19 @@ export default function PlanteurDetailScreen() {
           </>
         )}
       </ScrollView>
+      <WeakPositionSheet
+        visible={weakHome != null}
+        place="Emplacement du ménage"
+        accuracyM={weakHome?.accuracyM ?? null}
+        settings={mappingSettings}
+        saving={savingWeakHome}
+        onClose={() => setWeakHome(null)}
+        onSave={() => void keepWeakHome()}
+        onRetry={() => {
+          setWeakHome(null);
+          void takeHouseholdPosition();
+        }}
+      />
     </AppScreen>
   );
 }

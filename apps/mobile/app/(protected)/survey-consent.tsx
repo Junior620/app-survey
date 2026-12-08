@@ -73,6 +73,8 @@ export default function SurveyConsentScreen() {
   const [name, setName] = useState('');
   /** Registered name of the planter: the planter is the respondent, so it is not typed again. */
   const [planterName, setPlanterName] = useState<string | null>(null);
+  /** Who answers: the registered planter when known, else the typed name. */
+  const respondent = (planterName || name).trim();
   /** Number registered with the planter, copied into the consent (no phone step any more). */
   const [planterPhone, setPlanterPhone] = useState<string | null>(null);
   const [respondentStatus, setRespondentStatus] = useState<RespondentPhoneStatus | null>(null);
@@ -228,7 +230,7 @@ export default function SurveyConsentScreen() {
     setBusy(true);
     try {
       const saved = await patchConsent(identity(), {
-        respondentName: name.trim(),
+        respondentName: respondent,
         status: 'declined',
         confirmDecline: record?.status === 'accepted',
       });
@@ -242,7 +244,7 @@ export default function SurveyConsentScreen() {
   };
 
   const onNo = () => {
-    if (!name.trim() || busy) return;
+    if (!respondent || busy) return;
     if (record?.status === 'accepted') {
       Alert.alert(t('consent.changeTitle'), t('consent.changeBody'), [
         { text: t('consent.changeCancel'), style: 'cancel' },
@@ -254,11 +256,11 @@ export default function SurveyConsentScreen() {
   };
 
   const onYes = async () => {
-    if (!name.trim() || busy || !params.planteurId) return;
+    if (!respondent || busy || !params.planteurId) return;
     setBusy(true);
     try {
       const saved = await patchConsent(identity(), {
-        respondentName: name.trim(),
+        respondentName: respondent,
         status: 'accepted',
         presentedConfirmed: true,
         ...(planterPhone && !CONSENT_POLICY.requiresContactStep
@@ -441,7 +443,7 @@ export default function SurveyConsentScreen() {
           ) : null}
           {step === 'contact' ? (
             <ContactInformationStep
-              respondentName={name.trim()}
+              respondentName={respondent}
               respondentStatus={respondentStatus}
               respondentPhone={respondentPhone}
               otherStatus={otherStatus}
@@ -476,7 +478,7 @@ export default function SurveyConsentScreen() {
           ) : null}
           {step === 'recap' ? (
             <ConsentReviewStep
-              respondentName={name.trim()}
+              respondentName={respondent}
               onStart={startSurvey}
               startLabel={planterMode ? t('consent.finishPlanter') : undefined}
               busy={busy}
