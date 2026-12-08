@@ -1,7 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Alert, ActivityIndicator, Image, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import * as Location from 'expo-location';
 import {
   AppScreen,
   AppHeader,
@@ -43,41 +42,10 @@ import {
   mappingStatusLabel,
 } from '../../src/mapping/labels';
 import { openRing, type LngLat } from '../../src/mapping/geometry';
-import { accuracyLevel } from '../../src/mapping/mappingSettings';
+import { takeCurrentPosition, weakPositionMessage } from '../../src/mapping/takeCurrentPosition';
 import { useMappingSettings } from '../../src/mapping/useMappingSettings';
 import { formatPlantationPosition, type PlantationPosition } from '../../src/mapping/plantationPosition';
 
-/** Listens to the GPS a few seconds and keeps the most precise reading (stops early once excellent). */
-async function readBestPosition(
-  goodEnoughM: number,
-  maxMs = 8000
-): Promise<Location.LocationObject | null> {
-  let best: Location.LocationObject | null = null;
-  let sub: Location.LocationSubscription | null = null;
-  await new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, maxMs);
-    Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
-      (loc) => {
-        const acc = loc.coords.accuracy ?? Number.POSITIVE_INFINITY;
-        if (!best || acc < (best.coords.accuracy ?? Number.POSITIVE_INFINITY)) best = loc;
-        if (acc <= goodEnoughM) {
-          clearTimeout(timer);
-          resolve();
-        }
-      }
-    )
-      .then((s) => {
-        sub = s;
-      })
-      .catch(() => {
-        clearTimeout(timer);
-        resolve();
-      });
-  });
-  (sub as Location.LocationSubscription | null)?.remove();
-  return best;
-}
 
 export default function ParcelleFormScreen() {
   const router = useRouter();
@@ -323,54 +291,19 @@ export default function ParcelleFormScreen() {
     if (!params.parcelleId || locating) return;
     setLocating(true);
     try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('Permission refusée', 'Autorisez la localisation pour prendre la position de la plantation.');
+      const res = await takeCurrentPosition(mappingSettings);
+      if (!res.ok) {
+        Alert.alert(res.title, res.message);
         return;
       }
-      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) {
-        Alert.alert('GPS désactivé', 'Activez la localisation du téléphone, puis réessayez.');
+      if (res.weak) {
+        Alert.alert('Précision moyenne', weakPositionMessage(res.position.accuracyM), [
+          { text: 'Réessayer', style: 'cancel' },
+          { text: 'Enregistrer', onPress: () => void savePosition(res.position).catch(showSaveError) },
+        ]);
         return;
       }
-      const loc = await readBestPosition(mappingSettings.accuracyExcellentM);
-      if (!loc) {
-        Alert.alert('Pas de signal GPS', 'Placez-vous à découvert, loin des toits, puis réessayez.');
-        return;
-      }
-      if (loc.mocked && !mappingSettings.allowExternalGnss) {
-        Alert.alert('Position refusée', 'Le téléphone donne une position fictive. Désactivez l’application de fausse position.');
-        return;
-      }
-      const accuracyM = loc.coords.accuracy != null ? Math.round(loc.coords.accuracy) : null;
-      const pos: PlantationPosition = {
-        lat: loc.coords.latitude,
-        lng: loc.coords.longitude,
-        accuracyM,
-        altitude: loc.coords.altitude ?? null,
-        capturedAt: new Date(loc.timestamp || Date.now()).toISOString(),
-      };
-      const level = accuracyLevel(accuracyM, mappingSettings);
-      if (level === 'blocked') {
-        Alert.alert(
-          'Précision trop faible',
-          `Le GPS est précis à ${accuracyM} m seulement. Mettez-vous à découvert et réessayez.`
-        );
-        return;
-      }
-      if (level === 'weak' || level === 'unknown') {
-        Alert.alert(
-          'Précision moyenne',
-          accuracyM != null
-            ? `Le GPS est précis à ${accuracyM} m. Enregistrer quand même cette position ?`
-            : 'La précision du GPS est inconnue. Enregistrer quand même cette position ?',
-          [
-            { text: 'Réessayer', style: 'cancel' },
-            { text: 'Enregistrer', onPress: () => void savePosition(pos).catch(showSaveError) },
-          ]
-        );
-        return;
-      }
-      await savePosition(pos);
+      await savePosition(res.position);
     } catch (e: unknown) {
       showSaveError(e);
     } finally {

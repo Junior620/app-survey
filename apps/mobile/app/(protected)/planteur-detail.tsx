@@ -28,6 +28,7 @@ import {
   getPlanteurDependencies,
   listMapFeatures,
   listParcellesForPlanteur,
+  saveMapFeature,
   type ParcelleListItem,
   type PlanteurDetail,
 } from '../../src/data';
@@ -37,6 +38,9 @@ import type { ConsentStep } from '../../src/survey/consentPolicy';
 import { haptics } from '../../src/utils/haptics';
 import { mappingStatusLabel } from '../../src/mapping/labels';
 import { mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
+import { formatPlantationPosition, type PlantationPosition } from '../../src/mapping/plantationPosition';
+import { takeCurrentPosition, weakPositionMessage } from '../../src/mapping/takeCurrentPosition';
+import { useMappingSettings } from '../../src/mapping/useMappingSettings';
 
 export default function PlanteurDetailScreen() {
   const { t } = useTranslation();
@@ -53,6 +57,8 @@ export default function PlanteurDetailScreen() {
   const [features, setFeatures] = useState<MapFeature[]>([]);
   const [loading, setLoading] = useState(true);
   const [consentStep, setConsentStep] = useState<ConsentStep | null>(null);
+  const [locatingHome, setLocatingHome] = useState(false);
+  const mappingSettings = useMappingSettings();
 
   const load = useCallback(async () => {
     if (!planteurId) return;
@@ -72,6 +78,73 @@ export default function PlanteurDetailScreen() {
       load();
     }, [load])
   );
+
+  /** The household is the planter's « maison » landmark: one per planter, kept on the site map. */
+  const household = features.find((f) => f.featureType === 'maison') ?? null;
+  const householdPoint =
+    household?.geometry.type === 'Point'
+      ? { lng: household.geometry.coordinates[0], lat: household.geometry.coordinates[1] }
+      : null;
+
+  const saveHousehold = async (pos: PlantationPosition) => {
+    if (!planteur) return;
+    await saveMapFeature(
+      accountId,
+      {
+        siteId: planteur.siteId,
+        planteurId: planteur.id,
+        featureType: 'maison',
+        label: household?.label || 'Ménage',
+        geometry: { type: 'Point', coordinates: [pos.lng, pos.lat] },
+        accuracyM: pos.accuracyM,
+        altitudeM: pos.altitude,
+        capturedAt: pos.capturedAt,
+      },
+      household?.id
+    );
+    haptics.notificationSuccess();
+    setFeatures(await listMapFeatures({ planteurId: planteur.id }).catch(() => []));
+  };
+
+  const showHouseholdError = (e: unknown) =>
+    Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec de l’enregistrement de la position.');
+
+  /** « Emplacement du ménage »: the agent stands at the household, one tap records where it is. */
+  const takeHouseholdPosition = async () => {
+    if (!planteur || locatingHome) return;
+    setLocatingHome(true);
+    try {
+      const res = await takeCurrentPosition(mappingSettings);
+      if (!res.ok) {
+        Alert.alert(res.title, res.message);
+        return;
+      }
+      if (res.weak) {
+        Alert.alert('Précision moyenne', weakPositionMessage(res.position.accuracyM), [
+          { text: 'Réessayer', style: 'cancel' },
+          { text: 'Enregistrer', onPress: () => void saveHousehold(res.position).catch(showHouseholdError) },
+        ]);
+        return;
+      }
+      await saveHousehold(res.position);
+    } catch (e: unknown) {
+      showHouseholdError(e);
+    } finally {
+      setLocatingHome(false);
+    }
+  };
+
+  const onHouseholdPress = () => {
+    haptics.selection();
+    if (!household) {
+      void takeHouseholdPosition();
+      return;
+    }
+    Alert.alert('Emplacement du ménage', 'Vous êtes au ménage ? La nouvelle position remplacera l’ancienne.', [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Prendre ma position ici', onPress: () => void takeHouseholdPosition() },
+    ]);
+  };
 
   const onArchive = async () => {
     if (!planteurId) return;
@@ -195,6 +268,39 @@ export default function PlanteurDetailScreen() {
               </Pressable>
             ) : null}
 
+            {planteur.status === 'active' || household ? (
+              <Pressable
+                style={styles.hubRow}
+                disabled={planteur.status !== 'active' || locatingHome}
+                accessibilityRole="button"
+                accessibilityLabel="Emplacement du ménage"
+                onPress={onHouseholdPress}
+              >
+                {locatingHome ? (
+                  <ActivityIndicator color={colors.vert} />
+                ) : (
+                  <SemanticIcon
+                    name={householdPoint ? 'success' : 'map'}
+                    size={22}
+                    color={householdPoint ? colors.succes : colors.vert}
+                  />
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.hubTitle}>Emplacement du ménage</Text>
+                  <Text style={styles.meta}>
+                    {locatingHome
+                      ? 'Recherche du GPS…'
+                      : householdPoint
+                        ? `${formatPlantationPosition(householdPoint)}${
+                            household?.accuracyM != null ? ` · ${household.accuracyM} m` : ''
+                          }`
+                        : 'À relever : touchez ici une fois au ménage'}
+                  </Text>
+                </View>
+                <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+              </Pressable>
+            ) : null}
+
             <Pressable
               style={styles.hubRow}
               accessibilityRole="button"
@@ -296,12 +402,12 @@ export default function PlanteurDetailScreen() {
                 </Pressable>
               ) : null}
             </View>
-            {features.length === 0 ? (
+            {features.filter((f) => f.id !== household?.id).length === 0 ? (
               <Text style={styles.hint}>
-                Aucun repère. Relevez la maison du planteur, l’entrée de la plantation, un point d’eau ou une piste.
+                Aucun repère. Relevez l’entrée de la plantation, un point d’eau ou une piste.
               </Text>
             ) : (
-              features.map((f) => {
+              features.filter((f) => f.id !== household?.id).map((f) => {
                 const info = mapFeatureTypeInfo(f.featureType);
                 return (
                   <Pressable
