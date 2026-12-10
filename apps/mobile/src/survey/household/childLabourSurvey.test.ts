@@ -61,7 +61,7 @@ describe('travail des enfants', () => {
     assert.equal(child.questionnaireId, CHILD_LABOUR_QUESTIONNAIRE_ID);
     assert.equal(child.category, 'protection_enfant');
     assert.equal(child.requiresRoster?.rosterKey, 'hh_roster');
-    for (const key of ['cl_parents', 'cl_school_now', 'cl_act_7d', 'cl_hazard_12m', 'cl_start_age', 'cl_wb_mood', 'cl_injury', 'cl_division']) {
+    for (const key of ['cl_parents', 'cl_school_now', 'cl_act_7d', 'cl_hazard_12m', 'cl_start_age', 'cl_injury', 'cl_division']) {
       assert.ok(findQuestion(child, key), key);
     }
     // A13 à A15 (prénom, sexe, âge) viennent du ménage : pas reposés.
@@ -176,18 +176,15 @@ describe('travail des enfants', () => {
     assert.deepEqual(missing.map((item) => [item.questionKey, item.ruleId, item.evaluation]), []);
   });
 
-  it('ménage : « Oui » sans enfant listé bloque, « Non » avec un enfant avertit', () => {
-    const question = findQuestion(household, 'has_children');
-    assert.ok(question);
-    let home = seedPlanterRespondent(emptyResponseTree(), 'Yao Kouassi');
-    home = applyAnswer(household, home, member(PLANTER_ROW_ID), 'age', 45);
-    home = applyAnswer(household, home, root, 'respondent', PLANTER_ROW_ID);
-    home = applyAnswer(household, home, root, 'has_children', '01');
-    assert.equal(collectUserFacing(household, home, root, question, 'validationRules', 'fr').length, 1);
+  it('ménage version 7 : seuls les enfants sont listés et repris', () => {
+    let home = applyAnswer(household, emptyResponseTree(), root, 'children_nr', 2);
     home = addRosterRow(home, 'hh_roster', 'm-awa', 'Awa');
+    home = addRosterRow(home, 'hh_roster', 'm-ali', 'Ali');
     home = applyAnswer(household, home, member('m-awa'), 'age', 12);
-    assert.equal(collectUserFacing(household, home, root, question, 'validationRules', 'fr').length, 0);
-    home = applyAnswer(household, home, root, 'has_children', '00');
-    assert.equal(collectUserFacing(household, home, root, question, 'warningRules', 'fr').length, 1);
+    home = applyAnswer(household, home, member('m-ali'), 'age', 3);
+    const active = (tree: ResponseTree) =>
+      rosterRows(tree, root, 'hh_roster').filter((row) => row.activity.active).map((row) => row.rowId);
+    assert.deepEqual(active(alignChildLabourRoster(emptyResponseTree(), home)), ['m-awa', 'm-ali']);
+    assert.deepEqual(active(alignSchoolChildrenRoster(emptyResponseTree(), home)), ['m-awa']);
   });
 });

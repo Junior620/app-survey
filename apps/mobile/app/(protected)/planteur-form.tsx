@@ -9,6 +9,7 @@ import {
   SecondaryButton,
   FormTextField,
   KeyboardAwareScrollView,
+  DropdownSelect,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { SignaturePad, type SignaturePadHandle } from '../../src/components/consent/SignaturePad';
@@ -47,6 +48,15 @@ function parseAge(raw: string): number | null {
   return Number.isInteger(n) && n >= 10 && n <= 110 ? n : null;
 }
 
+/** Year of birth giving an age between 10 and 110, or null. */
+function parseBirthYear(raw: string): number | null {
+  const t = raw.trim();
+  if (!/^\d{4}$/.test(t)) return null;
+  const year = Number(t);
+  const age = new Date().getFullYear() - year;
+  return age >= 10 && age <= 110 ? year : null;
+}
+
 export default function PlanteurFormScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ siteId?: string; planteurId?: string; mode?: string }>();
@@ -57,6 +67,9 @@ export default function PlanteurFormScreen() {
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const accountId = user?.id || profile?.id || 'local-account';
+  /** The planter code is made automatically; only the admin sees and changes it. */
+  const isAdmin = (profile?.role || user?.role) === 'ADMIN';
+  const siteCodeRef = useRef('');
   const siteIdParam = params.siteId || currentSiteId;
 
   const [secteurs, setSecteurs] = useState<SecteurListItem[]>([]);
@@ -69,6 +82,9 @@ export default function PlanteurFormScreen() {
   const [nom, setNom] = useState('');
   const [prenoms, setPrenoms] = useState('');
   const [telephone, setTelephone] = useState('');
+  const [cni, setCni] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [village, setVillage] = useState('');
   /** Asked here once; the household surveys reuse them for the planter. */
   const [age, setAge] = useState('');
   const [niveau, setNiveau] = useState<string | null>(null);
@@ -102,6 +118,9 @@ export default function PlanteurFormScreen() {
       nom,
       prenoms,
       telephone,
+      cni,
+      birthYear,
+      village,
       age,
       niveau,
       secteurId,
@@ -144,6 +163,9 @@ export default function PlanteurFormScreen() {
             setNom(p.nom);
             setPrenoms(p.prenoms);
             setTelephone(p.telephone || '');
+            setCni(p.idDocumentNumber || '');
+            setBirthYear(p.anneeNaissance != null ? String(p.anneeNaissance) : '');
+            setVillage(p.villageNom || '');
             setAge(p.age != null ? String(p.age) : '');
             setNiveau(p.niveauScolarite);
             setAlreadySigned(await hasPlanterSignature(p.id).catch(() => false));
@@ -168,6 +190,9 @@ export default function PlanteurFormScreen() {
               nom: p.nom,
               prenoms: p.prenoms,
               telephone: p.telephone || '',
+              cni: p.idDocumentNumber || '',
+              birthYear: p.anneeNaissance != null ? String(p.anneeNaissance) : '',
+              village: p.villageNom || '',
               age: p.age != null ? String(p.age) : '',
               niveau: p.niveauScolarite,
               secteurId: p.secteurId,
@@ -188,7 +213,8 @@ export default function PlanteurFormScreen() {
             listSiteCooperatives(siteIdParam),
           ]);
           if (!alive) return;
-          // The code is proposed once (site code + next number); the agent can still change it.
+          siteCodeRef.current = site?.code ?? '';
+          // The code is made once (site code + next number); only the admin can change it.
           let suggestedCode = code;
           if (!codeSuggested.current) {
             suggestedCode = await suggestPlanteurCode(site?.code ?? '').catch(() => '');
@@ -216,6 +242,9 @@ export default function PlanteurFormScreen() {
               nom: '',
               prenoms: '',
               telephone: '',
+              cni: '',
+              birthYear: '',
+              village: '',
               age: '',
               niveau: null,
               secteurId: defaultSecteur,
@@ -239,10 +268,10 @@ export default function PlanteurFormScreen() {
     }, [accountId, isEdit, params.planteurId, siteIdParam, currentCooperativeId])
   );
 
-  const checkDupes = async () => {
+  const checkDupes = async (planterCode: string) => {
     const d = await findPlanteurDuplicates(
       accountId,
-      { code, nom, prenoms, telephone: telephone || null },
+      { code: planterCode, nom, prenoms, telephone: telephone || null },
       isEdit ? params.planteurId : undefined
     );
     setDupes(d);
@@ -254,8 +283,27 @@ export default function PlanteurFormScreen() {
       Alert.alert('Site requis', 'Ouvrez un site et choisissez un secteur.');
       return;
     }
-    if (!code.trim() || !nom.trim()) {
-      Alert.alert('Champs requis', 'Le code et le nom sont obligatoires.');
+    if (!nom.trim()) {
+      Alert.alert('Champ requis', 'Le nom est obligatoire.');
+      return;
+    }
+    let finalCode = code.trim();
+    if (!finalCode && !isEdit) {
+      // The agent does not see the code: make it now if it could not be made at opening.
+      finalCode = await suggestPlanteurCode(siteCodeRef.current).catch(() => '');
+      setCode(finalCode);
+    }
+    if (!finalCode) {
+      Alert.alert('Code planteur', 'Le code du planteur n’a pas pu être créé. Réessayez.');
+      return;
+    }
+    const yearValue = parseBirthYear(birthYear);
+    if (birthYear.trim() && yearValue == null) {
+      Alert.alert('Année invalide', 'Saisissez l’année de naissance sur 4 chiffres, par exemple 1978.');
+      return;
+    }
+    if (!isEdit && (yearValue == null || !village.trim())) {
+      Alert.alert('Champs requis', 'Indiquez l’année de naissance et le village du planteur.');
       return;
     }
     const ageValue = parseAge(age);
@@ -272,19 +320,19 @@ export default function PlanteurFormScreen() {
       Alert.alert('Coopérative requise', 'Choisissez la coopérative du planteur.');
       return;
     }
-    const d = await checkDupes();
+    const d = await checkDupes(finalCode);
     if (d.length > 0) {
       Alert.alert(
         'Doublons possibles',
         `${d.length} fiche(s) similaire(s) trouvée(s). Aucune fusion automatique. Continuer quand même ?`,
         [
           { text: 'Annuler', style: 'cancel' },
-          { text: 'Enregistrer quand même', onPress: () => doSave() },
+          { text: 'Enregistrer quand même', onPress: () => doSave(finalCode) },
         ]
       );
       return;
     }
-    await doSave();
+    await doSave(finalCode);
   };
 
   const saveSignatureFor = async (planteurId: string) => {
@@ -305,13 +353,19 @@ export default function PlanteurFormScreen() {
     setPhotoUri(result.assets[0].uri);
   };
 
-  const doSave = async () => {
+  const doSave = async (planterCode: string) => {
     if (!siteId || !secteurId) return;
+    const extra = {
+      idDocumentNumber: cni.trim() || null,
+      anneeNaissance: parseBirthYear(birthYear),
+      villageNom: village.trim() || null,
+    };
     setSaving(true);
     try {
       if (isEdit && params.planteurId) {
         await updatePlanteur(accountId, params.planteurId, {
-          code,
+          ...extra,
+          code: planterCode,
           nom,
           prenoms,
           telephone: telephone || null,
@@ -332,7 +386,8 @@ export default function PlanteurFormScreen() {
         ]);
       } else {
         const p = await createPlanteur(accountId, {
-          code,
+          ...extra,
+          code: planterCode,
           nom,
           prenoms,
           telephone: telephone || null,
@@ -350,7 +405,7 @@ export default function PlanteurFormScreen() {
           await createParcelle(accountId, {
             planteurId: p.id,
             siteId,
-            code: makeParcelleCode(code, i),
+            code: makeParcelleCode(planterCode, i),
             name: makeParcelleName(i),
             superficieDeclareeHa: Number.isFinite(value) ? value : null,
           });
@@ -411,14 +466,16 @@ export default function PlanteurFormScreen() {
               </>
             ) : null}
 
-            <FormTextField
-              label="Code planteur"
-              value={code}
-              onChangeText={setCode}
-              required
-              autoCapitalize="characters"
-              returnKeyType="next"
-            />
+            {isAdmin ? (
+              <FormTextField
+                label="Code planteur"
+                value={code}
+                onChangeText={setCode}
+                required
+                autoCapitalize="characters"
+                returnKeyType="next"
+              />
+            ) : null}
             <FormTextField
               label="Nom"
               value={nom}
@@ -435,13 +492,20 @@ export default function PlanteurFormScreen() {
               autoComplete="given-name"
             />
             <FormTextField
-              label="Téléphone"
-              value={telephone}
-              onChangeText={setTelephone}
-              keyboardType="phone-pad"
-              returnKeyType="done"
+              label="Année de naissance"
+              value={birthYear}
+              onChangeText={(t) => {
+                const digits = t.replace(/[^0-9]/g, '');
+                setBirthYear(digits);
+                // The age follows the year of birth; it can still be corrected.
+                const year = parseBirthYear(digits);
+                if (year != null) setAge(String(new Date().getFullYear() - year));
+              }}
+              keyboardType="number-pad"
+              required={!isEdit}
+              maxLength={4}
+              placeholder="ex. 1978"
             />
-
             <FormTextField
               label="Âge (ans)"
               value={age}
@@ -450,20 +514,38 @@ export default function PlanteurFormScreen() {
               required={!isEdit}
               maxLength={3}
             />
+            <FormTextField
+              label="Village"
+              value={village}
+              onChangeText={setVillage}
+              required={!isEdit}
+              returnKeyType="next"
+              autoCapitalize="words"
+            />
+            <FormTextField
+              label="Téléphone (facultatif)"
+              value={telephone}
+              onChangeText={setTelephone}
+              keyboardType="phone-pad"
+              returnKeyType="next"
+            />
+            <FormTextField
+              label="Numéro de CNI (facultatif)"
+              value={cni}
+              onChangeText={setCni}
+              autoCapitalize="characters"
+              returnKeyType="done"
+            />
 
             <Text style={styles.label}>Niveau de scolarité{isEdit ? '' : ' *'}</Text>
             <View style={styles.levels}>
-              {PLANTER_EDUCATION_LEVELS.map((l) => (
-                <Pressable
-                  key={l.code}
-                  onPress={() => setNiveau(l.code)}
-                  style={[styles.level, niveau === l.code && styles.secteurOn]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: niveau === l.code }}
-                >
-                  <Text style={styles.secteurText}>{l.label}</Text>
-                </Pressable>
-              ))}
+              <DropdownSelect
+                title="Niveau de scolarité"
+                placeholder="Choisir le niveau"
+                value={niveau}
+                onSelect={setNiveau}
+                options={PLANTER_EDUCATION_LEVELS.map((l) => ({ value: l.code, label: l.label }))}
+              />
             </View>
 
             <Text style={styles.label}>Secteur *</Text>
@@ -630,16 +712,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.s,
     color: colors.texte,
   },
-  levels: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.s },
-  level: {
-    paddingHorizontal: spacing.s,
-    minHeight: 44,
-    justifyContent: 'center',
-    borderRadius: radius.s,
-    borderWidth: 1,
-    borderColor: colors.bordure,
-    backgroundColor: colors.blanc,
-  },
+  levels: { marginBottom: spacing.s },
   parcelleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   parcelleBadge: {
     width: 44,

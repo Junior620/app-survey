@@ -3,7 +3,7 @@ import type { AppDatabase } from './db';
 import { runTransaction } from './sqliteQueue';
 
 /** Schema migrations only — never seed sample data here. */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 16;
 
 export async function runMigrations(db: AppDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -792,6 +792,20 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
         await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN niveau_scolarite TEXT`);
       }
       await tx.execAsync(`PRAGMA user_version = 15`);
+    });
+  }
+
+  if (version < 16) {
+    // Year of birth and village (typed) of the planter, asked when registering them.
+    await runTransaction(db, async (tx) => {
+      const cols = await tx.getAllAsync<{ name: string }>(`PRAGMA table_info(planteurs)`);
+      if (!cols.some((c) => c.name === 'annee_naissance')) {
+        await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN annee_naissance INTEGER`);
+      }
+      if (!cols.some((c) => c.name === 'village_nom')) {
+        await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN village_nom TEXT`);
+      }
+      await tx.execAsync(`PRAGMA user_version = 16`);
     });
   }
 }

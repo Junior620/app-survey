@@ -14,8 +14,8 @@ import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions'
  * numéro d'ordre, prénom, sexe et âge (A12 à A15) viennent de l'Enquête ménage.
  */
 export const CHILD_LABOUR_QUESTIONNAIRE_ID = 'protection-enfant-travail';
-/** Version 2: « Autre, précisez », details and modules E, G are optional. */
-export const CHILD_LABOUR_VERSION = 2;
+/** Version 3: module E (well-being) removed; « Autre, précisez », details and module G are optional. */
+export const CHILD_LABOUR_VERSION = 3;
 export const CHILD_LABOUR_TITLE = 'Travail des enfants';
 /** Members strictly under this age get a child block. */
 export const CHILD_MAX_AGE_EXCLUSIVE = 18;
@@ -113,14 +113,6 @@ const DAYS: Array<[string, string]> = [
   ['fri', 'Vendredi'],
   ['sat', 'Samedi'],
   ['sun', 'Dimanche'],
-];
-
-const WELLBEING: Array<[string, string]> = [
-  ['4', 'Tout le temps'],
-  ['3', 'Souvent'],
-  ['2', 'De temps en temps'],
-  ['1', 'Pas souvent'],
-  ['0', 'Jamais'],
 ];
 
 const NO_ANSWER = 'ATTENTION : Ne pas lire les réponses à l’enfant.';
@@ -384,24 +376,6 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
     }),
   ];
 
-  // ── E. Bien-être (WHO-5) ──
-  const e = 'cl-e';
-  const wellbeing = [
-    ['cl_wb_mood', 'E1. Je me suis senti(e) bien et de bonne humeur'],
-    ['cl_wb_calm', 'E2. Je me suis senti(e) calme et tranquille'],
-    ['cl_wb_energy', 'E3. Je me suis senti(e) plein(e) d’énergie et en bonne santé'],
-    ['cl_wb_rested', 'E4. Au matin, je me suis réveillé(e) en pleine forme'],
-    ['cl_wb_interest', 'E5. J’ai fait plein de choses qui m’intéressaient pendant la journée'],
-  ].map(([key, label], index) =>
-    q(e, key, 'single_choice', `Au cours des deux dernières semaines : ${label}`, {
-      help:
-        index === 0
-          ? 'Lisez : « Je vais dire une phrase. Pour chaque phrase, tu me diras si tu t’es senti(e) ainsi tout le temps, souvent, de temps en temps, pas souvent ou jamais. »'
-          : null,
-      options: opts(WELLBEING),
-    })
-  );
-
   // ── F. Blessures et douleurs ──
   const f = 'cl-f';
   const injured = all(not(has('cl_injury', 'M')), not(has('cl_injury', '9999')));
@@ -592,9 +566,8 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
             sections: [
               sub(b, 'B. Scolarisation', 2, schooling),
               sub(c, 'C. Activités de l’enfant', 3, activities),
-              sub(e, 'E. Bien-être de l’enfant', 4, wellbeing),
-              sub(f, 'F. Blessures et douleurs', 5, injuries),
-              sub(g, 'G. Apprentissage (lecture et calcul)', 6, learning),
+              sub(f, 'F. Blessures et douleurs', 4, injuries),
+              sub(g, 'G. Apprentissage (lecture et calcul)', 5, learning),
             ],
           },
         ],

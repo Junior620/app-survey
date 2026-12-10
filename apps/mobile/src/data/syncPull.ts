@@ -378,12 +378,18 @@ async function applyRemoteRow(
       await db.runAsync(
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
-          cooperative_id, site_cooperative_id, age, niveau_scolarite, status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          cooperative_id, site_cooperative_id, age, niveau_scolarite, annee_naissance, village_nom,
+          id_document_type, id_document_number, status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           code = excluded.code,
           age = COALESCE(excluded.age, planteurs.age),
           niveau_scolarite = COALESCE(excluded.niveau_scolarite, planteurs.niveau_scolarite),
+          annee_naissance = COALESCE(excluded.annee_naissance, planteurs.annee_naissance),
+          village_nom = COALESCE(excluded.village_nom, planteurs.village_nom),
+          id_document_type = COALESCE(excluded.id_document_type, planteurs.id_document_type),
+          id_document_number = COALESCE(excluded.id_document_number, planteurs.id_document_number),
+          telephone = COALESCE(excluded.telephone, planteurs.telephone),
           nom = excluded.nom,
           prenoms = excluded.prenoms,
           secteur_id = excluded.secteur_id,
@@ -406,6 +412,10 @@ async function applyRemoteRow(
           bind(payload.siteCooperativeId ?? payload.site_cooperative_id),
           bind(payload.age),
           bind(payload.niveauScolarite ?? payload.niveau_scolarite),
+          bind(payload.anneeNaissance ?? payload.annee_naissance),
+          bind(payload.villageNom ?? payload.village_nom),
+          bind(payload.idDocumentType ?? payload.id_document_type),
+          bind(payload.idDocumentNumber ?? payload.id_document_number),
           status,
           created,
           ts,

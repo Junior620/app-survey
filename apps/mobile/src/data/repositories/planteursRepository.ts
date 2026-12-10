@@ -19,6 +19,12 @@ export type PlanteurCreateInput = {
   age?: number | null;
   /** Education level code (see PLANTER_EDUCATION_LEVELS). */
   niveauScolarite?: string | null;
+  /** Year of birth, e.g. 1978. */
+  anneeNaissance?: number | null;
+  /** Village typed by the agent. */
+  villageNom?: string | null;
+  /** National identity card (CNI) number, optional. */
+  idDocumentNumber?: string | null;
 };
 
 export type PlanteurListItem = {
@@ -40,6 +46,8 @@ export type PlanteurDetail = PlanteurListItem & {
   idDocumentNumber: string | null;
   age: number | null;
   niveauScolarite: string | null;
+  anneeNaissance: number | null;
+  villageNom: string | null;
   createdAt: string;
   updatedAt: string;
   revision: number;
@@ -81,6 +89,8 @@ type PlanteurDbRow = {
   revision: number;
   age?: number | null;
   niveau_scolarite?: string | null;
+  annee_naissance?: number | null;
+  village_nom?: string | null;
 };
 
 type ParcelleDbRow = {
@@ -102,6 +112,11 @@ type ParcelleDbRow = {
   revision: number;
 };
 
+function cleanText(value: string | null | undefined): string | null {
+  const t = value?.trim();
+  return t ? t : null;
+}
+
 function mapPlanteur(row: PlanteurDbRow): PlanteurDetail {
   return {
     id: row.id,
@@ -118,6 +133,8 @@ function mapPlanteur(row: PlanteurDbRow): PlanteurDetail {
     idDocumentNumber: row.id_document_number,
     age: row.age ?? null,
     niveauScolarite: row.niveau_scolarite ?? null,
+    anneeNaissance: row.annee_naissance ?? null,
+    villageNom: row.village_nom ?? null,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -246,9 +263,15 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
     telephone: input.telephone ?? null,
     villageId: input.villageId ?? null,
     siteCooperativeId: input.siteCooperativeId ?? null,
-    idDocumentAvailability: input.idDocumentAvailability ?? 'not_collected',
+    idDocumentAvailability: cleanText(input.idDocumentNumber)
+      ? ('provided' as const)
+      : input.idDocumentAvailability ?? 'not_collected',
     age: input.age ?? null,
     niveauScolarite: input.niveauScolarite ?? null,
+    anneeNaissance: input.anneeNaissance ?? null,
+    villageNom: cleanText(input.villageNom),
+    idDocumentType: cleanText(input.idDocumentNumber) ? 'CNI' : null,
+    idDocumentNumber: cleanText(input.idDocumentNumber),
     status: 'active' as const,
     revision: 1,
     createdAt: ts,
@@ -261,8 +284,9 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
           cooperative_id, site_cooperative_id, id_document_type, id_document_number,
-          id_document_availability, age, niveau_scolarite, status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?, ?, ?, 'active', ?, ?, 1)`,
+          id_document_availability, age, niveau_scolarite, annee_naissance, village_nom,
+          status, created_at, updated_at, revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 1)`,
         [
           id,
           accountId,
@@ -274,9 +298,13 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
           input.secteurId,
           input.siteId,
           payload.siteCooperativeId,
+          payload.idDocumentType,
+          payload.idDocumentNumber,
           payload.idDocumentAvailability,
           payload.age,
           payload.niveauScolarite,
+          payload.anneeNaissance,
+          payload.villageNom,
           ts,
           ts,
         ]
@@ -308,6 +336,9 @@ export async function updatePlanteur(
     /** Omitted: the stored value is kept. */
     age?: number | null;
     niveauScolarite?: string | null;
+    anneeNaissance?: number | null;
+    villageNom?: string | null;
+    idDocumentNumber?: string | null;
   }
 ): Promise<PlanteurDetail> {
   const db = await getDatabase();
@@ -326,7 +357,11 @@ export async function updatePlanteur(
       }
 
       const revision = row.revision + 1;
-      const idAvail = input.idDocumentAvailability ?? row.id_document_availability;
+      const cni = input.idDocumentNumber === undefined ? row.id_document_number : cleanText(input.idDocumentNumber);
+      const idType = cni ? row.id_document_type || 'CNI' : null;
+      const idAvail = cni ? 'provided' : input.idDocumentAvailability ?? row.id_document_availability;
+      const anneeNaissance = input.anneeNaissance === undefined ? row.annee_naissance ?? null : input.anneeNaissance;
+      const villageNom = input.villageNom === undefined ? row.village_nom ?? null : cleanText(input.villageNom);
       const siteCoop =
         input.siteCooperativeId === undefined ? row.site_cooperative_id ?? null : input.siteCooperativeId;
       const age = input.age === undefined ? row.age ?? null : input.age;
@@ -334,6 +369,7 @@ export async function updatePlanteur(
       await tx.runAsync(
         `UPDATE planteurs SET code = ?, nom = ?, prenoms = ?, telephone = ?, secteur_id = ?,
          site_cooperative_id = ?, id_document_availability = ?, age = ?, niveau_scolarite = ?,
+         id_document_type = ?, id_document_number = ?, annee_naissance = ?, village_nom = ?,
          updated_at = ?, revision = ?
          WHERE id = ?`,
         [
@@ -346,6 +382,10 @@ export async function updatePlanteur(
           idAvail,
           age,
           niveau,
+          idType,
+          cni,
+          anneeNaissance,
+          villageNom,
           ts,
           revision,
           planteurId,
@@ -363,10 +403,12 @@ export async function updatePlanteur(
         siteCooperativeId: siteCoop,
         villageId: row.village_id,
         idDocumentAvailability: idAvail,
-        idDocumentType: row.id_document_type,
-        idDocumentNumber: row.id_document_number,
+        idDocumentType: idType,
+        idDocumentNumber: cni,
         age,
         niveauScolarite: niveau,
+        anneeNaissance,
+        villageNom,
         status: 'active',
         createdAt: row.created_at,
         updatedAt: ts,

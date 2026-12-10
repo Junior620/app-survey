@@ -53,6 +53,7 @@ import {
   HOUSEHOLD_QUESTIONNAIRE_ID,
   HOUSEHOLD_VERSION,
   PLANTER_SEEDED_VERSION,
+  CHILDREN_ONLY_VERSION,
 } from '../../src/survey/household/householdSurvey';
 import { CHILD_LABOUR_QUESTIONNAIRE_ID } from '../../src/survey/household/childLabourSurvey';
 import {
@@ -208,7 +209,13 @@ export default function SurveyRunScreen() {
                 .filter((row) => !responseCampaign || responseInCampaign(row, responseCampaign))
                 .map((row) => treeFromPayload(row.payload as Record<string, unknown>))
                 .find((tree): tree is ResponseTree => tree != null) ?? null;
-            const members = householdMembers(household);
+            const planter = await getPlanteurById(accountId, params.planteurId);
+            const members = householdMembers(
+              household,
+              planter
+                ? { name: `${planter.prenoms} ${planter.nom}`.trim() || planter.code, age: planter.age ?? null }
+                : null
+            );
             if (members.length) {
               shown = { ...def, externalRosters: { hh_roster: members } } as QuestionnaireDefinitionSnapshot;
             }
@@ -291,7 +298,8 @@ export default function SurveyRunScreen() {
             if (
               params.planteurId &&
               params.questionnaireId!.startsWith(HOUSEHOLD_QUESTIONNAIRE_ID) &&
-              def.versionNumber >= PLANTER_SEEDED_VERSION
+              def.versionNumber >= PLANTER_SEEDED_VERSION &&
+              def.versionNumber < CHILDREN_ONLY_VERSION
             ) {
               const planter = await getPlanteurById(accountId, params.planteurId);
               if (planter) {

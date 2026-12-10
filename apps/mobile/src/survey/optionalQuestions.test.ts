@@ -19,7 +19,7 @@ function questions(definition: QuestionnaireDefinitionSnapshot): Map<string, Que
 }
 
 const cases: Array<[string, QuestionnaireDefinitionSnapshot, readonly string[], string[]]> = [
-  ['ménage', buildHouseholdSnapshot(), OPTIONAL_QUESTIONS.household, ['hhlist', 'age', 'sex', 'relation', 'has_children', 'electricity']],
+  ['ménage', buildHouseholdSnapshot(), OPTIONAL_QUESTIONS.household, ['children_nr', 'hhlist', 'age', 'sex', 'child_school', 'electricity']],
   ['scolarisation', buildEducationSnapshot(), OPTIONAL_QUESTIONS.education, ['school_ever', 'school_now']],
   ['travail des enfants', buildChildLabourSnapshot(), OPTIONAL_QUESTIONS.childLabour, ['cl_parents', 'cl_school_now', 'cl_act_7d', 'cl_hazard_7d', 'cl_injury']],
   ['annuelle', buildAnnualExploitationSnapshot(), OPTIONAL_QUESTIONS.annual, ['parcels', 'crop', 'harvest', 'sell', 'value_sell', 'ofert_used']],

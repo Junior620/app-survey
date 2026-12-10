@@ -7,6 +7,7 @@ import {
   HOUSEHOLD_QUESTION_KEYS,
   HOUSEHOLD_QUESTIONNAIRE_ID,
   HOUSEHOLD_VERSION,
+  CHILDREN_ONLY_VERSION,
 } from './householdSurvey';
 import { collectHouseholdSignals } from './householdSignals';
 import { alignEducationRoster, selectHouseholdSource } from './householdLink';
@@ -14,7 +15,6 @@ import { PLANTER_ROW_ID, seedPlanterRespondent } from './planterRespondent';
 import { DISTANCE_RANGE_CODES } from '../distanceRanges';
 import {
   applyAnswer,
-  collectBlockingMessages,
   fillPlaceholders,
   collectDeveloperDiagnostics,
   collectUserFacing,
@@ -25,6 +25,7 @@ import {
   isExplicitUnknown,
   isShown,
   questionSelf,
+  walkQuestions,
 } from '../ruleEngine';
 import {
   addRosterRow,
@@ -57,10 +58,6 @@ function memberPath(rowId: string, rosterKey = 'hh_roster'): AnswerPath {
   return { level: 'nested', parcelId: null, rosterKey, rowId };
 }
 
-function shockPath(rowId: string): AnswerPath {
-  return { level: 'nested', parcelId: null, rosterKey: 'shock_roster', rowId };
-}
-
 function shown(
   definition: typeof household,
   tree: ResponseTree,
@@ -81,12 +78,12 @@ function warnings(tree: ResponseTree, key: string, path: AnswerPath): string[] {
 }
 
 describe('enquête ménage et travail des enfants', () => {
-  it('compte 50 questions ménage et 5 questions éducation', () => {
+  it('compte 26 questions ménage et 5 questions éducation', () => {
     const keys = [...HOUSEHOLD_QUESTION_KEYS];
-    assert.equal(keys.length, 50);
-    assert.equal(new Set(keys).size, 50);
+    assert.equal(keys.length, 26);
+    assert.equal(new Set(keys).size, 26);
+    assert.deepEqual(walkQuestions(household.sections).map((question) => question.stableKey).sort(), [...keys].sort());
     assert.equal(EDUCATION_QUESTION_KEYS.length, 5);
-    assert.equal(keys.length + EDUCATION_QUESTION_KEYS.length, 55);
     assert.equal(household.versionNumber, HOUSEHOLD_VERSION);
     assert.equal(household.category, 'menage');
     assert.equal(education.category, 'protection_enfant');
@@ -96,6 +93,15 @@ describe('enquête ménage et travail des enfants', () => {
       assert.equal(findQuestion(household, key), null);
       assert.equal(findQuestion(education, key), null);
     }
+    // Version 7: removed on request.
+    for (const key of [
+      'respondent', 'has_children', 'relation', 'sick', 'sick_type', 'sick_treat', 'sick_treat_loc',
+      'house_access', 'inpmarket_trans', 'market_nr', 'market_km', 'market_cost', 'light_fuel',
+      'cook_fuel', 'cook_pay', 'cook_fuel_cost', 'water_pay', 'water_cost', 'poverty',
+      'pov_rent', 'pov_bills', 'pov_trans', 'shock', 'shock_income', 'shock_assets', 'coping',
+    ]) {
+      assert.equal(findQuestion(household, key), null, key);
+    }
     for (const key of ['sex', 'age', 'relation', 'coping', 'pov_school', 'pov_schoolsupp']) {
       assert.equal(findQuestion(education, key), null);
     }
@@ -104,148 +110,60 @@ describe('enquête ménage et travail des enfants', () => {
     assert.ok(String(findQuestion(education, 'school_now')?.label).includes('%schoolYear%'));
   });
 
-  it('1-4 roster, répondant et conservation des réponses', () => {
-    let tree = addRosterRow(emptyResponseTree(), 'hh_roster', 'm-1', 'Awa');
+  it('nombre d’enfants, puis prénom, âge, sexe et école de chaque enfant', () => {
+    const list = findQuestion(household, 'hhlist')!;
+    let tree = applyAnswer(household, emptyResponseTree(), root, 'children_nr', 0);
+    assert.equal(shown(household, tree, 'hhlist', root), false);
+    tree = applyAnswer(household, tree, root, 'children_nr', 2);
+    assert.equal(shown(household, tree, 'hhlist', root), true);
+    tree = addRosterRow(tree, 'hh_roster', 'm-1', 'Awa');
+    const errorsOf = (t: ResponseTree) => collectUserFacing(household, t, root, list, 'validationRules', 'fr');
+    assert.ok(errorsOf(tree).some((message) => message.includes('nombre d’enfants')));
     tree = addRosterRow(tree, 'hh_roster', 'm-2', 'Koffi');
-    assert.deepEqual(
-      rosterRows(tree, root, 'hh_roster').map((row) => row.rowId),
-      ['m-1', 'm-2']
+    assert.equal(errorsOf(tree).length, 0);
+    assert.equal(rosterRows(tree, root, 'hh_roster').length, 2);
+    const age = findQuestion(household, 'age')!;
+    tree = applyAnswer(household, tree, memberPath('m-1'), 'age', 18);
+    assert.ok(
+      collectUserFacing(household, tree, memberPath('m-1'), age, 'validationRules', 'fr').some((message) => message.includes('17 ans'))
     );
-    assert.equal(computedValue(household, tree, root, 'hhsize').status === 'value' && computedValue(household, tree, root, 'hhsize').status === 'value'
-      ? (computedValue(household, tree, root, 'hhsize') as { value: number }).value
-      : null, 2);
+    tree = applyAnswer(household, tree, memberPath('m-1'), 'age', 12);
+    assert.equal(collectUserFacing(household, tree, memberPath('m-1'), age, 'validationRules', 'fr').length, 0);
+    assert.equal(shown(household, tree, 'child_school', memberPath('m-1')), true);
+    assert.equal(
+      fillPlaceholders('%rostertitle% est-il/elle scolarisé(e) ?', household, tree, memberPath('m-2')),
+      'Koffi est-il/elle scolarisé(e) ?'
+    );
     tree = renameRosterRow(tree, 'hh_roster', 'm-1', 'Awa Marie');
     assert.equal(rosterRows(tree, root, 'hh_roster')[0]?.rowId, 'm-1');
-    assert.equal(rosterRows(tree, root, 'hh_roster')[0]?.sourceValue, 'Awa Marie');
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'age', 34);
     tree = setRosterRowActivity(tree, 'hh_roster', 'm-1', false);
     const removed = rosterRows(tree, root, 'hh_roster')[0];
-    assert.equal(removed?.activity.active, false);
     assert.equal(removed?.activity.reason, 'roster_source_removed');
-    assert.equal(removed?.answers.age?.value, 34);
-    tree = setRosterRowActivity(tree, 'hh_roster', 'm-1', true);
-    assert.equal(rosterRows(tree, root, 'hh_roster')[0]?.answers.age?.value, 34);
-    tree = applyAnswer(household, tree, root, 'respondent', 'm-1');
-    assert.equal(tree.answers.respondent?.value, 'm-1');
-    const named = addRosterRow(emptyResponseTree(), 'hh_roster', 'p-muzp90gx-x6k6qe', 'Soft');
-    assert.equal(
-      fillPlaceholders('Sexe de %rostertitle%', household, named, memberPath('p-muzp90gx-x6k6qe')),
-      'Sexe de Soft'
-    );
-    assert.equal(
-      fillPlaceholders('Quel âge a %rostertitle% ?', household, named, memberPath('p-muzp90gx-x6k6qe')),
-      'Quel âge a Soft ?'
-    );
-    const shock = addRosterRow(emptyResponseTree(), 'shock_roster', '001', '001');
-    const shockLabel = fillPlaceholders('après le %rostertitle%', household, shock, shockPath('001'));
-    assert.equal(shockLabel.includes('001'), false);
-    assert.match(shockLabel, /Maladie grave/);
+    assert.equal(removed?.answers.age?.value, 12);
+    assert.ok(CHILDREN_ONLY_VERSION <= HOUSEHOLD_VERSION);
   });
 
-  it('5-8 âge, répondant et lien avec le planteur (pas de chef de ménage)', () => {
+  it('services, logement et pauvreté : questions restantes toujours posées', () => {
     let tree = addRosterRow(emptyResponseTree(), 'hh_roster', 'm-1', 'Awa');
-    tree = addRosterRow(tree, 'hh_roster', 'm-2', 'Koffi');
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'age', 120);
-    assert.ok(warnings(tree, 'age', memberPath('m-1')).some((message) => message.includes('100')));
-    tree = applyAnswer(household, tree, root, 'respondent', 'm-2');
-    tree = applyAnswer(household, tree, memberPath('m-2'), 'age', 14);
-    assert.ok(warnings(tree, 'age', memberPath('m-2')).some((message) => message.includes('16')));
-    const relation = findQuestion(household, 'relation')!;
-    assert.match(String(relation.label), /avec le planteur/);
-    assert.equal(relation.options.some((option) => /chef/i.test(String(option.label))), false);
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'relation', '0003');
-    tree = applyAnswer(household, tree, memberPath('m-2'), 'relation', '0003');
-    assert.equal(
-      collectBlockingMessages(household, tree).some((message) => message.includes('chef de ménage')),
-      false
-    );
-    // The planter is the reference: his own kinship is not asked.
-    const planter = seedPlanterRespondent(emptyResponseTree(), 'Jean');
-    const atPlanter = memberPath(PLANTER_ROW_ID);
-    assert.equal(isShown(enablementOf(relation, contextFor(household, planter, atPlanter, null))), false);
-    assert.equal(isShown(enablementOf(relation, contextFor(household, tree, memberPath('m-1'), null))), true);
-  });
-
-  it('9-21 enablement santé, services, logement et pauvreté', () => {
-    let tree = addRosterRow(emptyResponseTree(), 'hh_roster', 'm-1', 'Awa');
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'sick', '00');
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'sick_type', ['001']);
-    assert.equal(rosterRows(tree, root, 'hh_roster')[0]?.answers.sick_type?.activity.active, false);
-    assert.equal(shown(household, tree, 'sick_treat', memberPath('m-1')), false);
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'sick', '01');
-    assert.equal(shown(household, tree, 'sick_type', memberPath('m-1')), true);
-    assert.equal(shown(household, tree, 'sick_treat', memberPath('m-1')), true);
-    tree = applyAnswer(household, tree, memberPath('m-1'), 'sick_treat', '01');
-    assert.equal(shown(household, tree, 'sick_treat_loc', memberPath('m-1')), true);
-    tree = applyAnswer(household, tree, root, 'house_access', '02');
     assert.equal(shown(household, tree, 'tarrroad_km', root), true);
-    tree = applyAnswer(household, tree, root, 'house_access', '01');
-    assert.equal(shown(household, tree, 'tarrroad_km', root), false);
-    tree = applyAnswer(household, tree, root, 'inpmarket_trans', '002');
     assert.equal(shown(household, tree, 'inpmarket_cost', root), true);
-    tree = applyAnswer(household, tree, root, 'inpmarket_trans', '004');
-    assert.equal(shown(household, tree, 'inpmarket_cost', root), false);
+    assert.equal(shown(household, tree, 'poverty_reason', root), true);
     const missing = collectDeveloperDiagnostics(household, tree).find(
       (item) => item.questionKey === 'primschool_cost' && item.ruleId === 'enablement'
     );
     assert.equal(missing?.evaluation.status, 'unresolved');
-    assert.equal(missing?.evaluation.status === 'unresolved' && missing.evaluation.dependency, 'primschool_trans');
     tree = applyAnswer(household, tree, root, 'secschool_trans', '004');
     assert.equal(shown(household, tree, 'secschool_cost', root), false);
     tree = applyAnswer(household, tree, root, 'secschool_trans', '001');
     assert.equal(shown(household, tree, 'secschool_cost', root), true);
-    tree = applyAnswer(household, tree, root, 'electricity', '00');
-    tree = applyAnswer(household, tree, root, 'light_fuel', '001');
-    const light = findQuestion(household, 'light_fuel');
-    assert.ok(light);
-    assert.ok(
-      collectUserFacing(household, tree, root, light, 'validationRules').some((message) => message.includes('électricité'))
-    );
     tree = applyAnswer(household, tree, root, 'electricity', '01');
     assert.equal(shown(household, tree, 'elec_cost', root), true);
-    tree = applyAnswer(household, tree, root, 'water_pay', '01');
-    assert.equal(shown(household, tree, 'water_cost', root), true);
-    tree = applyAnswer(household, tree, root, 'poverty', '0003');
-    assert.equal(shown(household, tree, 'poverty_reason', root), true);
-    tree = applyAnswer(household, tree, root, 'poverty', '0001');
-    assert.equal(shown(household, tree, 'poverty_reason', root), false);
-    tree = applyAnswer(household, tree, root, 'poverty', '0004');
+    tree = applyAnswer(household, tree, root, 'electricity', '00');
+    assert.equal(shown(household, tree, 'elec_cost', root), false);
     tree = applyAnswer(household, tree, root, 'poverty_reason', ['999']);
     assert.equal(shown(household, tree, 'povertyreas_oth', root), true);
-  });
-
-  it('22-28 chocs, coping, 9888 et catalogues incomplets', () => {
-    let tree = applyAnswer(household, emptyResponseTree(), root, 'shock', ['001', '002']);
-    assert.equal(rosterRows(tree, root, 'shock_roster').filter((row) => row.activity.active).length, 2);
-    tree = applyAnswer(household, tree, shockPath('001'), 'shock_income', '01');
-    tree = applyAnswer(household, tree, root, 'shock', ['002']);
-    const hidden = rosterRows(tree, root, 'shock_roster').find((row) => row.rowId === '001');
-    assert.equal(hidden?.activity.reason, 'roster_source_removed');
-    assert.equal(hidden?.answers.shock_income?.value, '01');
-    tree = applyAnswer(household, tree, root, 'shock', ['001', '002']);
-    assert.equal(rosterRows(tree, root, 'shock_roster').find((row) => row.rowId === '001')?.answers.shock_income?.value, '01');
-    tree = applyAnswer(household, tree, shockPath('001'), 'coping', ['000', '001']);
-    tree = applyAnswer(household, tree, shockPath('002'), 'coping', ['008']);
-    const coping = findQuestion(household, 'coping');
-    assert.ok(coping);
-    assert.ok(collectUserFacing(household, tree, shockPath('001'), coping, 'validationRules').some((message) => message.includes('aucune stratégie')));
-    tree = applyAnswer(household, tree, shockPath('001'), 'coping', ['000']);
-    assert.equal(collectUserFacing(household, tree, shockPath('001'), coping, 'validationRules').length, 0);
-    assert.deepEqual(rosterRows(tree, root, 'shock_roster').find((row) => row.rowId === '002')?.answers.coping?.value, ['008']);
     assert.equal(isExplicitUnknown(null), false);
     assert.equal(isExplicitUnknown(9888), true);
-    assert.equal(findQuestion(household, 'sick_type')?.options.length, 16);
-    assert.equal(findQuestion(household, 'shock')?.options.length, 16);
-    assert.equal(findQuestion(household, 'coping')?.options.length, 16);
-    assert.ok(household.reservations?.includes('HEALTH_OPTIONS_INCOMPLETE'));
-    assert.ok(household.reservations?.includes('SHOCK_OPTIONS_INCOMPLETE'));
-    assert.ok(household.reservations?.includes('COPING_OPTIONS_INCOMPLETE'));
-    const reviews = collectDeveloperDiagnostics(household, addRosterRow(tree, 'hh_roster', 'm-1', 'Awa'))
-      .filter((item) => item.evaluation.status === 'unresolved' && item.evaluation.reason === 'SOURCE_RULE_REVIEW_REQUIRED')
-      .map((item) => item.evaluation.status === 'unresolved' ? item.evaluation.dependency : '');
-    for (const dependency of ['relation.sexCoherence', 'relation.multipleSpouses', 'market_cost.enablement', 'light_fuel.optionFilter', 'cook_pay.W1']) {
-      assert.ok(reviews.includes(dependency), dependency);
-    }
   });
 
   it('29-37 éducation lit l’âge du ménage et n’invente pas de membre', () => {
@@ -289,23 +207,15 @@ describe('enquête ménage et travail des enfants', () => {
   });
 
   it('38-44 signaux non nominatifs et lecture sans copie', () => {
-    let tree = applyAnswer(household, emptyResponseTree(), root, 'shock', ['001']);
-    tree = applyAnswer(household, tree, shockPath('001'), 'coping', ['008', '009']);
-    tree = applyAnswer(household, tree, root, 'pov_school', '0001');
+    let tree = applyAnswer(household, emptyResponseTree(), root, 'pov_school', '0001');
     tree = applyAnswer(household, tree, root, 'pov_schoolsupp', '0001');
     const signals = collectHouseholdSignals(tree);
-    assert.ok(signals.some((item) => item.signalCode === 'CHILD_LABOUR_RISK_CHILD_UNDER_15_WORKING'));
-    assert.ok(signals.some((item) => item.signalCode === 'CHILD_LABOUR_RISK_SCHOOL_DROPOUT'));
     assert.ok(signals.some((item) => item.signalCode === 'CHILD_LABOUR_CONTEXT_SCHOOL_FEES_DIFFICULTY'));
     assert.ok(signals.some((item) => item.signalCode === 'CHILD_LABOUR_CONTEXT_SCHOOL_SUPPLIES_DIFFICULTY'));
     assert.ok(signals.every((item) => item.memberRowId === null && item.status === 'UNCLASSIFIED'));
-    assert.equal(signals.find((item) => item.signalCode.includes('WORKING'))?.sourceRowId, '001');
-    tree = applyAnswer(household, tree, shockPath('001'), 'coping', ['001']);
     tree = applyAnswer(household, tree, root, 'pov_school', '0000');
     tree = applyAnswer(household, tree, root, 'pov_schoolsupp', '0000');
-    const quiet = collectHouseholdSignals(tree);
-    assert.equal(quiet.some((item) => item.signalCode.includes('CHILD_LABOUR_RISK')), false);
-    assert.equal(quiet.some((item) => item.signalCode.includes('CONTEXT')), false);
+    assert.equal(collectHouseholdSignals(tree).length, 0);
     let home = addRosterRow(emptyResponseTree(), 'hh_roster', 'm-1', 'Awa');
     home = applyAnswer(household, home, memberPath('m-1'), 'age', 10);
     const edu = alignEducationRoster(emptyResponseTree(), home);
@@ -362,21 +272,14 @@ describe('enquête ménage et travail des enfants', () => {
   });
 });
 
-describe('planteur répondant et distances en plages', () => {
-  it('le planteur est en tête de liste et seul répondant possible', () => {
+describe('planteur et distances en plages', () => {
+  it('les anciennes versions mettent le planteur en tête de liste', () => {
     const seeded = seedPlanterRespondent(emptyResponseTree(), '  Awa Ndiaye ');
     const rows = rosterRows(seeded, root, 'hh_roster');
     assert.equal(rows[0]?.rowId, PLANTER_ROW_ID);
     assert.equal(rows[0]?.sourceValue, 'Awa Ndiaye');
-    assert.equal(seeded.answers.respondent?.value, PLANTER_ROW_ID);
-    const respondent = findQuestion(household, 'respondent')!;
-    const ok = collectUserFacing(household, seeded, root, respondent, 'validationRules', 'fr');
-    assert.equal(ok.length, 0);
-    let other = addRosterRow(seeded, 'hh_roster', 'm-2', 'Koffi');
-    other = applyAnswer(household, other, root, 'respondent', 'm-2');
-    // Another household member cannot answer in the planter's place.
-    const errors = collectUserFacing(household, other, root, respondent, 'validationRules', 'fr');
-    assert.ok(errors.some((message) => message.includes('planteur')));
+    // Version 7 lists only the children: no respondent question.
+    assert.equal(findQuestion(household, 'respondent'), null);
   });
 
   it('un brouillon déjà rempli n’est pas modifié', () => {
@@ -385,11 +288,10 @@ describe('planteur répondant et distances en plages', () => {
   });
 
   it('les distances du ménage sont des plages', () => {
-    for (const key of ['tarrroad_km', 'inpmarket_km', 'primschool_km', 'secschool_km', 'market_km']) {
+    for (const key of ['tarrroad_km', 'inpmarket_km', 'primschool_km', 'secschool_km']) {
       const question = findQuestion(household, key)!;
       assert.equal(question.type, 'single_choice', key);
       assert.deepEqual(question.options.map((option) => option.stableKey), DISTANCE_RANGE_CODES, key);
     }
-    assert.ok(household.versionNumber >= 4);
   });
 });

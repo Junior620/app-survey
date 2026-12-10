@@ -232,6 +232,11 @@ export default function PlanteurDetailScreen() {
               <Text style={styles.meta}>
                 {t('producerHub.phone')} : {planteur.telephone || '—'}
               </Text>
+              {planteur.villageNom ? <Text style={styles.meta}>Village : {planteur.villageNom}</Text> : null}
+              {planteur.anneeNaissance ? (
+                <Text style={styles.meta}>Année de naissance : {planteur.anneeNaissance}</Text>
+              ) : null}
+              {planteur.idDocumentNumber ? <Text style={styles.meta}>CNI : {planteur.idDocumentNumber}</Text> : null}
               <Text style={styles.meta}>
                 {t('producerHub.status')} : {planteur.status}
               </Text>

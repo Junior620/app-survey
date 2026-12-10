@@ -7,23 +7,15 @@ import type { QuestionnaireDefinitionSnapshot, SectionDefinition } from '@appsur
  */
 export const OPTIONAL_QUESTIONS = {
   household: [
-    'sick_treat_loc',
-    'inpmarket_trans',
     'inpmarket_cost',
     'primschool_cost',
     'secschool_trans',
     'secschool_cost',
-    'market_nr',
-    'market_cost',
     'elec_cost',
-    'cook_fuel_cost',
-    'water_cost',
     'decent_house',
     'poverty_reason',
     'povertyreas_oth',
     'min_inc',
-    'shock_income',
-    'shock_assets',
   ],
   education: ['edu_attain'],
   childLabour: [
@@ -55,12 +47,6 @@ export const OPTIONAL_QUESTIONS = {
     'cl_hours_sat',
     'cl_hours_sun',
     'cl_start_age',
-    // E: well-being
-    'cl_wb_mood',
-    'cl_wb_calm',
-    'cl_wb_energy',
-    'cl_wb_rested',
-    'cl_wb_interest',
     // F: details
     'cl_injury_times',
     'cl_injury_conseq',

@@ -133,7 +133,20 @@ export type HouseholdMember = { member_code: string; display_name: string; age: 
  * Active members of a household response, with their age, for questions whose options
  * are the household members. Without this the annual survey has nobody to offer.
  */
-export function householdMembers(household: ResponseTree | null): HouseholdMember[] {
+export function householdMembers(
+  household: ResponseTree | null,
+  planter?: { name: string; age: number | null } | null
+): HouseholdMember[] {
+  const listed = listedMembers(household);
+  // From household version 7 the roster lists only the children: the planter is added here.
+  if (!planter || listed.some((member) => member.member_code === PLANTER_ROW_ID)) return listed;
+  return [{ member_code: PLANTER_ROW_ID, display_name: planter.name, age: planter.age ?? UNKNOWN_AGE }, ...listed];
+}
+
+/** Age code « Ne sais pas »: still counts as an adult who can decide. */
+const UNKNOWN_AGE = 9888;
+
+function listedMembers(household: ResponseTree | null): HouseholdMember[] {
   if (!household) return [];
   return rosterRows(household, { level: 'root' }, 'hh_roster')
     .filter((row) => row.activity.active)
