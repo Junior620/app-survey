@@ -37,31 +37,6 @@ export default function PlusScreen() {
       onPress: () => nav.openSettings(),
     },
     {
-      id: 'visites',
-      title: t('surveys.title'),
-      subtitle: t('surveys.available'),
-      icon: 'visit',
-      available: true,
-      onPress: () => nav.openVisites(),
-    },
-    {
-      id: 'secteurs',
-      title: t('farmers.sector'),
-      subtitle: currentSiteId ? t('sites.modules') : t('sites.noSite'),
-      icon: 'map',
-      available: !!currentSiteId,
-      onPress: () =>
-        router.push(`/(protected)/secteurs?siteId=${currentSiteId}` as never),
-    },
-    {
-      id: 'formations',
-      title: t('training.title'),
-      subtitle: currentSiteId ? t('training.session') : t('sites.noSite'),
-      icon: 'school',
-      available: !!currentSiteId,
-      onPress: () => void nav.openFormations(currentSiteId),
-    },
-    {
       id: 'sync-file',
       title: t('sync.title'),
       subtitle: t('sync.subtitle'),
@@ -76,14 +51,6 @@ export default function PlusScreen() {
       icon: 'parcel',
       available: true,
       onPress: () => void nav.openMapping(currentSiteId, { origin: 'terrain' }),
-    },
-    {
-      id: 'onboarding-review',
-      title: t('onboarding.chooseLanguageTitle'),
-      subtitle: t('common.brand'),
-      icon: 'help',
-      available: true,
-      onPress: () => router.push('/(public)/s01-onboarding?review=1' as never),
     },
   ];
 

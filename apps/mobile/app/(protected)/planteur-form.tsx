@@ -59,6 +59,9 @@ function parseBirthYear(raw: string): number | null {
   return age >= 10 && age <= 110 ? year : null;
 }
 
+/** Highest plot count the form accepts (P1…P20). */
+const MAX_PARCELLES = 20;
+
 export default function PlanteurFormScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ siteId?: string; planteurId?: string; mode?: string }>();
@@ -94,7 +97,7 @@ export default function PlanteurFormScreen() {
     'not_collected'
   );
   /** Plots of a new planter, named P1, P2… by position: only the declared area is typed. */
-  const [parcelles, setParcelles] = useState<string[]>(['']);
+  const [parcelles, setParcelles] = useState<string[]>([]);
   const codeSuggested = useRef(false);
   const [dupes, setDupes] = useState<
     { code: string; nom: string; prenoms: string; match: string }[]
@@ -202,7 +205,7 @@ export default function PlanteurFormScreen() {
               secteurId: p.secteurId,
               siteCoopId: ownCoop,
               idAvail: (p.idDocumentAvailability as typeof idAvail) || 'not_collected',
-              parcelles: [''],
+              parcelles: [],
               inked: false,
               photoUri: null,
             });
@@ -254,7 +257,7 @@ export default function PlanteurFormScreen() {
               secteurId: defaultSecteur,
               siteCoopId: openedCoop,
               idAvail: 'not_collected',
-              parcelles: [''],
+              parcelles: [],
               inked: false,
               photoUri: null,
             });
@@ -594,9 +597,16 @@ export default function PlanteurFormScreen() {
             {!isEdit ? (
               <>
                 <Text style={styles.section}>Parcelles</Text>
-                {parcelles.length === 0 ? (
-                  <Text style={styles.hint}>Aucune parcelle. Touchez « + » pour en ajouter une.</Text>
-                ) : null}
+                <FormTextField
+                  label="Combien de parcelles avez-vous ?"
+                  value={parcelles.length > 0 ? String(parcelles.length) : ''}
+                  onChangeText={(t) => {
+                    const n = Math.min(MAX_PARCELLES, Math.max(0, parseInt(t.replace(/[^0-9]/g, ''), 10) || 0));
+                    // Keep the areas already typed; add or drop rows at the end.
+                    setParcelles((list) => Array.from({ length: n }, (_, j) => list[j] ?? ''));
+                  }}
+                  keyboardType="number-pad"
+                />
                 {parcelles.map((ha, i) => (
                   <View key={i} style={styles.parcelleRow}>
                     <View style={styles.parcelleBadge}>
@@ -604,31 +614,14 @@ export default function PlanteurFormScreen() {
                     </View>
                     <View style={styles.flex}>
                       <FormTextField
-                        label="Superficie estimée (ha)"
+                        label="Superficie (ha)"
                         value={ha}
                         onChangeText={(t) => setParcelles((list) => list.map((x, j) => (j === i ? t : x)))}
                         keyboardType="decimal-pad"
                       />
                     </View>
-                    <Pressable
-                      onPress={() => setParcelles((list) => list.filter((_, j) => j !== i))}
-                      style={styles.parcelleRemove}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Retirer la parcelle ${makeParcelleName(i)}`}
-                      hitSlop={8}
-                    >
-                      <Text style={styles.parcelleRemoveText}>✕</Text>
-                    </Pressable>
                   </View>
                 ))}
-                <Pressable
-                  onPress={() => setParcelles((list) => [...list, ''])}
-                  style={styles.addParcelle}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ajouter la parcelle ${makeParcelleName(parcelles.length)}`}
-                >
-                  <Text style={styles.addParcelleText}>+ Ajouter une parcelle ({makeParcelleName(parcelles.length)})</Text>
-                </Pressable>
               </>
             ) : null}
 
@@ -739,19 +732,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   parcelleBadgeText: { ...typography.presets.labelLarge, fontFamily: typography.fontFamily.bold, color: colors.vert },
-  parcelleRemove: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
-  parcelleRemoveText: { ...typography.presets.labelLarge, color: colors.attention },
-  addParcelle: {
-    minHeight: 48,
-    borderRadius: radius.s,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.vert,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.s,
-  },
-  addParcelleText: { ...typography.presets.labelLarge, color: colors.vert, fontFamily: typography.fontFamily.semibold },
+
   dupe: {
     ...typography.presets.bodySmall,
     color: colors.attention,
