@@ -188,6 +188,11 @@ export interface SectionRepeat {
   contextLabel?: string;
   /** Active value shown under the row title, read from the current or linked tree. */
   contextDetailKey?: string;
+  /**
+   * When the source is a number (e.g. « Combien de parcelles ? »), one row per unit is made,
+   * named with this prefix: P1, P2… Rows above the number are hidden, never deleted.
+   */
+  countRowPrefix?: string;
 }
 
 export interface SectionDefinition {

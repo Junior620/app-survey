@@ -806,6 +806,22 @@ function rosterKeysForSource(definition: QuestionnaireDefinitionSnapshot, source
   return keys;
 }
 
+function countRepeatsForSource(definition: QuestionnaireDefinitionSnapshot, sourceKey: string) {
+  const repeats: NonNullable<SectionDefinition['repeat']>[] = [];
+  const visit = (section: SectionDefinition) => {
+    if (section.repeat?.sourceQuestionKey === sourceKey && section.repeat.countRowPrefix) repeats.push(section.repeat);
+    section.sections?.forEach(visit);
+  };
+  definition.sections.forEach(visit);
+  return repeats;
+}
+
+/** Row codes made from a count: P1…Pn (at most 50; nothing for an empty or invalid count). */
+export function countRowCodes(prefix: string, value: number | null): string[] {
+  const n = typeof value === 'number' && Number.isInteger(value) && value > 0 ? Math.min(value, 50) : 0;
+  return Array.from({ length: n }, (_, index) => `${prefix}${index + 1}`);
+}
+
 function sectionGate(
   definition: QuestionnaireDefinitionSnapshot,
   tree: ResponseTree,
@@ -995,6 +1011,11 @@ export function applyAnswer(
   if (Array.isArray(value)) {
     for (const rosterKey of rosterKeysForSource(definition, key)) {
       next = syncRosterSelection(next, path, rosterKey, value.map(String));
+    }
+  } else if (typeof value === 'number' || value == null) {
+    // A count makes its rows itself: P1…Pn for « Combien de parcelles ? ».
+    for (const repeat of countRepeatsForSource(definition, key)) {
+      next = syncRosterSelection(next, path, repeat.rosterKey, countRowCodes(repeat.countRowPrefix!, value));
     }
   }
   return applyBranchActivity(definition, next);

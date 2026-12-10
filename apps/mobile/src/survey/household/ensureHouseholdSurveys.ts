@@ -5,7 +5,6 @@ import {
   CHILD_LABOUR_TITLE,
   CHILD_LABOUR_VERSION,
 } from './childLabourSurvey';
-import { buildEducationSnapshot, EDUCATION_VERSION } from './educationSurvey';
 import {
   buildHouseholdSnapshot,
   EDUCATION_QUESTIONNAIRE_ID,
@@ -100,6 +99,24 @@ async function publishIfMissing(
   }
 }
 
+/**
+ * Takes a built-in questionnaire off the planter pages (the « Scolarisation » questionnaire was
+ * removed: schooling is asked per child in the household survey). Its responses are kept.
+ */
+async function retireQuestionnaire(questionnaireId: string): Promise<void> {
+  const db = await getDatabase();
+  const ts = nowIso();
+  await db.runAsync(
+    `UPDATE questionnaires SET status = 'archived', updated_at = ? WHERE id = ? AND status != 'archived'`,
+    [ts, questionnaireId]
+  );
+  await db.runAsync(
+    `UPDATE questionnaire_assignments SET status = 'archived', updated_at = ?
+     WHERE questionnaire_id = ? AND status = 'active'`,
+    [ts, questionnaireId]
+  );
+}
+
 export async function ensureHouseholdSurveysPublished(
   accountId: string,
   siteId?: string | null
@@ -113,15 +130,7 @@ export async function ensureHouseholdSurveysPublished(
     'menage',
     buildHouseholdSnapshot()
   );
-  await publishIfMissing(
-    accountId,
-    siteId,
-    EDUCATION_QUESTIONNAIRE_ID,
-    EDUCATION_VERSION,
-    'Scolarisation',
-    'protection_enfant',
-    buildEducationSnapshot()
-  );
+  await retireQuestionnaire(EDUCATION_QUESTIONNAIRE_ID);
   await publishIfMissing(
     accountId,
     siteId,

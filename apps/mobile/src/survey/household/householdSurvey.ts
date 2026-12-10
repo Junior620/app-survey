@@ -10,11 +10,13 @@ import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions'
 
 export const HOUSEHOLD_QUESTIONNAIRE_ID = 'enquete-menage';
 /**
+ * Version 8: the secondary-school transport is asked when a listed child goes to school (the
+ * separate « Scolarisation » questionnaire is removed).
  * Version 7: the roster lists only the children under 18 (count, then name, age, sex and
  * schooling of each child). Health, kinship, shocks and several service, housing and poverty
  * questions are removed.
  */
-export const HOUSEHOLD_VERSION = 7;
+export const HOUSEHOLD_VERSION = 8;
 /** First version where the planter is seeded at the top of the household roster. */
 export const PLANTER_SEEDED_VERSION = 2;
 /** From this version the roster holds only children: the planter is no longer seeded in it. */
@@ -194,23 +196,11 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
     q(services, 'secschool_trans', 'single_choice', 'Comment votre ou vos enfant(s) se rendent habituellement à l’école secondaire ?', next(), {
       help: 'Si l’enfant ou les enfants vivent en internat, il s’agit du transport qu’il effectue entre son domicile et l’internat plutôt qu’un transport quotidien.',
       enablement: {
-        kind: 'and',
-        conditions: [
-          {
-            kind: 'countCompare',
-            rosterKey: 'hh_roster',
-            where: { kind: 'sourceInList', field: 'edu', paperValues: [2], codeMap: { '2': '0002' } },
-            op: 'greaterThan',
-            value: 0,
-          },
-          {
-            kind: 'countCompare',
-            rosterKey: 'hh_roster',
-            where: { kind: 'sourceEquals', field: 'school_now', paperValue: 1, codeMap: YES },
-            op: 'greaterThan',
-            value: 0,
-          },
-        ],
+        kind: 'countCompare',
+        rosterKey: 'hh_roster',
+        where: { kind: 'equals', field: 'child_school', value: '01' },
+        op: 'greaterThan',
+        value: 0,
       },
       options: opts([
         ['001', 'Transports publics'],
@@ -392,10 +382,6 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
     answerRetention: 'inactive_branch',
     computedVariables: [{ stableKey: 'hhsize', expression: { kind: 'rosterLength', rosterKey: 'hh_roster' } }],
     reservations: [],
-    crossInstrumentFields: {
-      edu: EDUCATION_QUESTIONNAIRE_ID,
-      school_now: EDUCATION_QUESTIONNAIRE_ID,
-    },
     childDetection: 'skip',
   };
 }

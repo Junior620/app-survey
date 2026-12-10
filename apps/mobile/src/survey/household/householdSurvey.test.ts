@@ -237,16 +237,13 @@ describe('enquête ménage et travail des enfants', () => {
       templateVersion: 1,
       tree: edu,
     }];
-    const open = enablementOf(
-      findQuestion(household, 'secschool_trans')!,
-      contextFor(household, home, root, null, { linkedResponses: linked })
-    );
-    assert.equal(open.status, 'pass');
-    const closed = enablementOf(
-      findQuestion(household, 'secschool_trans')!,
-      contextFor(household, home, root, null)
-    );
-    assert.equal(closed.status, 'unresolved');
+    assert.equal(linked.length, 1);
+    // Version 8: school transport is asked when a listed child goes to school.
+    const transport = findQuestion(household, 'secschool_trans')!;
+    const schooled = applyAnswer(household, home, memberPath('m-1'), 'child_school', '01');
+    assert.equal(enablementOf(transport, contextFor(household, schooled, root, null)).status, 'pass');
+    const notSchooled = applyAnswer(household, home, memberPath('m-1'), 'child_school', '00');
+    assert.equal(enablementOf(transport, contextFor(household, notSchooled, root, null)).status, 'fail');
     home = setRosterRowActivity(home, 'hh_roster', 'm-1', false);
     edu = alignEducationRoster(edu, home);
     const inactive = rosterRows(edu, root, 'hh_roster')[0];
