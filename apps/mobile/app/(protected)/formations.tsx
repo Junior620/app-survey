@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -44,7 +44,11 @@ export default function FormationsScreen() {
   const { goBack } = useSmartBack();
   const segments = useSegments();
   const isAgentTab = (segments as string[]).includes('(agent)');
-  const { siteId: siteIdParam } = useLocalSearchParams<{ siteId?: string }>();
+  const {
+    siteId: siteIdParam,
+    create: createParam,
+    askCoop,
+  } = useLocalSearchParams<{ siteId?: string; create?: string; askCoop?: string }>();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = siteIdParam || currentSiteId || undefined;
   const { user, profile, userRole } = useAuthStore();
@@ -65,6 +69,14 @@ export default function FormationsScreen() {
   const [rates, setRates] = useState<TrainingRates | null>(null);
   const [showRates, setShowRates] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Opened from the site menu « Ajouter une formation »: the new-training form is shown at once. */
+  const createOpened = useRef(false);
+  useEffect(() => {
+    if (createParam === '1' && !createOpened.current) {
+      createOpened.current = true;
+      setCreating(true);
+    }
+  }, [createParam]);
 
   const load = useCallback(async () => {
     if (!siteId) {
@@ -109,7 +121,8 @@ export default function FormationsScreen() {
       await load();
       router.push({
         pathname: '/(protected)/formation-detail',
-        params: { formationId: id, siteId },
+        // From the site menu, the agent chooses the cooperative where the training takes place.
+        params: { formationId: id, siteId, ...(askCoop === '1' ? { askCoop: '1' } : {}) },
       } as never);
     } catch (e: unknown) {
       Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec');

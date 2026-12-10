@@ -10,7 +10,16 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import { AppScreen, AppHeader, EmptyState, PrimaryButton, SemanticIcon } from '../../src/components/common';
+import {
+  ActionMenu,
+  AppScreen,
+  AppHeader,
+  EmptyState,
+  MenuButton,
+  PrimaryButton,
+  SemanticIcon,
+} from '../../src/components/common';
+import { Routes } from '../../src/navigation/routes';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
@@ -50,6 +59,37 @@ export default function SiteCooperativesScreen() {
   const [code, setCode] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const menuItems = [
+    {
+      key: 'add-infra',
+      label: 'Ajouter une infrastructure',
+      hint: 'Point d’eau, école, centre de santé, magasin…',
+      icon: 'building' as const,
+      onPress: () => router.push({ pathname: Routes.mapFeatureForm, params: { siteId } } as never),
+    },
+    {
+      key: 'add-training',
+      label: 'Ajouter une formation',
+      hint: 'Vous choisirez ensuite la coopérative où elle a lieu',
+      icon: 'school' as const,
+      onPress: () =>
+        router.push({ pathname: Routes.formations, params: { siteId, create: '1', askCoop: '1' } } as never),
+    },
+    {
+      key: 'list-infra',
+      label: 'Voir les infrastructures',
+      icon: 'map' as const,
+      onPress: () => router.push({ pathname: Routes.infrastructures, params: { siteId } } as never),
+    },
+    {
+      key: 'list-training',
+      label: 'Voir les formations',
+      icon: 'calendar' as const,
+      onPress: () => router.push({ pathname: Routes.formations, params: { siteId } } as never),
+    },
+  ];
 
   const load = useCallback(async () => {
     if (!siteId) {
@@ -200,6 +240,13 @@ export default function SiteCooperativesScreen() {
         title={siteName || 'Site'}
         subtitle="Coopératives du site"
         onBack={() => router.back()}
+        rightActions={siteId ? <MenuButton onPress={() => setMenuOpen(true)} label="Menu du site" /> : undefined}
+      />
+      <ActionMenu
+        visible={menuOpen}
+        title={siteName ? `Site ${siteName}` : 'Site'}
+        items={menuItems}
+        onClose={() => setMenuOpen(false)}
       />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />

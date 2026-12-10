@@ -38,9 +38,11 @@ import { TRAINING_THEMES } from '../../src/training/trainingStats';
 export default function FormationDetailScreen() {
   const router = useRouter();
   const { goBack } = useSmartBack();
-  const { formationId, siteId } = useLocalSearchParams<{
+  const { formationId, siteId, askCoop } = useLocalSearchParams<{
     formationId: string;
     siteId: string;
+    /** Opened from the site menu: no cooperative is opened yet, the agent picks one. */
+    askCoop?: string;
   }>();
   const { user, profile } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
@@ -78,14 +80,15 @@ export default function FormationDetailScreen() {
       const coops = site ? await listSiteCooperatives(site).catch(() => []) : [];
       setCooperatives(coops);
       // Opened from a cooperative: that one. A site with one cooperative: that one.
+      const onlyOne = coops.length === 1 ? coops[0].id : null;
       const detected =
-        coops.find((c) => c.id === currentCooperativeId)?.id ?? (coops.length === 1 ? coops[0].id : null);
+        askCoop === '1' ? onlyOne : coops.find((c) => c.id === currentCooperativeId)?.id ?? onlyOne;
       setSeanceCoopId((prev) => (prev && coops.some((c) => c.id === prev) ? prev : detected));
       setChoosingCoop(false);
     } finally {
       setLoading(false);
     }
-  }, [accountId, formationId, siteId, currentCooperativeId]);
+  }, [accountId, formationId, siteId, currentCooperativeId, askCoop]);
 
   useFocusEffect(
     useCallback(() => {

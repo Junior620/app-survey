@@ -42,6 +42,25 @@ import { formatPlantationPosition, type PlantationPosition } from '../../src/map
 import { takeCurrentPosition } from '../../src/mapping/takeCurrentPosition';
 import { WeakPositionSheet } from '../../src/components/mapping/WeakPositionSheet';
 import { useMappingSettings } from '../../src/mapping/useMappingSettings';
+import { useLocaleStore } from '../../src/stores/useLocaleStore';
+import { consentRowFor, listConsentRows } from '../../src/data/repositories/surveyConsentsRepository';
+import { consentListPhase } from '../../src/survey/consentPolicy';
+import {
+  displayQuestionnaireTitle,
+  loadProducerSurveys,
+  type ProducerSurveyItem,
+} from '../../src/survey/loadProducerSurveys';
+import { SURVEY_HUBS } from '../../src/survey/surveyHubCategories';
+import { planterTasks, type PlanterTask, type TaskState } from '../../src/survey/planterTasks';
+
+const HUB_ORDER: string[] = SURVEY_HUBS.map((h) => h.id);
+
+const STATE_LABEL: Record<TaskState, string> = {
+  done: 'Fait',
+  in_progress: 'En cours',
+  todo: 'À faire',
+  declined: 'Refusé',
+};
 
 export default function PlanteurDetailScreen() {
   const { t } = useTranslation();
@@ -60,15 +79,36 @@ export default function PlanteurDetailScreen() {
   const [consentStep, setConsentStep] = useState<ConsentStep | null>(null);
   const [locatingHome, setLocatingHome] = useState(false);
   const mappingSettings = useMappingSettings();
+  const locale = useLocaleStore((s) => s.displayLocale);
+  /** Surveys of the planter with their consent-aware phase, in category order. */
+  const [surveys, setSurveys] = useState<Array<{ item: ProducerSurveyItem; phase: ReturnType<typeof consentListPhase> }>>(
+    []
+  );
 
   const load = useCallback(async () => {
     if (!planteurId) return;
     setLoading(true);
     try {
-      setPlanteur(await getPlanteurById(accountId, planteurId));
+      const p = await getPlanteurById(accountId, planteurId);
+      setPlanteur(p);
       setParcelles(await listParcellesForPlanteur(accountId, planteurId));
       setFeatures(await listMapFeatures({ planteurId }).catch(() => []));
       setConsentStep((await consentResumeStep(accountId, planteurId)).step);
+      if (p) {
+        const [items, consents] = await Promise.all([
+          loadProducerSurveys(accountId, p.siteId, planteurId).catch(() => [] as ProducerSurveyItem[]),
+          listConsentRows(accountId, planteurId).catch(() => []),
+        ]);
+        const rank = (hub: string) => (HUB_ORDER.includes(hub) ? HUB_ORDER.indexOf(hub) : HUB_ORDER.length);
+        setSurveys(
+          [...items]
+            .sort((a, b) => rank(a.hub) - rank(b.hub))
+            .map((item) => ({
+              item,
+              phase: consentListPhase(consentRowFor(consents, item.questionnaireId)?.snapshot ?? null, item.status),
+            }))
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -252,76 +292,157 @@ export default function PlanteurDetailScreen() {
               </Text>
             </View>
 
-            {consentStep ? (
-              <Pressable
-                style={styles.hubRow}
-                accessibilityRole="button"
-                accessibilityLabel={t('producerHub.consentA11y')}
-                onPress={() => {
-                  haptics.selection();
+            {(() => {
+              const { tasks, done, total } = planterTasks({
+                consentStep,
+                hasHouseholdLocation: householdPoint != null,
+                surveys: surveys.map((sv) => ({
+                  title: displayQuestionnaireTitle(sv.item.title, locale === 'en' ? 'en' : 'fr'),
+                  phase: sv.phase,
+                })),
+                parcels: parcelles.map((p) => ({ id: p.id, label: p.name || p.code, mappingStatus: p.mappingStatus })),
+              });
+              const openTask = (task: PlanterTask) => {
+                if (!planteur) return;
+                haptics.selection();
+                if (task.kind === 'consent') {
                   router.push({
                     pathname: Routes.surveyConsent,
                     params: { planteurId: planteur.id, siteId: planteur.siteId },
                   } as never);
+                } else if (task.kind === 'household') {
+                  onHouseholdPress();
+                } else if (task.kind === 'survey') {
+                  const sv = surveys[task.surveyIndex];
+                  if (!sv || task.state === 'declined') return;
+                  void nav.startSurvey({
+                    questionnaireId: sv.item.questionnaireId,
+                    versionNumber: sv.item.versionNumber,
+                    siteId: planteur.siteId,
+                    planteurId: planteur.id,
+                    responseId: sv.item.responseId,
+                    origin: 'terrain',
+                  });
+                } else {
+                  void nav.openParcelle({ planteurId: planteur.id, parcelleId: task.parcelId, siteId: planteur.siteId });
+                }
+              };
+              const detail = (task: PlanterTask): string => {
+                if (task.kind === 'household') {
+                  if (locatingHome) return 'Recherche du GPS…';
+                  if (householdPoint) {
+                    return `${formatPlantationPosition(householdPoint)}${
+                      household?.accuracyM != null ? ` · ${household.accuracyM} m` : ''
+                    }`;
+                  }
+                  return 'Touchez ici une fois au ménage';
+                }
+                if (task.kind === 'parcel') {
+                  const p = parcelles.find((x) => x.id === task.parcelId);
+                  if (!p) return STATE_LABEL[task.state];
+                  const ha = p.superficieDeclareeHa != null ? `${p.superficieDeclareeHa} ha · ` : '';
+                  return `${ha}${mappingStatusLabel(p.mappingStatus)}`;
+                }
+                if (task.kind === 'survey') {
+                  const sv = surveys[task.surveyIndex];
+                  if (sv?.phase === 'consent_pending') return 'Consentement à terminer';
+                  if (task.state === 'in_progress' && sv?.item.currentStep) return `En cours · étape ${sv.item.currentStep}`;
+                }
+                return STATE_LABEL[task.state];
+              };
+              const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+              return (
+                <>
+                  <View style={styles.progressCard}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.section}>Tâches du planteur</Text>
+                      <Text style={styles.progressCount}>
+                        {done} / {total} faites
+                      </Text>
+                    </View>
+                    <View style={styles.progressTrack}>
+                      <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                    </View>
+                  </View>
+                  {tasks.map((task) => {
+                    const busy = task.kind === 'household' && locatingHome;
+                    const disabled =
+                      planteur.status !== 'active' || busy || (task.kind === 'survey' && task.state === 'declined');
+                    return (
+                      <Pressable
+                        key={task.key}
+                        style={({ pressed }) => [
+                          styles.taskRow,
+                          task.state === 'done' && styles.taskRowDone,
+                          pressed && { opacity: 0.75 },
+                        ]}
+                        disabled={disabled}
+                        onPress={() => openTask(task)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${task.title} : ${STATE_LABEL[task.state]}`}
+                      >
+                        {busy ? (
+                          <ActivityIndicator color={colors.vert} />
+                        ) : (
+                          <SemanticIcon
+                            name={
+                              task.state === 'done'
+                                ? 'checkboxOn'
+                                : task.state === 'declined'
+                                  ? 'cancel'
+                                  : task.state === 'in_progress'
+                                    ? 'pending'
+                                    : 'checkboxOff'
+                            }
+                            size={24}
+                            color={
+                              task.state === 'done'
+                                ? colors.succes
+                                : task.state === 'declined'
+                                  ? colors.erreur
+                                  : task.state === 'in_progress'
+                                    ? colors.attentionFonce
+                                    : colors.texteSecondaire
+                            }
+                          />
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.taskTitle, task.state === 'done' && styles.taskTitleDone]}>
+                            {task.title}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.meta,
+                              task.state === 'in_progress' && { color: colors.attentionFonce },
+                              task.state === 'declined' && { color: colors.erreur },
+                            ]}
+                          >
+                            {detail(task)}
+                          </Text>
+                        </View>
+                        {disabled ? null : <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />}
+                      </Pressable>
+                    );
+                  })}
+                </>
+              );
+            })()}
+
+            {planteur.status === 'active' ? (
+              <Pressable
+                style={styles.addParcel}
+                accessibilityRole="button"
+                onPress={() => {
+                  haptics.selection();
+                  void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId });
                 }}
               >
-                <SemanticIcon
-                  name={consentStep === 'ready' ? 'success' : consentStep === 'declined' ? 'cancel' : 'warning'}
-                  size={22}
-                  color={
-                    consentStep === 'ready'
-                      ? colors.succes
-                      : consentStep === 'declined'
-                        ? colors.erreur
-                        : colors.attentionFonce
-                  }
-                />
-                <Text style={styles.hubTitle}>
-                  {consentStep === 'ready'
-                    ? t('producerHub.consentDone')
-                    : consentStep === 'declined'
-                      ? t('producerHub.declined')
-                      : t('producerHub.consentTodo')}
-                </Text>
-                <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
-              </Pressable>
-            ) : null}
-
-            {planteur.status === 'active' || household ? (
-              <Pressable
-                style={styles.hubRow}
-                disabled={planteur.status !== 'active' || locatingHome}
-                accessibilityRole="button"
-                accessibilityLabel="Emplacement du ménage"
-                onPress={onHouseholdPress}
-              >
-                {locatingHome ? (
-                  <ActivityIndicator color={colors.vert} />
-                ) : (
-                  <SemanticIcon
-                    name={householdPoint ? 'success' : 'map'}
-                    size={22}
-                    color={householdPoint ? colors.succes : colors.vert}
-                  />
-                )}
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.hubTitle}>Emplacement du ménage</Text>
-                  <Text style={styles.meta}>
-                    {locatingHome
-                      ? 'Recherche du GPS…'
-                      : householdPoint
-                        ? `${formatPlantationPosition(householdPoint)}${
-                            household?.accuracyM != null ? ` · ${household.accuracyM} m` : ''
-                          }`
-                        : 'À relever : touchez ici une fois au ménage'}
-                  </Text>
-                </View>
-                <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+                <Text style={styles.link}>+ Ajouter une parcelle</Text>
               </Pressable>
             ) : null}
 
             <Pressable
-              style={styles.hubRow}
+              style={styles.addParcel}
               accessibilityRole="button"
               accessibilityLabel={t('producerHub.seeSurveys')}
               onPress={() => {
@@ -329,75 +450,8 @@ export default function PlanteurDetailScreen() {
                 void nav.openProducerSurveys(planteur.id, planteur.siteId);
               }}
             >
-              <SemanticIcon name="questionnaire" size={22} color={colors.vert} />
-              <Text style={styles.hubTitle}>{t('producerHub.seeSurveys')}</Text>
-              <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+              <Text style={styles.link}>Voir les enquêtes par catégorie</Text>
             </Pressable>
-
-            <View style={styles.rowBetween}>
-              <Text style={styles.section}>Parcelles</Text>
-              {planteur.status === 'active' ? (
-                <Pressable
-                  onPress={() => {
-                    haptics.selection();
-                    void nav.openParcelle({
-                      planteurId: planteur.id,
-                      siteId: planteur.siteId,
-                    });
-                  }}
-                >
-                  <Text style={styles.link}>+ Ajouter</Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            {parcelles.length === 0 ? (
-              <EmptyState
-                semanticIcon="map"
-                title="Aucune parcelle"
-                description="Ajoutez une parcelle (le GPS se fait ensuite)."
-                actionTitle={planteur.status === 'active' ? 'Nouvelle parcelle' : undefined}
-                onAction={
-                  planteur.status === 'active'
-                    ? () =>
-                        void nav.openParcelle({
-                          planteurId: planteur.id,
-                          siteId: planteur.siteId,
-                        })
-                    : undefined
-                }
-              />
-            ) : (
-              parcelles.map((p) => (
-                <Pressable
-                  key={p.id}
-                  style={styles.parcelleCard}
-                  onPress={() => {
-                    haptics.selection();
-                    void nav.openParcelle({
-                      planteurId: planteur.id,
-                      parcelleId: p.id,
-                      siteId: planteur.siteId,
-                    });
-                  }}
-                >
-                  <SemanticIcon name="map" size={20} color={colors.vert} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.title}>
-                      {p.code} — {p.name}
-                    </Text>
-                    <Text style={styles.meta}>
-                      {p.superficieDeclareeHa != null
-                        ? `${p.superficieDeclareeHa} ha`
-                        : 'Superficie —'}
-                      {p.anneePlantation ? ` · ${p.anneePlantation}` : ''}
-                      {` · ${mappingStatusLabel(p.mappingStatus)}`}
-                    </Text>
-                  </View>
-                  <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
-                </Pressable>
-              ))
-            )}
 
             {planteur.status === 'active' ? (
               <View style={styles.archiveBlock}>
@@ -511,6 +565,34 @@ const styles = StyleSheet.create({
     color: colors.texteSecondaire,
   },
   archiveBlock: { marginTop: spacing.l, gap: spacing.s },
+  progressCard: {
+    backgroundColor: colors.blanc,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    padding: spacing.m,
+    marginBottom: spacing.s,
+  },
+  progressCount: { ...typography.presets.labelLarge, color: colors.vert, fontFamily: typography.fontFamily.bold },
+  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.bordure, overflow: 'hidden' },
+  progressFill: { height: 8, borderRadius: 4, backgroundColor: colors.succes },
+  taskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    minHeight: 60,
+    backgroundColor: colors.blanc,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.s,
+    marginBottom: spacing.xs,
+  },
+  taskRowDone: { backgroundColor: colors.vertClair, borderColor: colors.vertClair },
+  taskTitle: { ...typography.presets.labelLarge, fontFamily: typography.fontFamily.bold, color: colors.texte },
+  taskTitleDone: { color: colors.vert },
+  addParcel: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   hint: {
     ...typography.presets.labelSmall,
     color: colors.texteSecondaire,
