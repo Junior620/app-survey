@@ -13,6 +13,8 @@ import {
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { SignaturePad, type SignaturePadHandle } from '../../src/components/consent/SignaturePad';
+import { ConsentReadButton } from '../../src/components/consent/ConsentReadButton';
+import { consentBody } from '../../src/survey/consentDefinitions';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
@@ -106,6 +108,8 @@ export default function PlanteurFormScreen() {
   const [alreadySigned, setAlreadySigned] = useState(false);
   const [resign, setResign] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  /** The consent is read to the planter before the planter signs. */
+  const [consentRead, setConsentRead] = useState(false);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [alreadyPhoto, setAlreadyPhoto] = useState(false);
   const baselineRef = useRef<string | null>(null);
@@ -637,13 +641,25 @@ export default function PlanteurFormScreen() {
             ) : (
               <>
                 <Text style={styles.hint}>
-                  Le planteur signe dans le cadre. Cette signature servira pour le consentement de toutes ses
-                  enquêtes. Facultatif ici : sans signature, elle sera demandée au consentement.
+                  D’abord, lisez le consentement au planteur. Ensuite, il signe dans le cadre. Cette signature
+                  servira pour le consentement de toutes ses enquêtes. Facultatif ici : sans signature, elle sera
+                  demandée au consentement.
                 </Text>
-                <View onTouchStart={() => setDrawing(true)} onTouchEnd={() => setDrawing(false)} onTouchCancel={() => setDrawing(false)}>
-                  <SignaturePad ref={padRef} onChange={(empty) => setInked(!empty)} />
-                </View>
-                <SecondaryButton title="Effacer la signature" onPress={() => padRef.current?.clear()} disabled={!inked} />
+                <ConsentReadButton
+                  body={consentBody('fr', profile?.fullName?.trim() || user?.email || '')}
+                  read={consentRead}
+                  onRead={() => setConsentRead(true)}
+                />
+                {consentRead ? (
+                  <>
+                    <View onTouchStart={() => setDrawing(true)} onTouchEnd={() => setDrawing(false)} onTouchCancel={() => setDrawing(false)}>
+                      <SignaturePad ref={padRef} onChange={(empty) => setInked(!empty)} />
+                    </View>
+                    <SecondaryButton title="Effacer la signature" onPress={() => padRef.current?.clear()} disabled={!inked} />
+                  </>
+                ) : (
+                  <Text style={styles.hint}>Le cadre de signature apparaît après la lecture du consentement.</Text>
+                )}
               </>
             )}
 
