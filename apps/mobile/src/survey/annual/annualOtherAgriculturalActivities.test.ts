@@ -52,15 +52,16 @@ function withTypes(codes: string[]): ResponseTree {
 
 describe('autres activités agricoles — chasse', () => {
   it('1-6 exactement quatre questions, dépendances absentes, aucune ligne', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 9);
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 10);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
     assert.equal(previous.versionNumber, 4);
     const before = walkQuestions(previous.sections).map((question) => question.stableKey);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
-    // v7 adds the worker name list, needed by the worker roster; v9 removes the plot name list.
-    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + 1 - 1);
+    // v7 adds the worker name list, needed by the worker roster; v9 removes the plot name list;
+    // v10 removes the plot price, the 12 per-crop questions and the 2 fertilizer types.
+    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + 1 - 1 - 15);
     for (const key of HUNTING_QUESTION_KEYS) assert.ok(keys.includes(key), key);
     for (const key of PRACTICE_QUESTION_KEYS) assert.ok(before.includes(key), key);
     for (const key of LIVESTOCK) assert.equal(keys.includes(key), false, key);

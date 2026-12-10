@@ -6,12 +6,10 @@ import type {
 import type { Expr, ValueExpr } from '@appsurvey/shared/src/types/ruleAst';
 import {
   ACQUISITION_OPTIONS,
-  CHEMICAL_TYPE_OPTIONS,
   FAMLAB_OPTIONS,
   INPUT_KG_UNIT_MAP,
   INPUT_UNIT_OPTIONS,
   INPUSED_OPTIONS,
-  ORGANIC_TYPE_OPTIONS,
 } from './inputCatalog';
 
 const UNKNOWN = 9888;
@@ -22,9 +20,9 @@ const unknown = [{ code: UNKNOWN, label: 'Ne sais pas' }];
 
 export const ANNUAL_INPUT_KEYS = [
   'inpused',
-  'ofert_type', 'ofert_unit', 'ofert_unit_oth', 'ofert_kg', 'ofert_used', 'ofert_source', 'ofert_source_oth',
+  'ofert_unit', 'ofert_unit_oth', 'ofert_kg', 'ofert_used', 'ofert_source', 'ofert_source_oth',
   'ofert_buy', 'ofert_buy_val', 'ofert_cred', 'ofert_cred_val',
-  'fert_type', 'fert_unit', 'fertunit_oth', 'fert_kg', 'fert_used', 'fert_source', 'fert_source_oth',
+  'fert_unit', 'fertunit_oth', 'fert_kg', 'fert_used', 'fert_source', 'fert_source_oth',
   'fert_buy', 'fert_buy_val', 'fert_cred', 'fert_cred_val',
   'pest_unit', 'pestunit_oth', 'pest_kg', 'pest_used', 'pest_source', 'pest_source_oth',
   'pest_buy', 'pest_buy_val', 'pest_cred', 'pest_cred_val', 'insecticide', 'insect_prot',
@@ -269,13 +267,6 @@ const FAMILIES: FamilySpec[] = [
       source: 'ofert_source', sourceOther: 'ofert_source_oth', buy: 'ofert_buy', buyVal: 'ofert_buy_val',
       cred: 'ofert_cred', credVal: 'ofert_cred_val',
     },
-    roster: {
-      rosterKey: 'ofert',
-      typeKey: 'ofert_type',
-      typeLabel: 'Quels types d’engrais organiques avez-vous utilisés sur %input_roster% ?',
-      typeOptions: ORGANIC_TYPE_OPTIONS,
-      contextLabel: 'ENGRAIS ORGANIQUE',
-    },
   },
   {
     sectionId: 'chemical',
@@ -288,13 +279,6 @@ const FAMILIES: FamilySpec[] = [
       unit: 'fert_unit', unitOther: 'fertunit_oth', kg: 'fert_kg', used: 'fert_used',
       source: 'fert_source', sourceOther: 'fert_source_oth', buy: 'fert_buy', buyVal: 'fert_buy_val',
       cred: 'fert_cred', credVal: 'fert_cred_val',
-    },
-    roster: {
-      rosterKey: 'fert',
-      typeKey: 'fert_type',
-      typeLabel: 'Quels types d’engrais chimiques avez-vous utilisés sur %input_roster% ?',
-      typeOptions: CHEMICAL_TYPE_OPTIONS,
-      contextLabel: 'ENGRAIS CHIMIQUE',
     },
   },
   {
@@ -407,8 +391,9 @@ export function annualInputComputed(): Array<{ stableKey: string; expression: Va
   const built = FAMILIES.map((spec) => createInputFamily(spec));
   const fertilizer: ValueExpr = {
     kind: 'add',
-    left: { kind: 'sumRoster', rosterKey: 'ofert', field: 'ofert_spent' },
-    right: { kind: 'sumRoster', rosterKey: 'fert', field: 'fert_spent' },
+    // Version 10: fertilizers are asked once per parcel (no type rows).
+    left: { kind: 'ref', field: 'ofert_spent' },
+    right: { kind: 'ref', field: 'fert_spent' },
   };
   const inputs: ValueExpr = {
     kind: 'add',

@@ -77,8 +77,8 @@ function sectionStatus(id: string, tree: ResponseTree, path: AnswerPath) {
 }
 
 describe('annual inputs and labour', () => {
-  it('adds exactly the 67 checked questions on the current annual version', () => {
-    assert.equal(ANNUAL_INPUT_KEYS.length, 67);
+  it('adds exactly the 65 checked questions on the current annual version', () => {
+    assert.equal(ANNUAL_INPUT_KEYS.length, 65);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
     assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + HUNTING_QUESTION_KEYS.length + ANNUAL_STRUCTURAL_KEYS.length);
@@ -105,34 +105,29 @@ describe('annual inputs and labour', () => {
     assert.equal(sectionStatus('organic', tree, parcelPath('parcel-a')).status, 'pass');
   });
 
-  it('4. removing 01 inactivates ofert and keeps the answers', () => {
+  it('4. removing 01 inactivates the organic answers and keeps them', () => {
     let tree = withParcel();
     const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'inpused', ['01']);
-    tree = applyAnswer(definition, tree, path, 'ofert_type', ['001']);
-    tree = applyAnswer(definition, tree, nested('parcel-a', 'ofert', '001'), 'ofert_used', 4);
+    tree = applyAnswer(definition, tree, path, 'ofert_used', 4);
     tree = applyAnswer(definition, tree, path, 'inpused', []);
-    const row = findParcel(tree, 'parcel-a')?.rosters.ofert?.find((item) => item.rowId === '001');
-    assert.equal(row?.activity.active, false);
-    assert.equal(row?.activity.reason, 'branch_hidden');
-    assert.equal(row?.answers.ofert_used?.value, 4);
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_used?.activity.active, false);
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_used?.value, 4);
     tree = applyAnswer(definition, tree, path, 'inpused', ['01']);
-    const restored = findParcel(tree, 'parcel-a')?.rosters.ofert?.find((item) => item.rowId === '001');
-    assert.equal(restored?.activity.active, true);
-    assert.equal(restored?.answers.ofert_used?.value, 4);
-    assert.equal(restored?.answers.ofert_used?.activity.active, true);
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_used?.activity.active, true);
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_used?.value, 4);
   });
 
   it('5. unit 999 shows the other-text field', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '999');
     assert.equal(shown('ofert_unit_oth', tree, path), true);
   });
 
   it('6. unit 008 shows the kilogram field', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '008');
     assert.equal(shown('ofert_kg', tree, path), true);
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '002');
@@ -141,14 +136,14 @@ describe('annual inputs and labour', () => {
 
   it('7. used 9888 warns to seek an estimate', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_used', UNKNOWN_CODE);
     assert.ok(warnings('ofert_used', tree, path).some((message) => message.includes('approximation')));
   });
 
   it('8. purchase source shows buy quantity and value', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0001']);
     assert.equal(shown('ofert_buy', tree, path), true);
     assert.equal(shown('ofert_buy_val', tree, path), true);
@@ -156,18 +151,18 @@ describe('annual inputs and labour', () => {
 
   it('9. removing purchase inactivates those answers', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0001']);
     tree = applyAnswer(definition, tree, path, 'ofert_buy', 3);
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0003']);
-    const stored = findParcel(tree, 'parcel-a')?.rosters.ofert?.[0]?.answers.ofert_buy;
+    const stored = findParcel(tree, 'parcel-a')?.answers.ofert_buy;
     assert.equal(stored?.activity.reason, 'branch_hidden');
     assert.equal(stored?.value, 3);
   });
 
   it('10. credit source shows credit quantity and value', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0002']);
     assert.equal(shown('ofert_cred', tree, path), true);
     assert.equal(shown('ofert_cred_val', tree, path), true);
@@ -175,12 +170,12 @@ describe('annual inputs and labour', () => {
 
   it('11. chemical source follows the same purchase branch', () => {
     let tree = openFamily('02', 'fert', 'fert_type', '001');
-    const path = nested('parcel-a', 'fert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'fert_source', ['0001']);
     assert.equal(shown('fert_buy', tree, path), true);
     tree = applyAnswer(definition, tree, path, 'fert_buy_val', 12);
     tree = applyAnswer(definition, tree, path, 'fert_source', []);
-    assert.equal(findParcel(tree, 'parcel-a')?.rosters.fert?.[0]?.answers.fert_buy_val?.activity.reason, 'branch_hidden');
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.fert_buy_val?.activity.reason, 'branch_hidden');
   });
 
   it('12. pesticide source follows the same purchase branch', () => {
@@ -241,30 +236,20 @@ describe('annual inputs and labour', () => {
     assert.equal(stored?.value, '002');
   });
 
-  it('18. two chemical fertilizers create two roster rows', () => {
-    let tree = withParcel();
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['02']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'fert_type', ['001', '011']);
-    const rows = findParcel(tree, 'parcel-a')?.rosters.fert ?? [];
-    assert.deepEqual(rows.filter((row) => row.activity.active).map((row) => row.rowId).sort(), ['001', '011']);
-  });
-
   it('19. the same fertilizer on two parcels does not collide', () => {
     let tree = addParcel(withParcel(), 'parcel-b', 'Champ B');
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['02']);
     tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'inpused', ['02']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'fert_type', ['001']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'fert_type', ['001']);
-    tree = applyAnswer(definition, tree, nested('parcel-a', 'fert', '001'), 'fert_used', 4);
-    tree = applyAnswer(definition, tree, nested('parcel-b', 'fert', '001'), 'fert_used', 9);
-    assert.equal(findParcel(tree, 'parcel-a')?.rosters.fert?.[0]?.answers.fert_used?.value, 4);
-    assert.equal(findParcel(tree, 'parcel-b')?.rosters.fert?.[0]?.answers.fert_used?.value, 9);
+    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'fert_used', 4);
+    tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'fert_used', 9);
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.fert_used?.value, 4);
+    assert.equal(findParcel(tree, 'parcel-b')?.answers.fert_used?.value, 9);
   });
 
   it('20. a missing input conversion stays unresolved', () => {
     assert.equal(getInputUnitFactor('008'), undefined);
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '008');
     tree = applyAnswer(definition, tree, path, 'ofert_used', 2);
     const factor = computedValue(definition, tree, path, 'ofert_unit_kg');
@@ -277,7 +262,7 @@ describe('annual inputs and labour', () => {
 
   it('21. null and 9888 stay distinct', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_used', null);
     assert.equal(warnings('ofert_used', tree, path).length, 0);
     tree = applyAnswer(definition, tree, path, 'ofert_used', UNKNOWN_CODE);
@@ -350,19 +335,19 @@ describe('annual inputs and labour', () => {
 
   it('30. leaving a branch and coming back restores the answer', () => {
     let tree = openOrganic();
-    const path = nested('parcel-a', 'ofert', '001');
+    const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '999');
     tree = applyAnswer(definition, tree, path, 'ofert_unit_oth', 'Cendre');
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '002');
-    assert.equal(findParcel(tree, 'parcel-a')?.rosters.ofert?.[0]?.answers.ofert_unit_oth?.activity.reason, 'branch_hidden');
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_unit_oth?.activity.reason, 'branch_hidden');
     tree = applyAnswer(definition, tree, path, 'ofert_unit', '999');
-    assert.equal(findParcel(tree, 'parcel-a')?.rosters.ofert?.[0]?.answers.ofert_unit_oth?.value, 'Cendre');
-    assert.equal(findParcel(tree, 'parcel-a')?.rosters.ofert?.[0]?.answers.ofert_unit_oth?.activity.active, true);
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_unit_oth?.value, 'Cendre');
+    assert.equal(findParcel(tree, 'parcel-a')?.answers.ofert_unit_oth?.activity.active, true);
   });
 
   it('31. serializing the tree keeps rosters, answers and activity', () => {
     let tree = openOrganic();
-    tree = applyAnswer(definition, tree, nested('parcel-a', 'ofert', '001'), 'ofert_used', 6);
+    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'ofert_used', 6);
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', []);
     const payload = {
       answers: tree.answers,
@@ -370,8 +355,8 @@ describe('annual inputs and labour', () => {
       meta: { responseShape: 'hierarchical', answers: tree.answers, rosters: tree.rosters },
     };
     const loaded = treeFromPayload(payload);
-    const row = loaded ? findParcel(loaded, 'parcel-a')?.rosters.ofert?.[0] : null;
-    assert.equal(row?.activity.reason, 'branch_hidden');
+    const row = loaded ? findParcel(loaded, 'parcel-a') : null;
+    assert.equal(row?.answers.ofert_used?.activity.reason, 'branch_hidden');
     assert.equal(row?.answers.ofert_used?.value, 6);
   });
 
@@ -386,30 +371,13 @@ describe('annual inputs and labour', () => {
     assert.equal(chosen?.versionNumber, 1);
   });
 
-  it('33. ofert_type on parcel A does not change parcel B', () => {
-    let tree = addParcel(withParcel(), 'parcel-b', 'Champ B');
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['01']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'inpused', ['01']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'ofert_type', ['001']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'ofert_type', ['002']);
-    tree = applyAnswer(definition, tree, nested('parcel-b', 'ofert', '002'), 'ofert_used', 8);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'ofert_type', ['001', '003']);
-    const parcelB = findParcel(tree, 'parcel-b')?.rosters.ofert ?? [];
-    assert.deepEqual(parcelB.filter((row) => row.activity.active).map((row) => row.rowId), ['002']);
-    assert.equal(parcelB[0]?.answers.ofert_used?.value, 8);
-    assert.equal(findParcel(tree, 'parcel-a')?.rosters.ofert?.some((row) => row.rowId === '002'), false);
-  });
-
   it('34. fertilizer_spent sums only the current parcel', () => {
     let tree = addParcel(withParcel(), 'parcel-b', 'Champ B');
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['01', '02']);
     tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'inpused', ['01']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'ofert_type', ['001']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'fert_type', ['002']);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'ofert_type', ['001']);
-    tree = spend(tree, nested('parcel-a', 'ofert', '001'), 'ofert');
-    tree = spend(tree, nested('parcel-a', 'fert', '002'), 'fert', 10, 5);
-    tree = spend(tree, nested('parcel-b', 'ofert', '001'), 'ofert', 1, 1);
+    tree = spend(tree, parcelPath('parcel-a'), 'ofert');
+    tree = spend(tree, parcelPath('parcel-a'), 'fert', 10, 5);
+    tree = spend(tree, parcelPath('parcel-b'), 'ofert', 1, 1);
     const spentA = computedValue(definition, tree, parcelPath('parcel-a'), 'fertilizer_spent');
     const spentB = computedValue(definition, tree, parcelPath('parcel-b'), 'fertilizer_spent');
     assert.equal(spentA.status, 'value');
@@ -459,15 +427,12 @@ describe('annual inputs and labour', () => {
 function openOrganic(): ResponseTree {
   let tree = withParcel();
   tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['01']);
-  tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'ofert_type', ['001']);
   return tree;
 }
 
 function openFamily(code: string, rosterKey: string, typeKey: string, typeCode: string): ResponseTree {
   let tree = withParcel();
   tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', [code]);
-  tree = applyAnswer(definition, tree, parcelPath('parcel-a'), typeKey, [typeCode]);
-  assert.ok(findParcel(tree, 'parcel-a')?.rosters[rosterKey]?.length);
   return tree;
 }
 

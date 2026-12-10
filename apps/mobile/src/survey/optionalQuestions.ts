@@ -89,9 +89,7 @@ export const OPTIONAL_QUESTIONS = {
     'pest_mgt_oth',
     'diseasemgt_oth',
     // Parcel estimates
-    'parcel_sell',
     'parcel_pay',
-    'treecrop_nr',
     // Inputs bought or on credit (quantity used, unit and weight stay required)
     ...['ofert', 'fert', 'pest', 'fung', 'herb'].flatMap((p) => [`${p}_buy`, `${p}_buy_val`, `${p}_cred`, `${p}_cred_val`]),
     // Worker pay

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildAnnualExploitationSnapshot } from '../annual/exploitationAgricole';
-import { contextFor, evaluateExpr, findQuestion, UNKNOWN_CODE } from '../ruleEngine';
+import { findQuestion, UNKNOWN_CODE } from '../ruleEngine';
 import { addRosterRow, emptyResponseTree, writeAnswer, setRosterRowActivity } from '../responseTree';
 import { householdMembers, usesHouseholdMembers } from './householdLink';
 import { specialAnswer } from '../specialValues';
@@ -24,27 +24,12 @@ describe('membres du ménage pour l’enquête annuelle', () => {
     assert.deepEqual(householdMembers(null), []);
   });
 
-  it('« Qui décide de la vente ? » propose les membres de 6 ans et plus', () => {
+  it('l’enquête annuelle propose toujours les membres du ménage (travail avec intrants chimiques)', () => {
     const annual = buildAnnualExploitationSnapshot();
     assert.equal(usesHouseholdMembers(annual), true);
-    let household = emptyResponseTree();
-    household = addRosterRow(household, 'hh_roster', 'planteur', 'Jean');
-    household = addRosterRow(household, 'hh_roster', 'bebe', 'Bébé');
-    household = writeAnswer(household, member('planteur'), 'age', 45);
-    household = writeAnswer(household, member('bebe'), 'age', 2);
-    const members = householdMembers(household);
-    const question = findQuestion(annual, 'who_sell')!;
-    const eligible = members.filter(
-      (m) =>
-        evaluateExpr(
-          question.optionFilter!,
-          contextFor(annual, emptyResponseTree(), { level: 'root' }, null, {
-            optionCode: m.member_code,
-            externalRosters: { hh_roster: members },
-          })
-        ).status === 'pass'
-    );
-    assert.deepEqual(eligible.map((m) => m.member_code), ['planteur']);
+    assert.equal(findQuestion(annual, 'famlab_chem')?.optionSource?.rosterKey, 'hh_roster');
+    // v10: the per-crop sale decisions are no longer asked.
+    assert.equal(findQuestion(annual, 'who_sell'), null);
   });
 });
 
