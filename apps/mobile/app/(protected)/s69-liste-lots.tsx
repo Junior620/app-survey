@@ -18,9 +18,11 @@ import {
 import { colors, radius, spacing, typography, shadows } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { haptics } from '../../src/utils/haptics';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S69ListeLotsScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { isOffline } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -86,7 +88,7 @@ export default function S69ListeLotsScreen() {
       <AppHeader
         title="Registre des lots"
         subtitle="Traçabilité Physique & Logistique EUDR"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <KeyboardAwareScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>

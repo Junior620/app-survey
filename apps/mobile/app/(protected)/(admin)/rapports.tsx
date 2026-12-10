@@ -26,6 +26,7 @@ import {
 } from '../../../src/data/syncReports';
 import { resolveCooperativeId } from '../../../src/data/syncService';
 import { haptics } from '../../../src/utils/haptics';
+import { useSmartBack } from '../../../src/navigation';
 
 function KpiBlock({
   label,
@@ -46,6 +47,7 @@ function KpiBlock({
 
 export default function AdminRapportsScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
   const coop = resolveCooperativeId(profile?.cooperativeId);
@@ -80,7 +82,7 @@ export default function AdminRapportsScreen() {
         title="Rapports"
         subtitle={`Org ${coop}`}
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       {loading && !kpis ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />

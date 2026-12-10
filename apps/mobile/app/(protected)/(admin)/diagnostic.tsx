@@ -14,11 +14,13 @@ import { getLastPullSummary } from '../../../src/data/syncPull';
 import { ATTACHMENTS_BUCKET } from '../../../src/data/syncConstants';
 import { isRealSupabaseClient } from '@appsurvey/shared';
 import { supabaseClient } from '../../../src/services/authService';
+import { useSmartBack } from '../../../src/navigation';
 
 type DiagRow = { label: string; value: string };
 
 export default function AdminDiagnosticScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { user, profile } = useAuthStore();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<DiagRow[]>([]);
@@ -116,7 +118,7 @@ export default function AdminDiagnosticScreen() {
         title="Diagnostic"
         subtitle="État technique vérifié"
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {loading ? (

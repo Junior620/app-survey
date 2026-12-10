@@ -151,14 +151,6 @@ export default function SiteDashboardScreen() {
       onPress: () => void nav.openPlanteurs(),
     },
     {
-      id: 'enquetes',
-      title: t('surveys.title'),
-      subtitle: t('surveys.availableLegacy'),
-      icon: 'questionnaire',
-      available: true,
-      onPress: () => void nav.openEnquetes(siteId),
-    },
-    {
       id: 'formations',
       title: t('training.title'),
       subtitle: counts.formations

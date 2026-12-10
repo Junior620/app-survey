@@ -17,9 +17,11 @@ import { useAuthStore } from '../../../../src/stores/useAuthStore';
 import { formatRoleLabel } from '../../../../src/utils/roleLabels';
 import { haptics } from '../../../../src/utils/haptics';
 import { displayLogin, resolveLoginEmail } from '../../../../src/services/loginIdentifier';
+import { useSmartBack } from '../../../../src/navigation';
 
 export default function AdminUserCreateScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const [fullName, setFullName] = useState('');
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -114,7 +116,7 @@ export default function AdminUserCreateScreen() {
         title="Nouvel utilisateur"
         subtitle="Compte et rôle"
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       <KeyboardAwareScrollView contentContainerStyle={styles.container}>
         <FormTextField

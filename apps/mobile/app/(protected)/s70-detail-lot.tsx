@@ -26,6 +26,7 @@ import {
 } from '../../src/components/agent';
 import { colors, spacing, typography } from '../../src/theme';
 import { haptics } from '../../src/utils/haptics';
+import { useSmartBack } from '../../src/navigation';
 
 const CONFIDENTIALITY_MESSAGE =
   "Cet écran est réservé à la traçabilité physique du cacao (parcelles, pesées, sacs, bordereaux). Aucune donnée de protection sociale n'y est associée.";
@@ -39,6 +40,7 @@ const ANCHORS = [
 
 export default function S70DetailLotScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const sectionY = useRef<Record<string, number>>({});
@@ -167,7 +169,7 @@ export default function S70DetailLotScreen() {
       <AppHeader
         title="Détail du lot"
         subtitle="Traçabilité cacao"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <ScrollView

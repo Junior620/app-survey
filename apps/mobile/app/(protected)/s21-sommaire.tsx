@@ -11,9 +11,11 @@ import {
   SecondaryButton,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography, shadows } from '../../src/theme';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S21SommaireScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
 
   const mockFormState = {
     producteurId: 'PRD-2026-0811 (Kouassi Amoin)',
@@ -38,7 +40,7 @@ export default function S21SommaireScreen() {
       <AppHeader
         title="Sommaire du questionnaire"
         subtitle="Suivi des Sections A à H & Auto-Sauvegarde"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>

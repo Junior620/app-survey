@@ -26,9 +26,11 @@ import { formatRoleLabel } from '../../../../src/utils/roleLabels';
 import { haptics } from '../../../../src/utils/haptics';
 import { displayLogin } from '../../../../src/services/loginIdentifier';
 import { PasswordField } from '../../../../src/components/common/PasswordField';
+import { useSmartBack } from '../../../../src/navigation';
 
 export default function AdminUserDetailScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -115,7 +117,7 @@ export default function AdminUserDetailScreen() {
       }
       haptics.notificationSuccess();
       Alert.alert('Enregistré', 'Le profil a été mis à jour.', [
-        { text: 'OK', onPress: () => router.back() },
+        { text: 'OK', onPress: () => void goBack() },
       ]);
     } catch (e: unknown) {
       haptics.notificationError();
@@ -161,7 +163,7 @@ export default function AdminUserDetailScreen() {
         title="Utilisateur"
         subtitle={displayLogin(email) || 'Profil'}
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
@@ -170,7 +172,7 @@ export default function AdminUserDetailScreen() {
           title="Introuvable"
           description="Ce compte n’existe pas ou n’est plus accessible."
           actionTitle="Retour"
-          onAction={() => router.back()}
+          onAction={() => void goBack()}
         />
       ) : (
         <KeyboardAwareScrollView contentContainerStyle={styles.container}>

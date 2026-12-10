@@ -24,9 +24,11 @@ import {
   type SecteurListItem,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
+import { useSmartBack } from '../../src/navigation';
 
 export default function SecteursScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { siteId } = useLocalSearchParams<{ siteId: string }>();
   const { user, profile } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
@@ -92,7 +94,7 @@ export default function SecteursScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Secteurs" subtitle="Sectorisation opérationnelle" onBack={() => router.back()} />
+      <AppHeader title="Secteurs" subtitle="Sectorisation opérationnelle" onBack={() => void goBack()} />
       <View style={styles.body}>
         {demoEnabled ? <DemoModeBanner /> : null}
 

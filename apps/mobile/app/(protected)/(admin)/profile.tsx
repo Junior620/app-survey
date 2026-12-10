@@ -6,6 +6,7 @@ import { colors, spacing, typography, shadows } from '../../../src/theme';
 import { useAuthStore } from '../../../src/stores/useAuthStore';
 import { formatRoleLabel } from '../../../src/utils/roleLabels';
 import { displayLogin } from '../../../src/services/loginIdentifier';
+import { useSmartBack } from '../../../src/navigation';
 
 function ProfileField({
   label,
@@ -26,6 +27,7 @@ function ProfileField({
 
 export default function AdminProfileScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { user, profile, userRole } = useAuthStore();
 
   const fullName = profile?.fullName?.trim() || '—';
@@ -39,7 +41,7 @@ export default function AdminProfileScreen() {
         title="Mon profil"
         subtitle="Lecture seule"
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <View style={styles.card}>

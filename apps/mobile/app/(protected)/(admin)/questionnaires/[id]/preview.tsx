@@ -27,9 +27,11 @@ import {
   pruneHiddenAnswers,
   validateAnswers,
 } from '../../../../../src/survey/surveyEngine';
+import { useSmartBack } from '../../../../../src/navigation';
 
 export default function QuestionnairePreviewScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -89,7 +91,7 @@ export default function QuestionnairePreviewScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Aperçu" subtitle="Mode aperçu" onBack={() => router.back()} />
+      <AppHeader title="Aperçu" subtitle="Mode aperçu" onBack={() => void goBack()} />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
       ) : error || !definition ? (

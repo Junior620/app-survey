@@ -27,6 +27,7 @@ import {
 } from '../../../../../src/data';
 import type { AssignmentFrequency, SiteListItem } from '@appsurvey/shared';
 import { nowIso } from '../../../../../src/data/db';
+import { useSmartBack } from '../../../../../src/navigation';
 
 const FREQUENCIES: Array<{ key: AssignmentFrequency; label: string }> = [
   { key: 'once_per_target_campaign', label: 'Une fois / cible / campagne' },
@@ -36,6 +37,7 @@ const FREQUENCIES: Array<{ key: AssignmentFrequency; label: string }> = [
 
 export default function QuestionnaireAssignScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -93,7 +95,7 @@ export default function QuestionnaireAssignScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Diffusion" onBack={() => router.back()} />
+      <AppHeader title="Diffusion" onBack={() => void goBack()} />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
       ) : error ? (
@@ -152,7 +154,7 @@ export default function QuestionnaireAssignScreen() {
                   frequencyRule: frequency,
                 });
                 Alert.alert('Enregistré', 'Diffusion locale mise à jour.');
-                router.back();
+                void goBack();
               } catch (e) {
                 Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec');
               } finally {

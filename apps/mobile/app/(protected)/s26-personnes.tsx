@@ -15,6 +15,7 @@ import {
   KeyboardAwareScrollView,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography, shadows } from '../../src/theme';
+import { useSmartBack } from '../../src/navigation';
 
 export interface PersonMember {
   id: string;
@@ -29,6 +30,7 @@ export interface PersonMember {
 
 export default function S26PersonnesScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
 
   // Repeatable list state
   const [membres, setMembres] = useState<PersonMember[]>([
@@ -111,7 +113,7 @@ export default function S26PersonnesScreen() {
       <AppHeader
         title="Personnes et enfants"
         subtitle="Liste Unique du Ménage & Estimation d'Âge"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <KeyboardAwareScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>

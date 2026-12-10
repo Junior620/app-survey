@@ -24,10 +24,12 @@ import {
   measureQuestionnaireTranslationCompleteness,
 } from '@appsurvey/shared';
 import { useTranslation } from 'react-i18next';
+import { useSmartBack } from '../../../../../src/navigation';
 
 export default function QuestionnairePublishScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -105,7 +107,7 @@ export default function QuestionnairePublishScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Publication" onBack={() => router.back()} />
+      <AppHeader title="Publication" onBack={() => void goBack()} />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
       ) : error ? (

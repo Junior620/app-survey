@@ -40,6 +40,7 @@ import {
 } from '@appsurvey/shared';
 import { useLocaleStore } from '../../../../../src/stores/useLocaleStore';
 import { useTranslation } from 'react-i18next';
+import { useSmartBack } from '../../../../../src/navigation';
 
 const ADDABLE_TYPES: QuestionType[] = [
   'short_text',
@@ -61,6 +62,7 @@ const ADDABLE_TYPES: QuestionType[] = [
 export default function QuestionnaireEditScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -113,7 +115,7 @@ export default function QuestionnaireEditScreen() {
       <AppHeader
         title="Éditeur"
         subtitle="Brouillon local"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
         rightActions={
           <Pressable
             onPress={() =>

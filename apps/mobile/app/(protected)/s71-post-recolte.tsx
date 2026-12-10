@@ -14,9 +14,11 @@ import {
   KeyboardAwareScrollView,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography, shadows } from '../../src/theme';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S71PostRecolteScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
 
   // Post-Harvest Chronology State
   const [codeLot, setCodeLot] = useState('LOT-SCPB-2026-0042');
@@ -44,7 +46,7 @@ export default function S71PostRecolteScreen() {
       <AppHeader
         title="Chronologie post-récolte"
         subtitle="Préparation Qualité & Suivi des Étapes"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <KeyboardAwareScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>

@@ -34,6 +34,7 @@ import {
   type SiteCooperativeListItem,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
+import { useSmartBack } from '../../src/navigation';
 
 /**
  * Opened when a site is tapped: the cooperatives of the site. The agent picks the one they
@@ -41,6 +42,7 @@ import { haptics } from '../../src/utils/haptics';
  */
 export default function SiteCooperativesScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const nav = useSmartNavigation();
   const params = useLocalSearchParams<{ siteId?: string }>();
   const { user, profile, userRole } = useAuthStore();
@@ -239,7 +241,7 @@ export default function SiteCooperativesScreen() {
       <AppHeader
         title={siteName || 'Site'}
         subtitle="Coopératives du site"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
         rightActions={siteId ? <MenuButton onPress={() => setMenuOpen(true)} label="Menu du site" /> : undefined}
       />
       <ActionMenu

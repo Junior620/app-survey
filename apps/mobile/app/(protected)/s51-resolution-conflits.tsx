@@ -26,9 +26,11 @@ import {
 } from '../../src/data/syncService';
 import { requestAutoSync } from '../../src/data/autoSync';
 import { haptics } from '../../src/utils/haptics';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S51ResolutionConflitsScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
   const coop = resolveCooperativeId(profile?.cooperativeId);
@@ -76,7 +78,7 @@ export default function S51ResolutionConflitsScreen() {
         title="Conflits de sync"
         subtitle="Révisions locales vs serveur"
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       <View style={styles.body}>
         <PrimaryButton

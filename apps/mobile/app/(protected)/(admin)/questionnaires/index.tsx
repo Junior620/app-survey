@@ -25,6 +25,7 @@ import { listQuestionnaires } from '../../../../src/data';
 import type { QuestionnaireListItem, QuestionnaireStatus } from '@appsurvey/shared';
 import { QUESTIONNAIRE_CATEGORY_LABELS, resolveLocalized } from '@appsurvey/shared';
 import { useLocaleStore } from '../../../../src/stores/useLocaleStore';
+import { useSmartBack } from '../../../../src/navigation';
 
 const STATUS_FILTERS: Array<{ key: QuestionnaireStatus | 'all'; label: string }> = [
   { key: 'all', label: 'Tous' },
@@ -51,6 +52,7 @@ function statusChip(status: QuestionnaireStatus) {
 
 export default function QuestionnairesCatalogScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const params = useLocalSearchParams<{ siteId?: string }>();
   const { user, profile, userRole } = useAuthStore();
   const locale = useLocaleStore((s) => s.displayLocale);
@@ -100,7 +102,7 @@ export default function QuestionnairesCatalogScreen() {
       <AppHeader
         title="Questionnaires"
         subtitle="Édition locale · sync non configurée"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <View style={styles.container}>

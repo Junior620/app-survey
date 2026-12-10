@@ -20,9 +20,11 @@ import type {
   VisibilityRules,
 } from '@appsurvey/shared';
 import { coerceLocalized } from '@appsurvey/shared';
+import { useSmartBack } from '../../../../../../src/navigation';
 
 export default function QuestionEditScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id, qid } = useLocalSearchParams<{ id: string; qid: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -130,7 +132,7 @@ export default function QuestionEditScreen() {
         visibility,
         options: needsOptions ? options : undefined,
       });
-      router.back();
+      void goBack();
     } catch (e) {
       Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec');
     } finally {
@@ -141,7 +143,7 @@ export default function QuestionEditScreen() {
   if (error && !question) {
     return (
       <AppScreen padding={0} backgroundColor={colors.fond}>
-        <AppHeader title="Question" onBack={() => router.back()} />
+        <AppHeader title="Question" onBack={() => void goBack()} />
         <ErrorState title="Erreur" message={error} />
       </AppScreen>
     );
@@ -149,7 +151,7 @@ export default function QuestionEditScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Éditer la question" onBack={() => router.back()} />
+      <AppHeader title="Éditer la question" onBack={() => void goBack()} />
       <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <FormTextField label="Libellé (FR)" required value={label} onChangeText={setLabel} />
         <FormTextField label="Label (EN)" value={labelEn} onChangeText={setLabelEn} />

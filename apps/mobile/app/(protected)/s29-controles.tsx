@@ -13,9 +13,11 @@ import {
   SemanticIcon,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography, shadows } from '../../src/theme';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S29ControlesScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
 
   const mockAuditSummary = {
     producteurId: 'PRD-2026-0811 (Kouassi Amoin)',
@@ -52,7 +54,7 @@ export default function S29ControlesScreen() {
       <AppHeader
         title="Contrôles et validation"
         subtitle="Vérification de Cohérence & Complétude"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>

@@ -28,7 +28,7 @@ import {
   REMEDIATION_STATUS_LABELS,
 } from '../../src/clmrs';
 import type { DetectionRunRecord, RemediationCaseRecord } from '../../src/clmrs';
-import { RoleGate, ROLE_AREAS } from '../../src/navigation';
+import { RoleGate, ROLE_AREAS, useSmartBack } from '../../src/navigation';
 
 function priorityFromSeverity(sev: string): 'urgente' | 'haute' | 'moyenne' | 'basse' {
   if (sev === 'CRITICAL') return 'urgente';
@@ -39,6 +39,7 @@ function priorityFromSeverity(sev: string): 'urgente' | 'haute' | 'moyenne' | 'b
 
 function S75PourquoiCeSignalScreenContent() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const params = useLocalSearchParams<{ caseId?: string; responseId?: string }>();
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -105,7 +106,7 @@ function S75PourquoiCeSignalScreenContent() {
       <AppHeader
         title="Pourquoi ce signal ?"
         subtitle="Explicabilité factuelle déterministe"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       {loading ? (
@@ -264,7 +265,7 @@ function S75PourquoiCeSignalScreenContent() {
             }
             style={styles.actionBtn}
           />
-          <SecondaryButton title="Retour" icon="arrow-left" onPress={() => router.back()} />
+          <SecondaryButton title="Retour" icon="arrow-left" onPress={() => void goBack()} />
         </ScrollView>
       )}
     </AppScreen>

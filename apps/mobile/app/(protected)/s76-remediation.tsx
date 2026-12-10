@@ -29,11 +29,12 @@ import {
   type RemediationCaseRecord,
   type RemediationCaseEvent,
 } from '../../src/clmrs';
-import { RoleGate, ROLE_AREAS } from '../../src/navigation';
+import { RoleGate, ROLE_AREAS, useSmartBack } from '../../src/navigation';
 import { roleHasPermission } from '@appsurvey/shared';
 
 function S76RemediationScreenContent() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const params = useLocalSearchParams<{ caseId?: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -119,7 +120,7 @@ function S76RemediationScreenContent() {
       <AppHeader
         title="Remédiation"
         subtitle="Machine à états + audit append-only"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       {loading ? (

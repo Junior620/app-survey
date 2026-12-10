@@ -19,6 +19,7 @@ import type {
   QuestionnaireUsage,
 } from '@appsurvey/shared';
 import { QUESTIONNAIRE_CATEGORY_LABELS } from '@appsurvey/shared';
+import { useSmartBack } from '../../../../src/navigation';
 
 const USAGES: QuestionnaireUsage[] = ['questionnaire', 'sondage'];
 const SUBJECTS: QuestionnaireSubjectType[] = [
@@ -32,6 +33,7 @@ const CATEGORIES = Object.keys(QUESTIONNAIRE_CATEGORY_LABELS) as QuestionnaireCa
 
 export default function NewQuestionnaireScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
   const actorId = user?.id || profile?.id || null;
@@ -76,7 +78,7 @@ export default function NewQuestionnaireScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Nouveau questionnaire" onBack={() => router.back()} />
+      <AppHeader title="Nouveau questionnaire" onBack={() => void goBack()} />
       <KeyboardAwareScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <SensitiveContentNotice
           type="rgpd"

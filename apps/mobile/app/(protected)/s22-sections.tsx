@@ -30,6 +30,7 @@ import { haptics } from '../../src/utils/haptics';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
 import { saveSurveyResponse } from '../../src/data/repositories/surveyResponsesRepository';
+import { useSmartBack } from '../../src/navigation';
 
 export type OptionChoice = 'OUI' | 'NON' | 'JE_NE_SAIS_PAS' | 'REFUS' | null;
 
@@ -46,6 +47,7 @@ function formatTimeLabel(d: Date): string {
 
 export default function S22SectionsScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const scrollRef = useRef<ScrollView>(null);
   const fieldRefs = useRef<Record<string, View | null>>({});
   const { user, profile } = useAuthStore();
@@ -201,7 +203,7 @@ export default function S22SectionsScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond} style={styles.screen}>
-      <FormSurveyHeader title="Plantation" onBack={() => router.back()} />
+      <FormSurveyHeader title="Plantation" onBack={() => void goBack()} />
 
       <KeyboardAvoidingView
         style={styles.flex}

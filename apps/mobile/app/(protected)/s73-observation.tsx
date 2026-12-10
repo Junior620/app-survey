@@ -16,9 +16,11 @@ import {
   KeyboardAwareScrollView,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography, shadows } from '../../src/theme';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S73ObservationScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
 
   // Form State
   const [identifiantProvisoire, setIdentifiantProvisoire] = useState('IND-2026-08');
@@ -54,7 +56,7 @@ export default function S73ObservationScreen() {
       <AppHeader
         title="Observation terrain"
         subtitle="Faits datés & Rapprochement de visu"
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
 
       <KeyboardAwareScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
@@ -311,7 +313,7 @@ export default function S73ObservationScreen() {
         <SecondaryButton
           title="Annuler & Retourner au Dashboard"
           icon="close"
-          onPress={() => router.back()}
+          onPress={() => void goBack()}
         />
       </KeyboardAwareScrollView>
     </AppScreen>

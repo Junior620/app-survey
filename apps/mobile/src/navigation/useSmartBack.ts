@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { BackHandler } from 'react-native';
-import { useRouter, usePathname } from 'expo-router';
+import { useFocusEffect, useRouter, usePathname } from 'expo-router';
 import { useWorkContextStore } from '../stores/useWorkContextStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { destinationForRole } from './roleHome';
@@ -82,14 +82,18 @@ export function useSmartBack(opts?: SmartBackOptions) {
     return true;
   }, [active, pathname, router]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      void goBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [enabled, goBack]);
+  // Only the screen on top answers the phone's back button: a screen left mounted behind
+  // (previous stack screen, another tab) must not run its own back logic.
+  useFocusEffect(
+    useCallback(() => {
+      if (!enabled) return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        void goBack();
+        return true;
+      });
+      return () => sub.remove();
+    }, [enabled, goBack])
+  );
 
   return { goBack };
 }

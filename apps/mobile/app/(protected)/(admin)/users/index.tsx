@@ -23,6 +23,7 @@ import { isSupabaseConfigured } from '../../../../src/services/supabaseConfig';
 import { formatRoleLabel } from '../../../../src/utils/roleLabels';
 import { haptics } from '../../../../src/utils/haptics';
 import { displayLogin } from '../../../../src/services/loginIdentifier';
+import { useSmartBack } from '../../../../src/navigation';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -33,6 +34,7 @@ function initials(name: string): string {
 
 export default function AdminUsersListScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const [items, setItems] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export default function AdminUsersListScreen() {
         title="Utilisateurs"
         subtitle="Comptes et rôles"
         showBack
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
         rightActions={
           <Pressable
             onPress={() => {

@@ -21,9 +21,11 @@ import {
   runFullSync,
 } from '../../src/data/syncService';
 import { listUnresolvedConflicts } from '../../src/data/syncConflicts';
+import { useSmartBack } from '../../src/navigation';
 
 export default function S50FileSyncScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { user, profile } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const accountId = user?.id || profile?.id || 'local-account';
@@ -60,7 +62,7 @@ export default function S50FileSyncScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Synchronisation" onBack={() => router.back()} />
+      <AppHeader title="Synchronisation" onBack={() => void goBack()} />
       <View style={styles.body}>
         <View style={styles.banner}>
           <SemanticIcon name="cloud" size={20} color={colors.vert} />

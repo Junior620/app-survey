@@ -4,14 +4,16 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AppScreen, AppHeader, LanguagePicker } from '../../src/components/common';
 import { colors, spacing, typography } from '../../src/theme';
+import { useSmartBack } from '../../src/navigation';
 
 export default function SettingsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { goBack } = useSmartBack();
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title={t('settings.title')} onBack={() => router.back()} />
+      <AppHeader title={t('settings.title')} onBack={() => void goBack()} />
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.sectionTitle}>{t('settings.languageTitle')}</Text>
         <Text style={styles.sectionSub}>{t('settings.languageSubtitle')}</Text>

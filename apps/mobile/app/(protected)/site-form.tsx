@@ -32,9 +32,11 @@ import {
 } from '../../src/data';
 import { resolveCooperativeId } from '../../src/data/syncService';
 import { haptics } from '../../src/utils/haptics';
+import { useSmartBack } from '../../src/navigation';
 
 export default function SiteFormScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { siteId, mode } = useLocalSearchParams<{ siteId?: string; mode?: string }>();
   const isEdit = mode === 'edit' || !!siteId;
 
@@ -99,7 +101,7 @@ export default function SiteFormScreen() {
         Alert.alert(
           'Enregistré',
           'Sauvegardé en local. Envoi automatique dès que le réseau est disponible.',
-          [{ text: 'OK', onPress: () => router.back() }]
+          [{ text: 'OK', onPress: () => void goBack() }]
         );
       } else {
         const site = await createSite(accountId, { code, name, locality, cooperativeId });
@@ -156,12 +158,12 @@ export default function SiteFormScreen() {
   if (!isEdit && !demoEnabled && role && !roleHasPermission(role, 'site.write')) {
     return (
       <AppScreen padding={0} backgroundColor={colors.fond}>
-        <AppHeader title="Nouveau site" onBack={() => router.back()} />
+        <AppHeader title="Nouveau site" onBack={() => void goBack()} />
         <EmptyState
           title="Création réservée"
           description="Seul l’administrateur ou le responsable de site peut créer un site. Demandez-lui de vous affecter au bon site."
           actionTitle="Retour"
-          onAction={() => router.back()}
+          onAction={() => void goBack()}
         />
       </AppScreen>
     );
@@ -172,7 +174,7 @@ export default function SiteFormScreen() {
       <AppHeader
         title={isEdit ? 'Modifier le site' : 'Nouveau site'}
         subtitle={isEdit ? 'Les champs marqués * sont obligatoires' : 'Création d’une station'}
-        onBack={() => router.back()}
+        onBack={() => void goBack()}
       />
       <KeyboardAwareScrollView
         contentContainerStyle={styles.container}
@@ -238,7 +240,7 @@ export default function SiteFormScreen() {
               </View>
             ) : null}
 
-            <Pressable onPress={() => router.back()} style={styles.cancel}>
+            <Pressable onPress={() => void goBack()} style={styles.cancel}>
               <Text style={styles.cancelText}>Annuler</Text>
             </Pressable>
           </>

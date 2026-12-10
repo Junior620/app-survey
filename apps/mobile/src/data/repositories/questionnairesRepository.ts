@@ -463,6 +463,33 @@ export async function getPublishedDefinition(
   return parseJson(version.definition_json, null);
 }
 
+/** Latest published definition of a questionnaire, whatever its number (fallback when a number is missing). */
+export async function getLatestPublishedDefinition(
+  questionnaireId: string
+): Promise<QuestionnaireDefinitionSnapshot | null> {
+  const db = await getDatabase();
+  const version = await db.getFirstAsync<{ definition_json: string | null }>(
+    `SELECT definition_json FROM questionnaire_versions
+     WHERE questionnaire_id = ? AND state = 'published' AND definition_json IS NOT NULL
+     ORDER BY version_number DESC LIMIT 1`,
+    [questionnaireId]
+  );
+  if (!version?.definition_json) return null;
+  return parseJson(version.definition_json, null);
+}
+
+/** Short description of the versions on this phone, shown when a survey cannot start. */
+export async function describeLocalVersions(questionnaireId: string): Promise<string> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ version_number: number; state: string; has_def: number }>(
+    `SELECT version_number, state, CASE WHEN definition_json IS NULL THEN 0 ELSE 1 END AS has_def
+     FROM questionnaire_versions WHERE questionnaire_id = ? ORDER BY version_number`,
+    [questionnaireId]
+  );
+  if (rows.length === 0) return 'aucune version';
+  return rows.map((r) => `v${r.version_number} ${r.state}${r.has_def ? '' : ' (vide)'}`).join(', ');
+}
+
 export async function ensureDraftVersion(
   accountId: string,
   role: AppRole | null | undefined,

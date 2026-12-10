@@ -21,9 +21,11 @@ import {
   type QuestionnaireRecord,
 } from '../../../../../src/data';
 import { QUESTIONNAIRE_CATEGORY_LABELS } from '@appsurvey/shared';
+import { useSmartBack } from '../../../../../src/navigation';
 
 export default function QuestionnaireHubScreen() {
   const router = useRouter();
+  const { goBack } = useSmartBack();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
@@ -67,7 +69,7 @@ export default function QuestionnaireHubScreen() {
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title={q?.title || 'Questionnaire'} onBack={() => router.back()} />
+      <AppHeader title={q?.title || 'Questionnaire'} onBack={() => void goBack()} />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
       ) : error || !q ? (

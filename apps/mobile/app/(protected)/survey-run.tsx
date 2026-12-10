@@ -15,6 +15,8 @@ import {
 import { colors, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import {
+  describeLocalVersions,
+  getLatestPublishedDefinition,
   getPublishedDefinition,
   getSurveyResponse,
   listResponsesForTarget,
@@ -73,6 +75,8 @@ import {
 import { getPlanteurById } from '../../src/data/repositories/planteursRepository';
 import { getActiveCampaign, getCampaign } from '../../src/data/repositories/campaignsRepository';
 import { responseInCampaign } from '../../src/survey/campaigns';
+import { ensureAnnualExploitationPublished } from '../../src/survey/annual/ensureAnnualExploitation';
+import { ensureHouseholdSurveysPublished } from '../../src/survey/household/ensureHouseholdSurveys';
 
 export default function SurveyRunScreen() {
   const { t } = useTranslation();
@@ -173,14 +177,26 @@ export default function SurveyRunScreen() {
             ? await getSurveyResponse(accountId, params.responseId)
             : null;
           const versionNumber = Number(existing?.templateVersion || params.versionNumber);
-          const def = await getPublishedDefinition(
-            accountId,
-            params.questionnaireId!,
-            versionNumber
-          );
+          let def = await getPublishedDefinition(accountId, params.questionnaireId!, versionNumber);
+          let repairError = '';
+          if (!def) {
+            // Republish the built-in questionnaires (annual, household, child labour), then retry.
+            try {
+              await ensureAnnualExploitationPublished(accountId, params.siteId || null);
+              await ensureHouseholdSurveysPublished(accountId, params.siteId || null);
+            } catch (e) {
+              repairError = e instanceof Error ? e.message : String(e);
+            }
+            def = await getPublishedDefinition(accountId, params.questionnaireId!, versionNumber);
+          }
+          // Still missing: open the latest published version (answers are matched by question key).
+          if (!def) def = await getLatestPublishedDefinition(params.questionnaireId!);
           if (!alive) return;
           if (!def) {
-            setError('Version publiée introuvable sur cet appareil.');
+            const local = await describeLocalVersions(params.questionnaireId!).catch(() => '?');
+            setError(
+              `Version publiée introuvable sur cet appareil.\n\nDétail : ${params.questionnaireId} v${versionNumber} — sur l’appareil : ${local}${repairError ? ` — ${repairError}` : ''}`
+            );
             return;
           }
           const unsupported = findUnsupportedTypes(def);
