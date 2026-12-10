@@ -19,6 +19,7 @@ function AdminLayoutContent() {
       <Stack.Screen name="campagnes" />
       <Stack.Screen name="cartographie-reglages" />
       <Stack.Screen name="cartographie-controles" />
+      <Stack.Screen name="journal" />
       <Stack.Screen name="users/index" />
       <Stack.Screen name="users/new" />
       <Stack.Screen name="users/[id]" />

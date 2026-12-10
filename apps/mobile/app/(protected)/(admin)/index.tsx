@@ -416,6 +416,12 @@ export default function AdminHomeScreen() {
                 onPress={() => router.push('/(protected)/(admin)/cartographie-reglages' as never)}
               />
               <AdminModuleRow
+                icon="timeline"
+                title="Journal des opérations"
+                description="Qui a fait quoi, avec le jour et l’heure (visible par l’admin seulement)"
+                onPress={() => router.push('/(protected)/(admin)/journal' as never)}
+              />
+              <AdminModuleRow
                 icon="profile"
                 title={t('admin.users')}
                 description={t('admin.usersDesc')}

@@ -15,6 +15,7 @@ import { pullRemoteChanges, resolveConflict, type PullResult } from './syncPull'
 import { listUnresolvedConflicts, upsertOpenConflict } from './syncConflicts';
 import { isOutboxRowDue } from './outboxBackoff';
 import { withoutConsentPhones } from '../survey/consentPolicy';
+import { activitySummary, type ActivityContext } from './activityLabels';
 
 const PUSH_BATCH_SIZE = 50;
 /** Supabase's own session, which also exists when "remember me" is off. */
@@ -79,6 +80,7 @@ type OutboxRow = {
   attempt_count: number;
   last_error: string | null;
   updated_at: string;
+  created_at?: string;
 };
 
 class StaleRevisionError extends Error {}
@@ -549,6 +551,63 @@ export type PushOutboxResult = {
 /**
  * Push pending outbox rows. Marks acked only after a successful remote write.
  */
+/** Local names for the activity log line: the planter, the questionnaire, the survey status. */
+async function activityContext(row: OutboxRow, payload: Record<string, unknown>): Promise<ActivityContext> {
+  const db = await getDatabase();
+  const planterName = async (id: unknown): Promise<string | null> => {
+    if (typeof id !== 'string' || !id) return null;
+    const p = await db.getFirstAsync<{ nom: string | null; prenoms: string | null }>(
+      `SELECT nom, prenoms FROM planteurs WHERE id = ?`,
+      [id]
+    );
+    return p ? [p.nom, p.prenoms].filter(Boolean).join(' ') : null;
+  };
+  if (row.entity_type === 'survey_response') {
+    const r = await db.getFirstAsync<{ target_id: string | null; business_status: string | null; title: string | null }>(
+      `SELECT r.target_id, r.business_status, q.title
+       FROM survey_responses r LEFT JOIN questionnaires q ON q.id = r.template_key
+       WHERE r.id = ?`,
+      [row.entity_id]
+    );
+    return {
+      planterName: await planterName(r?.target_id),
+      questionnaireTitle: r?.title ?? null,
+      businessStatus: r?.business_status ?? null,
+    };
+  }
+  if (row.entity_type === 'planteur') return {};
+  return { planterName: await planterName(payload.planteurId ?? payload.planteur_id) };
+}
+
+/**
+ * Writes one line in the admin activity log (migration 018) for an operation that was just synced:
+ * who did it and when (phone time). Best effort: a missing table or a network error never blocks the sync.
+ */
+async function logActivity(row: OutboxRow, accountId: string, cooperativeId: string, agentName: string): Promise<void> {
+  try {
+    const payload = parsePayload(row.payload_json);
+    const summary = activitySummary(row.entity_type, payload, await activityContext(row, payload).catch(() => ({})));
+    await requireClient()
+      .from('activity_log')
+      .upsert(
+        {
+          id: row.id,
+          cooperative_id: cooperativeId,
+          account_id: accountId,
+          agent_name: agentName,
+          entity_type: row.entity_type,
+          entity_id: row.entity_id,
+          operation: row.operation,
+          summary,
+          occurred_at: row.created_at || row.updated_at,
+        },
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+  } catch {
+    /* The log is informative only. */
+  }
+}
+
 export async function pushPendingOutbox(
   accountId: string,
   cooperativeId?: string | null
@@ -576,7 +635,7 @@ export async function pushPendingOutbox(
 
   const candidates = await db.getAllAsync<OutboxRow>(
     `SELECT id, account_id, entity_type, entity_id, operation, payload_json, revision,
-            attempt_count, last_error, updated_at
+            attempt_count, last_error, updated_at, created_at
      FROM sync_outbox
      WHERE account_id = ? AND transfer_status = 'pending'
      ORDER BY created_at ASC
@@ -588,6 +647,7 @@ export async function pushPendingOutbox(
   const rows = candidates.filter((row) => isOutboxRowDue(row, now)).slice(0, PUSH_BATCH_SIZE);
 
   const result: PushOutboxResult = { attempted: rows.length, acked: 0, failed: 0, errors: [] };
+  const agentName = (session ?? (await getStoredSession()))?.profile?.fullName?.trim() ?? '';
 
   for (const row of rows) {
     const attempts = (row.attempt_count || 0) + 1;
@@ -596,6 +656,7 @@ export async function pushPendingOutbox(
       await pushOne(row, accountId, coop);
       await markOutbox(row.id, 'acked', null, attempts);
       result.acked += 1;
+      await logActivity(row, accountId, coop, agentName);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       try {
