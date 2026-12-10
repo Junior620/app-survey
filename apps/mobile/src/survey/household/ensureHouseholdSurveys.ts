@@ -12,6 +12,7 @@ import {
   HOUSEHOLD_VERSION,
 } from './householdSurvey';
 import type { QuestionnaireDefinitionSnapshot } from '@appsurvey/shared/src/types/questionnaire';
+import { freeBuiltInVersionSlot } from '../builtInVersionSlot';
 
 /**
  * Same id on every phone, so the agents of a site share responses to these questionnaires.
@@ -38,6 +39,8 @@ async function publishIfMissing(
   const questionnaireId = stableId;
   const versionId = `${questionnaireId}:v${version}`;
   const ts = nowIso();
+  // An admin draft may hold this version number: move it so the built-in version is published.
+  await freeBuiltInVersionSlot(db, questionnaireId, version, ts);
   const existing = await db.getFirstAsync<{ id: string }>(
     `SELECT id FROM questionnaire_versions
      WHERE questionnaire_id = ? AND version_number = ?`,
