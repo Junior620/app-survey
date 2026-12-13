@@ -23,7 +23,6 @@ import { Routes } from '../../src/navigation/routes';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
-import { useSmartNavigation } from '../../src/navigation/useSmartNavigation';
 import {
   archiveSiteCooperative,
   countPlanteursWithoutCooperative,
@@ -43,7 +42,6 @@ import { useSmartBack } from '../../src/navigation';
 export default function SiteCooperativesScreen() {
   const router = useRouter();
   const { goBack } = useSmartBack();
-  const nav = useSmartNavigation();
   const params = useLocalSearchParams<{ siteId?: string }>();
   const { user, profile, userRole } = useAuthStore();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
@@ -126,7 +124,8 @@ export default function SiteCooperativesScreen() {
   const open = async (cooperativeId: string) => {
     haptics.selection();
     await setCurrentCooperativeId(cooperativeId);
-    await nav.openSiteDashboard(siteId);
+    // A cooperative opens on its planters; the site dashboard stays in the ☰ menu.
+    router.push({ pathname: Routes.cooperativePlanteurs, params: { siteId } } as never);
   };
 
   const resetForm = () => {

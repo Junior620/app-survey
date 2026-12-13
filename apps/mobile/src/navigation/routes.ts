@@ -23,6 +23,7 @@ export const Routes = {
 
   siteDashboard: '/(protected)/site-dashboard',
   siteCooperatives: '/(protected)/site-cooperatives',
+  cooperativePlanteurs: '/(protected)/cooperative-planteurs',
   siteForm: '/(protected)/site-form',
   secteurs: '/(protected)/secteurs',
   planteurDetail: '/(protected)/planteur-detail',

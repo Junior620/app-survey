@@ -491,3 +491,41 @@ export async function getTrainingRates(siteId: string): Promise<TrainingRates> {
     cooperatives.map((c) => ({ id: c.id, name: c.name }))
   );
 }
+
+export type PlanterTraining = {
+  seanceId: string;
+  siteId: string;
+  formationTitle: string;
+  theme: string;
+  startsAt: string | null;
+  seanceStatus: string;
+};
+
+/** Training sessions where the planter was marked present, most recent first. */
+export async function listTrainingsForPlanteur(planteurId: string): Promise<PlanterTraining[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    seance_id: string;
+    site_id: string;
+    title: string;
+    theme: string;
+    starts_at: string | null;
+    status: string;
+  }>(
+    `SELECT s.id AS seance_id, f.site_id, f.title, f.theme, s.starts_at, s.status
+     FROM participations p
+     JOIN seances s ON s.id = p.seance_id
+     JOIN formations f ON f.id = s.formation_id
+     WHERE p.planteur_id = ? AND p.attendance = 'present'
+     ORDER BY s.starts_at DESC`,
+    [planteurId]
+  );
+  return rows.map((r) => ({
+    seanceId: r.seance_id,
+    siteId: r.site_id,
+    formationTitle: r.title,
+    theme: r.theme,
+    startsAt: r.starts_at,
+    seanceStatus: r.status,
+  }));
+}

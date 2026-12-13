@@ -46,6 +46,7 @@ import {
 } from '../../src/data/repositories/attachmentsRepository';
 import { useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
+import { sortByPlanterName } from '../../src/utils/planterSort';
 
 export default function SeanceDetailScreen() {
   const { t } = useTranslation();
@@ -87,8 +88,8 @@ export default function SeanceDetailScreen() {
       setSeance(s);
       setEditLieu(s?.lieu || '');
       setEditStartsAt(s?.starts_at || '');
-      setParticipants(await listParticipations(accountId, seanceId));
-      setCandidates(await listPlanteursForSiteNotInSeance(accountId, siteId, seanceId));
+      setParticipants(sortByPlanterName(await listParticipations(accountId, seanceId)));
+      setCandidates(sortByPlanterName(await listPlanteursForSiteNotInSeance(accountId, siteId, seanceId)));
       setSummary(await getAttendanceSummary(accountId, seanceId));
       setPhotos(await listAttachmentsForEntity(accountId, 'seance', seanceId, role));
     } finally {
@@ -195,17 +196,21 @@ export default function SeanceDetailScreen() {
   };
 
   const onClose = async () => {
-    Alert.alert('Clôturer la séance', 'Enregistrer le bilan et clôturer ?', [
+    Alert.alert(
+      'Enregistrer la formation',
+      'Enregistrer la formation ? Ensuite, on ne pourra plus ajouter de présents ni de photos.',
+      [
       { text: 'Annuler', style: 'cancel' },
       {
-        text: 'Clôturer',
+        text: 'Enregistrer',
         onPress: async () => {
           await closeSeance(accountId, seanceId!, null);
           haptics.notificationSuccess();
           await load();
         },
       },
-    ]);
+      ]
+    );
   };
 
   const onSaveMeta = async () => {
@@ -353,10 +358,15 @@ export default function SeanceDetailScreen() {
               ))
             )}
 
-            <Text style={styles.section}>Photos (facultatif)</Text>
-            <Text style={styles.hint}>
-              Une photographie de groupe ne constitue pas une preuve individuelle de présence.
-            </Text>
+            {!closed || photos.length > 0 ? (
+              <Text style={styles.section}>{closed ? 'Photos' : 'Photos (facultatif)'}</Text>
+            ) : null}
+            {closed ? null : (
+              <Text style={styles.hint}>
+                Une photographie de groupe ne constitue pas une preuve individuelle de présence.
+              </Text>
+            )}
+            {closed ? null : (
             <View style={styles.photoActions}>
               <PrimaryButton
                 title={t('training.takePhoto')}
@@ -371,6 +381,7 @@ export default function SeanceDetailScreen() {
                 />
               ) : null}
             </View>
+            )}
 
             {photos.map((ph) => (
               <View key={ph.id} style={styles.photoRow}>
@@ -387,9 +398,9 @@ export default function SeanceDetailScreen() {
             ))}
 
             {seance?.status !== 'closed' ? (
-              <PrimaryButton title="Clôturer la séance" onPress={onClose} />
+              <PrimaryButton title="Enregistrer la formation" onPress={onClose} />
             ) : (
-              <Text style={styles.hint}>Séance clôturée.</Text>
+              <Text style={styles.hint}>✓ Formation enregistrée.</Text>
             )}
           </>
         )}

@@ -82,6 +82,11 @@ export function resolveFallback(
         ? `${Routes.siteDashboard}?siteId=${encodeURIComponent(siteId)}`
         : Routes.agentHome;
 
+    case 'cooperative-planteurs':
+      return siteId
+        ? `${Routes.siteCooperatives}?siteId=${encodeURIComponent(siteId)}`
+        : Routes.agentHome;
+
     case 'site-dashboard':
     case 'site-cooperatives':
     case 'site-form':

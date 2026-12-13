@@ -52,6 +52,7 @@ import {
 } from '../../src/survey/loadProducerSurveys';
 import { SURVEY_HUBS } from '../../src/survey/surveyHubCategories';
 import { planterTasks, type PlanterTask, type TaskState } from '../../src/survey/planterTasks';
+import { listTrainingsForPlanteur, type PlanterTraining } from '../../src/data/repositories/formationsRepository';
 
 const HUB_ORDER: string[] = SURVEY_HUBS.map((h) => h.id);
 
@@ -74,6 +75,7 @@ export default function PlanteurDetailScreen() {
 
   const [planteur, setPlanteur] = useState<PlanteurDetail | null>(null);
   const [parcelles, setParcelles] = useState<ParcelleListItem[]>([]);
+  const [trainings, setTrainings] = useState<PlanterTraining[]>([]);
   const [features, setFeatures] = useState<MapFeature[]>([]);
   const [loading, setLoading] = useState(true);
   const [consentStep, setConsentStep] = useState<ConsentStep | null>(null);
@@ -92,6 +94,7 @@ export default function PlanteurDetailScreen() {
       const p = await getPlanteurById(accountId, planteurId);
       setPlanteur(p);
       setParcelles(await listParcellesForPlanteur(accountId, planteurId));
+      setTrainings(await listTrainingsForPlanteur(planteurId).catch(() => []));
       setFeatures(await listMapFeatures({ planteurId }).catch(() => []));
       setConsentStep((await consentResumeStep(accountId, planteurId)).step);
       if (p) {
@@ -428,18 +431,83 @@ export default function PlanteurDetailScreen() {
               );
             })()}
 
-            {planteur.status === 'active' ? (
-              <Pressable
-                style={styles.addParcel}
-                accessibilityRole="button"
-                onPress={() => {
-                  haptics.selection();
-                  void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId });
-                }}
-              >
-                <Text style={styles.link}>+ Ajouter une parcelle</Text>
-              </Pressable>
-            ) : null}
+            <View style={styles.card}>
+              <Text style={styles.section}>Parcelles et cartographie</Text>
+              {parcelles.length === 0 ? <Text style={styles.meta}>Aucune parcelle enregistrée.</Text> : null}
+              {parcelles.map((p) => (
+                <Pressable
+                  key={p.id}
+                  style={styles.listRow}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptics.selection();
+                    void nav.openParcelle({ planteurId: planteur.id, parcelleId: p.id, siteId: planteur.siteId });
+                  }}
+                >
+                  <SemanticIcon
+                    name="parcel"
+                    size={20}
+                    color={p.mappingStatus === 'not_started' ? colors.texteSecondaire : colors.vert}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.taskTitle}>{p.name || p.code}</Text>
+                    <Text style={styles.meta}>
+                      {p.superficieDeclareeHa != null ? `${p.superficieDeclareeHa} ha · ` : ''}
+                      {mappingStatusLabel(p.mappingStatus)}
+                    </Text>
+                  </View>
+                  <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+                </Pressable>
+              ))}
+              {planteur.status === 'active' ? (
+                <Pressable
+                  style={styles.addParcel}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptics.selection();
+                    void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId });
+                  }}
+                >
+                  <Text style={styles.link}>+ Ajouter une parcelle</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.section}>Formations suivies</Text>
+              {trainings.length === 0 ? (
+                <Text style={styles.meta}>Aucune formation suivie pour le moment.</Text>
+              ) : null}
+              {trainings.map((tr) => (
+                <Pressable
+                  key={tr.seanceId}
+                  style={styles.listRow}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptics.selection();
+                    router.push({
+                      pathname: Routes.seanceDetail,
+                      params: { seanceId: tr.seanceId, siteId: tr.siteId },
+                    } as never);
+                  }}
+                >
+                  <SemanticIcon name="school" size={20} color={colors.vert} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.taskTitle}>{tr.formationTitle}</Text>
+                    <Text style={styles.meta}>
+                      {[
+                        tr.theme,
+                        tr.startsAt ? new Date(tr.startsAt).toLocaleDateString('fr-FR') : '',
+                        tr.seanceStatus === 'closed' ? 'enregistrée' : 'en cours',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
+                </Pressable>
+              ))}
+            </View>
 
             <Pressable
               style={styles.addParcel}
@@ -465,7 +533,7 @@ export default function PlanteurDetailScreen() {
 
             <PrimaryButton
               title="Retour à la liste"
-              onPress={() => nav.returnToList(Routes.agentPlanteurs)}
+              onPress={() => void goBack()}
               style={{ marginTop: spacing.m }}
             />
           </>
@@ -489,6 +557,14 @@ export default function PlanteurDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingVertical: spacing.s,
+    borderTopWidth: 1,
+    borderTopColor: colors.bordure,
+  },
   body: { padding: spacing.m, paddingBottom: spacing.xxl },
   headerBtn: {
     minHeight: 44,

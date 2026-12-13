@@ -67,6 +67,7 @@ export default function ProtectedLayout() {
       <Stack.Screen name="(auditeur)" />
       <Stack.Screen name="site-dashboard" />
       <Stack.Screen name="site-cooperatives" />
+      <Stack.Screen name="cooperative-planteurs" />
       <Stack.Screen name="site-form" />
       <Stack.Screen name="secteurs" />
       <Stack.Screen name="nouveau-planteur" />

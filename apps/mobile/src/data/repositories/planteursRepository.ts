@@ -1,6 +1,7 @@
 import { getDatabase, newId, nowIso, runTransaction } from '../db';
 import { enqueueOutboxInTx } from './outboxRepository';
 import { planteurCooperativeFilter } from '../cooperativeFilter';
+import { sortByPlanterName } from '../../utils/planterSort';
 import { parsePlantationPosition, type PlantationPosition } from '../../mapping/plantationPosition';
 import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix } from '../planteurCode';
 
@@ -227,7 +228,7 @@ export async function listPlanteursForSite(
          ORDER BY nom, prenoms`,
         [q, q, q, q]
       );
-  return rows.map((r) => ({
+  return sortByPlanterName(rows).map((r) => ({
     id: r.id,
     code: r.code,
     nom: r.nom,
