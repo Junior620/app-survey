@@ -16,6 +16,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   SemanticIcon,
+  TrainingStatusChip,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -35,6 +36,7 @@ import { haptics } from '../../src/utils/haptics';
 import { useTranslation } from 'react-i18next';
 import { useSmartBack } from '../../src/navigation';
 import { TRAINING_THEMES, type RateLine, type TrainingRates } from '../../src/training/trainingStats';
+import { plural } from '../../src/utils/format';
 
 const THEMES = TRAINING_THEMES;
 
@@ -45,7 +47,6 @@ function trainingPhase(status: string): 'in_progress' | 'submitted' | 'cancelled
   return 'in_progress';
 }
 
-const TRAINING_PHASE_LABELS = { in_progress: 'En cours', submitted: 'Soumise', cancelled: 'Annulée' } as const;
 
 export default function FormationsScreen() {
   const { t } = useTranslation();
@@ -255,7 +256,7 @@ export default function FormationsScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rateTitle}>Taux de participation</Text>
                     <Text style={styles.meta}>
-                      {rates.overall.participants} planteur(s) formé(s) sur {rates.overall.total}
+                      {plural(rates.overall.participants, 'planteur formé', 'planteurs formés')} sur {rates.overall.total}
                     </Text>
                   </View>
                   <Text style={styles.ratePercent}>{rates.overall.percent} %</Text>
@@ -357,8 +358,8 @@ export default function FormationsScreen() {
                       <Text style={styles.meta} numberOfLines={1}>
                         {item.cooperative_name ?? 'Coopérative non indiquée'}
                         {item.title !== item.theme ? ` · ${item.theme}` : ''}
-                        {` · ${TRAINING_PHASE_LABELS[trainingPhase(item.status)]}`}
                       </Text>
+                      <TrainingStatusChip status={item.status} style={styles.statusChip} />
                     </View>
                     <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
                   </Pressable>
@@ -425,12 +426,12 @@ const styles = StyleSheet.create({
   rateValue: { ...typography.presets.labelSmall, color: colors.texteSecondaire },
   track: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.xs,
     backgroundColor: colors.surface2,
-    marginTop: 4,
+    marginTop: spacing.xxs,
     overflow: 'hidden',
   },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.vert },
+  fill: { height: 8, borderRadius: radius.xs, backgroundColor: colors.vert },
   body: { flex: 1, paddingHorizontal: spacing.m, paddingTop: spacing.s },
   headerBtn: {
     minWidth: 44,
@@ -492,7 +493,7 @@ const styles = StyleSheet.create({
   },
   themeChip: {
     paddingHorizontal: spacing.s,
-    paddingVertical: 8,
+    paddingVertical: spacing.s,
     borderRadius: radius.s,
     borderWidth: 1,
     borderColor: colors.bordure,
@@ -521,6 +522,7 @@ const styles = StyleSheet.create({
     gap: spacing.s,
     minHeight: 64,
   },
+  statusChip: { marginTop: spacing.xs },
   cardTitle: {
     ...typography.presets.titleMedium,
     color: colors.texte,

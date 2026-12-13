@@ -25,6 +25,7 @@ import {
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
 import { useSmartBack } from '../../src/navigation';
+import { plural, statusLabel } from '../../src/utils/format';
 
 export default function SecteursScreen() {
   const router = useRouter();
@@ -142,7 +143,7 @@ export default function SecteursScreen() {
                     {item.code} — {item.name}
                   </Text>
                   <Text style={styles.meta}>
-                    {item.villageCount} village(s) · {item.planteurCount} planteur(s) · {item.status}
+                    {plural(item.villageCount, 'village')} · {plural(item.planteurCount, 'planteur')} · {statusLabel('secteur', item.status)}
                   </Text>
                 </Pressable>
                 {item.status === 'active' ? (

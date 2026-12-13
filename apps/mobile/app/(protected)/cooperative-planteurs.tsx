@@ -23,6 +23,7 @@ import {
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { planterDisplayName } from '../../src/utils/planterSort';
 import { haptics } from '../../src/utils/haptics';
+import { plural } from '../../src/utils/format';
 
 /**
  * Opened when a cooperative is tapped: its planters, in alphabetical order.
@@ -126,7 +127,7 @@ export default function CooperativePlanteursScreen() {
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
         title={title || 'Planteurs'}
-        subtitle={siteName ? `${siteName} · ${rows.length} planteur(s)` : `${rows.length} planteur(s)`}
+        subtitle={siteName ? `${siteName} · ${plural(rows.length, 'planteur')}` : plural(rows.length, 'planteur')}
         onBack={() => void goBack()}
         rightActions={<MenuButton onPress={() => setMenuOpen(true)} label="Menu de la coopérative" />}
       />

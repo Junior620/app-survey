@@ -34,6 +34,7 @@ import {
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
 import { useSmartBack } from '../../src/navigation';
+import { plural } from '../../src/utils/format';
 
 /**
  * Opened when a site is tapped: the cooperatives of the site. The agent picks the one they
@@ -228,7 +229,7 @@ export default function SiteCooperativesScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Sans coopérative</Text>
           <Text style={styles.meta}>
-            {withoutCoop} planteur(s) enregistré(s) avant les coopératives. Ouvrez leur fiche pour choisir leur coopérative.
+            {plural(withoutCoop, 'planteur enregistré', 'planteurs enregistrés')} avant les coopératives. Ouvrez leur fiche pour choisir leur coopérative.
           </Text>
         </View>
         <SemanticIcon name="next" size={20} color={colors.texteSecondaire} />
@@ -283,7 +284,7 @@ export default function SiteCooperativesScreen() {
                 <Text style={styles.title}>
                   {item.code ? `${item.code} — ${item.name}` : item.name}
                 </Text>
-                <Text style={styles.meta}>{item.planteurCount} planteur(s)</Text>
+                <Text style={styles.meta}>{plural(item.planteurCount, 'planteur')}</Text>
               </Pressable>
               {isAdmin ? (
                 <>

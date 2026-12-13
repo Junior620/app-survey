@@ -9,6 +9,7 @@ import {
   SecondaryButton,
   KeyboardAwareScrollView,
   StatusChip,
+  IconNote,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { ParcelTracePreview } from '../../src/components/mapping/ParcelTracePreview';
@@ -424,9 +425,7 @@ export default function ParcelleFormScreen() {
                         : ''}
                     </Text>
                     {geometryFlags.map((f) => (
-                      <Text key={f} style={styles.flag}>
-                        {`⚠ ${CAPTURE_FLAG_LABEL[f]}`}
-                      </Text>
+                      <IconNote key={f} icon="warning" tone="warning" text={CAPTURE_FLAG_LABEL[f]} />
                     ))}
                   </>
                 ) : null}

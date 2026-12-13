@@ -29,11 +29,10 @@ import {
   type GeoVertex,
 } from '../../src/survey/geoAnswer';
 import { useGeoCaptureStore } from '../../src/survey/geoCaptureStore';
+import { formatMeters as fmtM } from '../../src/utils/format';
 
 const KEEP_AWAKE_TAG = 'geo-question';
 
-const fmtM = (v: number | null | undefined) =>
-  v == null ? '—' : `${v.toFixed(v < 10 ? 1 : 0).replace('.', ',')} m`;
 
 const HEADINGS: Record<GeoQuestionKind, string> = {
   geopoint: 'Point GPS',

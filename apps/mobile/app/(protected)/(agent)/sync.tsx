@@ -3,7 +3,13 @@ import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { SyncOutboxItem } from '@appsurvey/shared';
-import { AppScreen, AppHeader, SemanticIcon, PrimaryButton } from '../../../src/components/common';
+import {
+  AppScreen,
+  AppHeader,
+  SemanticIcon,
+  PrimaryButton,
+  TertiaryButton,
+} from '../../../src/components/common';
 import { DemoModeBanner, SyncHeroCard, type SyncHeroState } from '../../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../../src/theme';
 import { useAuthStore } from '../../../src/stores/useAuthStore';
@@ -178,9 +184,7 @@ export default function AgentSyncScreen() {
 
         <Text style={styles.note}>{t('sync.autoNote')}</Text>
 
-        <Text style={styles.link} onPress={() => router.push('/(protected)/s50-file-sync')}>
-          {t('sync.queueDetail')}
-        </Text>
+        <TertiaryButton title={t('sync.queueDetail')} onPress={() => router.push('/(protected)/s50-file-sync')} />
       </ScrollView>
     </AppScreen>
   );

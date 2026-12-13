@@ -127,8 +127,6 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.presets.h3,
-    fontSize: 20,
-    lineHeight: 26,
     textAlign: 'center',
   },
   context: {

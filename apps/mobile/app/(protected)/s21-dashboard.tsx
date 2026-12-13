@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.vertClair,
   },
   roleChipText: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: typography.fontFamily.bold,
     color: colors.vert,
   },

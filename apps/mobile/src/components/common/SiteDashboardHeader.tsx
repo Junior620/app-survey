@@ -215,9 +215,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   screenTitle: {
-    ...typography.presets.h3,
-    fontSize: 18,
-    lineHeight: 24,
+    ...typography.presets.titleLarge,
     color: colors.texte,
     textAlign: 'center',
     fontFamily: typography.fontFamily.bold,
@@ -240,15 +238,11 @@ const styles = StyleSheet.create({
   siteName: {
     flex: 1,
     flexShrink: 1,
-    fontFamily: typography.fontFamily.bold,
-    fontSize: 24,
-    lineHeight: 30,
+    ...typography.presets.h2,
     color: colors.texte,
   },
   locality: {
-    ...typography.presets.bodySmall,
-    fontSize: 14,
-    lineHeight: 18,
+    ...typography.presets.bodyMedium,
     color: colors.texteSecondaire,
     marginTop: 2,
   },

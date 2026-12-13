@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { PrimaryButton, SecondaryButton } from '../common';
+import { PrimaryButton, SecondaryButton, SemanticIcon } from '../common';
 import { colors, radius, spacing, typography } from '../../theme';
 
 /**
@@ -25,9 +25,12 @@ export function ConsentReadButton({
         accessibilityRole="button"
         accessibilityLabel="Lire le consentement au planteur"
       >
-        <Text style={[styles.buttonText, read && styles.buttonTextDone]}>
-          {read ? '✓ Consentement lu au planteur (relire)' : '📖 Lire le consentement au planteur'}
-        </Text>
+        <View style={styles.buttonRow}>
+          <SemanticIcon name={read ? 'check' : 'document'} size={20} color={read ? colors.succes : colors.vert} />
+          <Text style={[styles.buttonText, read && styles.buttonTextDone]}>
+            {read ? 'Consentement lu au planteur (relire)' : 'Lire le consentement au planteur'}
+          </Text>
+        </View>
       </Pressable>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.sheet}>
@@ -51,6 +54,7 @@ export function ConsentReadButton({
 }
 
 const styles = StyleSheet.create({
+  buttonRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   button: {
     borderWidth: 1.5,
     borderColor: colors.vert,

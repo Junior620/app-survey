@@ -24,9 +24,8 @@ import {
 } from '../../src/mapping/mapFeatures';
 import { decodeGeoAnswer, encodeGeoAnswer, type GeoAnswer } from '../../src/survey/geoAnswer';
 import { useGeoCaptureStore } from '../../src/survey/geoCaptureStore';
+import { formatMeters as fmtM } from '../../src/utils/format';
 
-const fmtM = (v: number | null | undefined) =>
-  v == null ? '—' : `${v.toFixed(v < 10 ? 1 : 0).replace('.', ',')} m`;
 
 function toGeoAnswer(g: MapFeatureGeometry, accuracyM: number | null, capturedAt: string | null): string {
   const at = capturedAt ?? new Date().toISOString();

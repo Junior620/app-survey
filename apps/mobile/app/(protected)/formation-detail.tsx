@@ -16,6 +16,8 @@ import {
   EmptyState,
   PrimaryButton,
   SemanticIcon,
+  TrainingStatusChip,
+  SessionStatusChip,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -230,14 +232,7 @@ export default function FormationDetailScreen() {
             ) : (
               <View style={styles.card}>
                 <Text style={styles.meta}>{formation?.theme}</Text>
-                <Text style={styles.status}>
-                  Statut :{' '}
-                  {formation?.status === 'cancelled'
-                    ? 'Annulée'
-                    : formation?.status === 'submitted'
-                      ? 'Soumise'
-                      : 'En cours'}
-                </Text>
+                <TrainingStatusChip status={formation?.status} style={styles.chip} />
                 {formation?.formateur ? (
                   <Text style={styles.meta}>Formateur : {formation.formateur}</Text>
                 ) : null}
@@ -322,9 +317,8 @@ export default function FormationDetailScreen() {
                     <Text style={styles.title}>
                       {new Date(item.starts_at).toLocaleString('fr-FR')}
                     </Text>
-                    <Text style={styles.meta}>
-                      {item.lieu || 'Lieu non renseigné'} · {item.status}
-                    </Text>
+                    <Text style={styles.meta}>{item.lieu || 'Lieu non renseigné'}</Text>
+                    <SessionStatusChip status={item.status} style={styles.chip} />
                   </View>
                   <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
                 </Pressable>
@@ -338,6 +332,7 @@ export default function FormationDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  chip: { marginTop: spacing.xs },
   coopCard: {
     flexDirection: 'row',
     alignItems: 'center',

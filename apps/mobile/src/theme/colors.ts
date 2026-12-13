@@ -93,5 +93,21 @@ export const colors = {
   ink: '#1A1A1A',
 } as const;
 
+/**
+ * Map layers (MapLibre paints need plain strings). Kept here so the map follows the brand:
+ * the walked trace uses the logo sun, the live GPS dot a standard « you are here » blue.
+ */
+export const mapColors = {
+  trace: palette.soleil,
+  gps: '#1E6FD9',
+  vertexHalo: palette.blanc,
+  vertexInk: palette.encre,
+  /** Precision gauge, between « excellente » (succès) and « faible » (attention). */
+  accuracyAcceptable: '#7A9A2E',
+  /** Placeholder behind the map while tiles load. */
+  mapBackground: '#E8EBE4',
+  panel: palette.blanc,
+} as const;
+
 export type Colors = typeof colors;
 export type ColorKey = keyof typeof colors;

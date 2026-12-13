@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type NativeSyntheticEven
 import type { CameraRef } from '@maplibre/maplibre-react-native';
 import { SemanticIcon } from '../common';
 import type { SemanticIconName } from '../common/icons/iconMap';
-import { colors, radius, spacing, typography } from '../../theme';
+import { colors, mapColors, radius, spacing, typography } from '../../theme';
 import { haptics } from '../../utils/haptics';
 import { boundsOf, circleRing, rasterStyle, type LngLatBounds } from '../../mapping/basemaps';
 import { closeRing, type LngLat, type ParcelFeature } from '../../mapping/geometry';
@@ -78,8 +78,8 @@ export const PLOT_STATUS_COLOR: Record<string, string> = {
   not_started: colors.horsLigne,
 };
 
-const TRACE_COLOR = '#F6AD22';
-const GPS_COLOR = '#1E6FD9';
+const TRACE_COLOR = mapColors.trace;
+const GPS_COLOR = mapColors.gps;
 
 type FC = GeoJSON.FeatureCollection;
 const emptyFc: FC = { type: 'FeatureCollection', features: [] };
@@ -374,7 +374,7 @@ export function ParcelMap(props: ParcelMapProps) {
               paint={{
                 'circle-radius': 7,
                 'circle-color': ['get', 'color'],
-                'circle-stroke-color': '#FFFFFF',
+                'circle-stroke-color': mapColors.vertexHalo,
                 'circle-stroke-width': 2,
               }}
             />
@@ -410,7 +410,7 @@ export function ParcelMap(props: ParcelMapProps) {
               paint={{
                 'circle-radius': 6,
                 'circle-color': ['get', 'color'],
-                'circle-stroke-color': '#FFFFFF',
+                'circle-stroke-color': mapColors.vertexHalo,
                 'circle-stroke-width': 2,
               }}
             />
@@ -450,7 +450,7 @@ export function ParcelMap(props: ParcelMapProps) {
             paint={{
               'circle-radius': 7,
               'circle-color': GPS_COLOR,
-              'circle-stroke-color': '#FFFFFF',
+              'circle-stroke-color': mapColors.vertexHalo,
               'circle-stroke-width': 2.5,
             }}
           />
@@ -485,10 +485,10 @@ export function ParcelMap(props: ParcelMapProps) {
               'circle-color': [
                 'case',
                 ['==', ['get', 'index'], props.selectedVertex ?? -1],
-                '#FFFFFF',
+                mapColors.vertexHalo,
                 TRACE_COLOR,
               ],
-              'circle-stroke-color': ['case', ['==', ['get', 'first'], 1], colors.vertFonce, '#1E2318'],
+              'circle-stroke-color': ['case', ['==', ['get', 'first'], 1], colors.vertFonce, mapColors.vertexInk],
               'circle-stroke-width': ['case', ['==', ['get', 'first'], 1], 3, 1.5],
             }}
           />
@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.bordure,
-    backgroundColor: '#E8EBE4',
+    backgroundColor: mapColors.mapBackground,
   },
   fill: { flex: 1 },
   unavailable: {
@@ -606,14 +606,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 36,
     height: 2,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: mapColors.panel,
     borderRadius: 1,
   },
   crossV: {
     position: 'absolute',
     width: 2,
     height: 36,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: mapColors.panel,
     borderRadius: 1,
   },
   basemapBar: { position: 'absolute', top: 8, left: 8, right: 56 },

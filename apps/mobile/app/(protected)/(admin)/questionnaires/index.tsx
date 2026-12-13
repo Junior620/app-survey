@@ -26,6 +26,7 @@ import type { QuestionnaireListItem, QuestionnaireStatus } from '@appsurvey/shar
 import { QUESTIONNAIRE_CATEGORY_LABELS, resolveLocalized } from '@appsurvey/shared';
 import { useLocaleStore } from '../../../../src/stores/useLocaleStore';
 import { useSmartBack } from '../../../../src/navigation';
+import { plural } from '../../../../src/utils/format';
 
 const STATUS_FILTERS: Array<{ key: QuestionnaireStatus | 'all'; label: string }> = [
   { key: 'all', label: 'Tous' },
@@ -174,7 +175,7 @@ export default function QuestionnairesCatalogScreen() {
                   {statusChip(item.status)}
                 </View>
                 <Text style={styles.cardMeta}>
-                  {QUESTIONNAIRE_CATEGORY_LABELS[item.category]} · {item.questionCount} question(s)
+                  {QUESTIONNAIRE_CATEGORY_LABELS[item.category]} · {plural(item.questionCount, 'question')}
                   {item.publishedVersion != null ? ` · v${item.publishedVersion}` : ''}
                   {item.hasDraft ? ' · brouillon' : ''}
                 </Text>

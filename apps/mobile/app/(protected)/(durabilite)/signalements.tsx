@@ -23,6 +23,7 @@ import {
   SEVERITY_LABELS,
   type RemediationCaseRecord,
 } from '../../../src/clmrs';
+import { statusLabel } from '../../../src/utils/format';
 
 function priorityFromSeverity(sev: string): 'urgente' | 'haute' | 'moyenne' | 'basse' {
   if (sev === 'CRITICAL') return 'urgente';
@@ -150,7 +151,7 @@ export default function DurabiliteSignalementsScreen() {
                   <View style={styles.locationRow}>
                     <SemanticIcon name="parcel" size={14} color={colors.horsLigne} />
                     <Text style={styles.locationText}>
-                      Enfant {item.enfantId ?? '—'} · {item.status}
+                      Enfant {item.enfantId ?? '—'} · {statusLabel('generic', item.status)}
                     </Text>
                   </View>
                   <View style={styles.cardFooter}>

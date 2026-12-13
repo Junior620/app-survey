@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme';
+import { colors, mapColors, radius, spacing, typography } from '../../theme';
+import { decimalFr } from '../../utils/format';
 import {
   ACCURACY_LEVEL_LABEL,
   accuracyLevel,
@@ -10,13 +11,13 @@ import {
 
 export const ACCURACY_LEVEL_COLOR: Record<AccuracyLevel, string> = {
   excellent: colors.succes,
-  acceptable: '#7A9A2E',
+  acceptable: mapColors.accuracyAcceptable,
   weak: colors.attention,
   blocked: colors.erreur,
   unknown: colors.texteSecondaire,
 };
 
-const fmt = (v: number) => v.toFixed(v < 10 ? 1 : 0).replace('.', ',');
+const fmt = (v: number) => decimalFr(v, v < 10 ? 1 : 0);
 
 /**
  * Live GPS accuracy on a four-zone bar (good / acceptable / weak, justified / blocked), as the
@@ -90,7 +91,7 @@ const styles = StyleSheet.create({
   tick: {
     position: 'absolute',
     ...typography.presets.labelSmall,
-    fontSize: 10,
+    fontSize: 12,
     color: colors.texteSecondaire,
     transform: [{ translateX: -12 }],
   },

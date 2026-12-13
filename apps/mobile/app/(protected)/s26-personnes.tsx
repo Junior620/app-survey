@@ -351,7 +351,6 @@ const styles = StyleSheet.create({
   ageLabel: {
     ...typography.presets.labelSmall,
     color: colors.horsLigne,
-    fontSize: 10,
   },
   ageValue: {
     ...typography.presets.labelLarge,

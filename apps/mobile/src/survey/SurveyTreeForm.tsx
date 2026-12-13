@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
   },
   readingHint: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
   readingRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.l },
-  readingItem: { fontSize: 64, lineHeight: 76, fontWeight: '700', color: colors.texte },
+  readingItem: { fontFamily: typography.fontFamily.bold, fontSize: 64, lineHeight: 76, color: colors.texte },
   root: { gap: spacing.m },
   section: { gap: spacing.s, marginBottom: spacing.s },
   sectionTitle: {

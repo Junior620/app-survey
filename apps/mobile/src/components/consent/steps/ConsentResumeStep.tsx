@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { PrimaryButton } from '../../common';
+import { IconNote, PrimaryButton } from '../../common';
 import { colors, spacing, typography } from '../../../theme';
 import {
   CONSENT_POLICY,
@@ -38,9 +38,13 @@ export function ConsentResumeStep({
     <View style={styles.card}>
       <Text style={styles.title}>{t('consent.resumeTitle')}</Text>
       {rows.map((row) => (
-        <Text key={row.label} style={styles.row}>
-          {row.ok ? '✓' : '○'} {row.label}
-        </Text>
+        <IconNote
+          key={row.label}
+          icon={row.ok ? 'check' : 'radioOff'}
+          tone={row.ok ? 'success' : 'neutral'}
+          text={row.label}
+          textStyle={styles.row}
+        />
       ))}
       <PrimaryButton title={t('consent.continue')} onPress={onContinue} />
     </View>

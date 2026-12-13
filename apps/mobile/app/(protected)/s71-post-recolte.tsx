@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     ...typography.presets.labelSmall,
     color: colors.blanc,
     fontFamily: typography.fontFamily.bold,
-    fontSize: 10,
+    fontSize: 12,
   },
   stepArrow: {
     ...typography.presets.labelSmall,

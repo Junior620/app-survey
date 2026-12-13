@@ -10,6 +10,7 @@ import {
   FormTextField,
   KeyboardAwareScrollView,
   DropdownSelect,
+  IconNote,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { SignaturePad, type SignaturePadHandle } from '../../src/components/consent/SignaturePad';
@@ -42,6 +43,7 @@ import {
 import { haptics } from '../../src/utils/haptics';
 import { PLANTER_EDUCATION_LEVELS } from '../../src/survey/household/planterRespondent';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
+import { plural } from '../../src/utils/format';
 
 /** Age in whole years, or null when empty or out of range. */
 function parseAge(raw: string): number | null {
@@ -332,7 +334,7 @@ export default function PlanteurFormScreen() {
     if (d.length > 0) {
       Alert.alert(
         'Doublons possibles',
-        `${d.length} fiche(s) similaire(s) trouvée(s). Aucune fusion automatique. Continuer quand même ?`,
+        `${plural(d.length, 'fiche similaire trouvée', 'fiches similaires trouvées')}. Aucune fusion automatique. Continuer quand même ?`,
         [
           { text: 'Annuler', style: 'cancel' },
           { text: 'Enregistrer quand même', onPress: () => doSave(finalCode) },
@@ -568,11 +570,15 @@ export default function PlanteurFormScreen() {
               </>
             ) : (
               <>
-                <Text style={styles.hint}>
-                  {alreadyPhoto
-                    ? '✓ Photo enregistrée. Elle vaut pour le consentement de toutes les enquêtes.'
-                    : 'Facultatif ici : sans photo, elle sera prise au consentement.'}
-                </Text>
+                {alreadyPhoto ? (
+                  <IconNote
+                    icon="check"
+                    tone="success"
+                    text="Photo enregistrée. Elle vaut pour le consentement de toutes les enquêtes."
+                  />
+                ) : (
+                  <Text style={styles.hint}>Facultatif ici : sans photo, elle sera prise au consentement.</Text>
+                )}
                 <SecondaryButton
                   title={alreadyPhoto ? 'Prendre une nouvelle photo' : 'Prendre la photo'}
                   onPress={() => void takePhoto()}
@@ -614,7 +620,11 @@ export default function PlanteurFormScreen() {
             <Text style={styles.section}>Signature du planteur</Text>
             {alreadySigned && !resign ? (
               <>
-                <Text style={styles.hint}>✓ Signature enregistrée. Elle vaut pour le consentement de toutes les enquêtes.</Text>
+                <IconNote
+                  icon="check"
+                  tone="success"
+                  text="Signature enregistrée. Elle vaut pour le consentement de toutes les enquêtes."
+                />
                 <SecondaryButton title="Signer à nouveau" onPress={() => setResign(true)} />
               </>
             ) : (

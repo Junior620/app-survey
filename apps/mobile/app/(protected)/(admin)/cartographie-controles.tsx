@@ -8,6 +8,7 @@ import { loadMappingQualityReport, type MappingQualityReport } from '../../../sr
 import { formatHa } from '../../../src/mapping/labels';
 import { getParcelleById } from '../../../src/data';
 import { useAuthStore } from '../../../src/stores/useAuthStore';
+import { plural } from '../../../src/utils/format';
 
 const INVALID_REASON = (reason: string) =>
   reason === 'unreadable'
@@ -71,7 +72,7 @@ export default function MappingControlsScreen() {
             <>
               <View style={styles.card}>
                 <Text style={styles.body}>
-                  {report.plotsMapped} parcelle(s) relevée(s), dont {report.polygons} contour(s). Rapport du{' '}
+                  {plural(report.plotsMapped, 'parcelle relevée', 'parcelles relevées')}, dont {plural(report.polygons, 'contour')}. Rapport du{' '}
                   {new Date(report.generatedAt).toLocaleString('fr-FR')}.
                 </Text>
               </View>

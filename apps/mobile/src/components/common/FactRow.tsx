@@ -164,7 +164,6 @@ const styles = StyleSheet.create({
   valueTitle: {
     ...typography.presets.labelSmall,
     color: colors.horsLigne,
-    fontSize: 10,
     fontFamily: typography.fontFamily.bold,
     letterSpacing: 0.5,
     marginBottom: 2,

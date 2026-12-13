@@ -61,6 +61,7 @@ import {
 } from '../../src/mapping/geometry';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
 import { formatHa } from '../../src/mapping/labels';
+import { formatMeters as fmtM, plural } from '../../src/utils/format';
 
 type Phase = 'ready' | 'recording' | 'review';
 
@@ -75,8 +76,6 @@ const MODES: Array<{ id: CaptureMode; label: string }> = [
   { id: 'walked_contour', label: 'Contour marché' },
 ];
 
-const fmtM = (v: number | null | undefined) =>
-  v == null ? '—' : `${v.toFixed(v < 10 ? 1 : 0).replace('.', ',')} m`;
 
 export default function ParcelleMappingScreen() {
   const router = useRouter();
@@ -737,7 +736,7 @@ export default function ParcelleMappingScreen() {
                     />
                   </View>
                   <Fact label="Durée" value={`${formatDuration(elapsed)} (minimum ${pointMinMs / 1000} s)`} />
-                  <Fact label="Positions retenues" value={`${averaged?.sampleCount ?? 0}${averaged?.rejectedCount ? ` (${averaged.rejectedCount} écartée(s) > ${settings.accuracyAcceptableM} m)` : ''}`} />
+                  <Fact label="Positions retenues" value={`${averaged?.sampleCount ?? 0}${averaged?.rejectedCount ? ` (${plural(averaged.rejectedCount, 'écartée', 'écartées')} > ${settings.accuracyAcceptableM} m)` : ''}`} />
                   <Fact label="Précision (médiane)" value={fmtM(averaged?.accuracyM)} />
                   <Fact label="Dispersion" value={fmtM(averaged?.spreadM)} />
                   {phase === 'recording' ? (

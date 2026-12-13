@@ -19,6 +19,7 @@ import {
   PrimaryButton,
   KeyboardAwareScrollView,
   SemanticIcon,
+  IconNote,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -47,6 +48,7 @@ import {
 import { useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import { sortByPlanterName } from '../../src/utils/planterSort';
+import { plural } from '../../src/utils/format';
 
 export default function SeanceDetailScreen() {
   const { t } = useTranslation();
@@ -244,7 +246,7 @@ export default function SeanceDetailScreen() {
                 haptics.selection();
                 setEditingMeta((v) => !v);
               }}
-              style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}
+              style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.s }}
               accessibilityLabel="Modifier"
             >
               <Text style={{ color: colors.vert, fontFamily: typography.fontFamily.bold }}>
@@ -283,7 +285,7 @@ export default function SeanceDetailScreen() {
             <View style={styles.summary}>
               <Text style={styles.summaryTitle}>Bilan</Text>
               <Text style={styles.summaryLine}>
-                {summary.present} planteur(s) présent(s) sur {summary.present + candidates.length} du site
+                {plural(summary.present, 'planteur présent', 'planteurs présents')} sur {summary.present + candidates.length}
               </Text>
               <Text style={styles.hint}>
                 {closed ? 'Séance clôturée.' : 'Touchez un planteur pour le marquer présent.'}
@@ -322,7 +324,7 @@ export default function SeanceDetailScreen() {
                 ))}
                 {filteredCandidates.length > 50 ? (
                   <Text style={styles.hint}>
-                    {filteredCandidates.length - 50} autre(s) : tapez un nom ou un code pour les trouver.
+                    {plural(filteredCandidates.length - 50, 'autre', 'autres')} : tapez un nom ou un code pour les trouver.
                   </Text>
                 ) : null}
               </>
@@ -400,7 +402,7 @@ export default function SeanceDetailScreen() {
             {seance?.status !== 'closed' ? (
               <PrimaryButton title="Enregistrer la formation" onPress={onClose} />
             ) : (
-              <Text style={styles.hint}>✓ Formation enregistrée.</Text>
+              <IconNote icon="check" tone="success" text="Formation enregistrée." />
             )}
           </>
         )}

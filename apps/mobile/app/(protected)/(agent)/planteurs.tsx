@@ -10,7 +10,13 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { AppScreen, AppHeader, EmptyState, SemanticIcon } from '../../../src/components/common';
+import {
+  AppScreen,
+  AppHeader,
+  EmptyState,
+  SemanticIcon,
+  TertiaryButton,
+} from '../../../src/components/common';
 import { DemoModeBanner } from '../../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../../src/theme';
 import { useAuthStore } from '../../../src/stores/useAuthStore';
@@ -150,9 +156,7 @@ export default function PlanteursTabScreen() {
           />
         )}
 
-        <Text style={styles.link} onPress={openCreate}>
-          {t('farmers.new')}
-        </Text>
+        <TertiaryButton title={t('farmers.new')} icon="plus" onPress={openCreate} />
       </View>
     </AppScreen>
   );

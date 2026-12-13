@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.m,
   },
   statBox: { flex: 1, alignItems: 'center' },
-  statLabel: { ...typography.presets.labelSmall, color: colors.horsLigne, fontSize: 10 },
+  statLabel: { ...typography.presets.labelSmall, color: colors.horsLigne },
   statValue: { ...typography.presets.titleSmall, color: colors.texte, fontFamily: typography.fontFamily.bold, marginTop: 2 },
   statValueHighlight: { ...typography.presets.titleSmall, color: colors.vert, fontFamily: typography.fontFamily.bold, marginTop: 2 },
   statCode: { ...typography.presets.labelSmall, color: colors.brun, fontFamily: typography.fontFamily.bold, marginTop: 2 },

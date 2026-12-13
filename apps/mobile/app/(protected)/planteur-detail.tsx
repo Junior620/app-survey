@@ -17,6 +17,9 @@ import {
   PrimaryButton,
   SecondaryButton,
   SemanticIcon,
+  MappingStatusChip,
+  SessionStatusChip,
+  TertiaryButton,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -53,6 +56,7 @@ import {
 import { SURVEY_HUBS } from '../../src/survey/surveyHubCategories';
 import { planterTasks, type PlanterTask, type TaskState } from '../../src/survey/planterTasks';
 import { listTrainingsForPlanteur, type PlanterTraining } from '../../src/data/repositories/formationsRepository';
+import { decimalFr, formatHectares, plural, statusLabel } from '../../src/utils/format';
 
 const HUB_ORDER: string[] = SURVEY_HUBS.map((h) => h.id);
 
@@ -210,7 +214,7 @@ export default function PlanteurDetailScreen() {
     const deps = await getPlanteurDependencies(accountId, planteurId);
     const detail =
       deps.parcelles > 0
-        ? `\n\n${deps.parcelles} parcelle(s) liée(s) conservée(s). Aucune suppression définitive.`
+        ? `\n\n${plural(deps.parcelles, 'parcelle liée conservée', 'parcelles liées conservées')}. Aucune suppression définitive.`
         : '\n\nAucune parcelle active. Le planteur sera archivé (pas effacé).';
 
     Alert.alert('Archiver le planteur', `Confirmer l’archivage ?${detail}`, [
@@ -283,16 +287,17 @@ export default function PlanteurDetailScreen() {
               ) : null}
               {planteur.idDocumentNumber ? <Text style={styles.meta}>CNI : {planteur.idDocumentNumber}</Text> : null}
               <Text style={styles.meta}>
-                {t('producerHub.status')} : {planteur.status}
+                {t('producerHub.status')} : {statusLabel('planteur', planteur.status)}
               </Text>
               <Text style={styles.meta}>
                 {parcelles.length === 0
                   ? t('producerHub.parcelsNone')
                   : t('producerHub.parcelsSummary', {
                       count: parcelles.length,
-                      ha: parcelles
-                        .reduce((sum, p) => sum + (p.superficieDeclareeHa ?? 0), 0)
-                        .toFixed(1),
+                      ha: decimalFr(
+                        parcelles.reduce((sum, p) => sum + (p.superficieDeclareeHa ?? 0), 0),
+                        1
+                      ),
                     })}
               </Text>
             </View>
@@ -345,7 +350,7 @@ export default function PlanteurDetailScreen() {
                 if (task.kind === 'parcel') {
                   const p = parcelles.find((x) => x.id === task.parcelId);
                   if (!p) return STATE_LABEL[task.state];
-                  const ha = p.superficieDeclareeHa != null ? `${p.superficieDeclareeHa} ha · ` : '';
+                  const ha = p.superficieDeclareeHa != null ? `${formatHectares(p.superficieDeclareeHa)} · ` : '';
                   return `${ha}${mappingStatusLabel(p.mappingStatus)}`;
                 }
                 if (task.kind === 'survey') {
@@ -453,25 +458,21 @@ export default function PlanteurDetailScreen() {
                   />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.taskTitle}>{p.name || p.code}</Text>
-                    <Text style={styles.meta}>
-                      {p.superficieDeclareeHa != null ? `${p.superficieDeclareeHa} ha · ` : ''}
-                      {mappingStatusLabel(p.mappingStatus)}
-                    </Text>
+                    {p.superficieDeclareeHa != null ? (
+                      <Text style={styles.meta}>{formatHectares(p.superficieDeclareeHa)}</Text>
+                    ) : null}
+                    <MappingStatusChip status={p.mappingStatus} style={styles.chip} />
                   </View>
                   <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
                 </Pressable>
               ))}
               {planteur.status === 'active' ? (
-                <Pressable
-                  style={styles.addParcel}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    haptics.selection();
-                    void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId });
-                  }}
-                >
-                  <Text style={styles.link}>+ Ajouter une parcelle</Text>
-                </Pressable>
+                <TertiaryButton
+                  title="Ajouter une parcelle"
+                  icon="plus"
+                  onPress={() => void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId })}
+                  style={styles.tertiary}
+                />
               ) : null}
             </View>
 
@@ -497,31 +498,24 @@ export default function PlanteurDetailScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.taskTitle}>{tr.formationTitle}</Text>
                     <Text style={styles.meta}>
-                      {[
-                        tr.theme,
-                        tr.startsAt ? new Date(tr.startsAt).toLocaleDateString('fr-FR') : '',
-                        tr.seanceStatus === 'closed' ? 'enregistrée' : 'en cours',
-                      ]
+                      {[tr.theme, tr.startsAt ? new Date(tr.startsAt).toLocaleDateString('fr-FR') : '']
                         .filter(Boolean)
                         .join(' · ')}
                     </Text>
+                    <SessionStatusChip status={tr.seanceStatus} style={styles.chip} />
                   </View>
                   <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
                 </Pressable>
               ))}
             </View>
 
-            <Pressable
-              style={styles.addParcel}
-              accessibilityRole="button"
+            <TertiaryButton
+              title="Voir les enquêtes par catégorie"
+              icon="clipboard-text-outline"
               accessibilityLabel={t('producerHub.seeSurveys')}
-              onPress={() => {
-                haptics.selection();
-                void nav.openProducerSurveys(planteur.id, planteur.siteId);
-              }}
-            >
-              <Text style={styles.link}>Voir les enquêtes par catégorie</Text>
-            </Pressable>
+              onPress={() => void nav.openProducerSurveys(planteur.id, planteur.siteId)}
+              style={styles.tertiary}
+            />
 
             {isAdmin && planteur.status === 'active' ? (
               <View style={styles.archiveBlock}>
@@ -533,11 +527,6 @@ export default function PlanteurDetailScreen() {
               </View>
             ) : null}
 
-            <PrimaryButton
-              title="Retour à la liste"
-              onPress={() => void goBack()}
-              style={{ marginTop: spacing.m }}
-            />
           </>
         )}
       </ScrollView>
@@ -559,6 +548,8 @@ export default function PlanteurDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  tertiary: { alignSelf: 'flex-start' },
+  chip: { marginTop: spacing.xs },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -652,8 +643,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.s,
   },
   progressCount: { ...typography.presets.labelLarge, color: colors.vert, fontFamily: typography.fontFamily.bold },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.bordure, overflow: 'hidden' },
-  progressFill: { height: 8, borderRadius: 4, backgroundColor: colors.succes },
+  progressTrack: { height: 8, borderRadius: radius.xs, backgroundColor: colors.bordure, overflow: 'hidden' },
+  progressFill: { height: 8, borderRadius: radius.xs, backgroundColor: colors.succes },
   taskRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -33,6 +33,7 @@ import {
 import { resolveCooperativeId } from '../../src/data/syncService';
 import { haptics } from '../../src/utils/haptics';
 import { useSmartBack } from '../../src/navigation';
+import { plural } from '../../src/utils/format';
 
 export default function SiteFormScreen() {
   const router = useRouter();
@@ -131,7 +132,7 @@ export default function SiteFormScreen() {
     const deps = await getSiteDependencies(accountId, siteId);
     const detail =
       deps.planteurs + deps.secteurs + deps.formations > 0
-        ? `\n\nDonnées liées conservées : ${deps.planteurs} planteur(s), ${deps.secteurs} secteur(s), ${deps.formations} formation(s). Aucune suppression définitive.`
+        ? `\n\nDonnées liées conservées : ${plural(deps.planteurs, 'planteur')}, ${plural(deps.secteurs, 'secteur')}, ${plural(deps.formations, 'formation')}. Aucune suppression définitive.`
         : '\n\nAucune donnée liée. Le site sera archivé (pas effacé).';
 
     Alert.alert('Archiver le site', `Confirmer l’archivage ?${detail}`, [

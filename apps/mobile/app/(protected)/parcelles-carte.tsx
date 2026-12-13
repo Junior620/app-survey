@@ -14,6 +14,7 @@ import { shareParcelExport } from '../../src/mapping/exportPlots';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
 import type { ExportFormat, ExportPoi } from '../../src/mapping/geoExport';
 import { haptics } from '../../src/utils/haptics';
+import { plural } from '../../src/utils/format';
 
 const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string; hint: string }> = [
   { id: 'kml', label: 'KML', hint: 'Google Earth' },
@@ -127,7 +128,7 @@ export default function ParcellesCarteScreen() {
       const n = await shareParcelExport(plots, format, siteName, exportPois);
       haptics.notificationSuccess();
       if (n < plots.length) {
-        Alert.alert('Export', `${n} parcelle(s) exportée(s). ${plots.length - n} ne sont pas encore cartographiées.`);
+        Alert.alert('Export', `${plural(n, 'parcelle exportée', 'parcelles exportées')}. ${plural(plots.length - n, 'autre n’est pas encore cartographiée', 'autres ne sont pas encore cartographiées')}.`);
       }
     } catch (e) {
       Alert.alert('Export impossible', e instanceof Error ? e.message : 'Erreur inconnue.');
@@ -143,7 +144,7 @@ export default function ParcellesCarteScreen() {
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
         title="Carte des parcelles"
-        subtitle={`${mapPlots.length} cartographiée(s) sur ${plots.length}${siteName ? ` · ${siteName}` : ''}`}
+        subtitle={`${plural(mapPlots.length, 'cartographiée', 'cartographiées')} sur ${plots.length}${siteName ? ` · ${siteName}` : ''}`}
         onBack={goBack}
         rightActions={
           <View style={styles.headerActions}>

@@ -30,11 +30,11 @@ import {
 } from '../../src/mapping/offlineMaps';
 import { useGpsStream } from '../../src/mapping/useGpsStream';
 import { haptics } from '../../src/utils/haptics';
+import { formatMegabytes as fmtMb } from '../../src/utils/format';
 
 const SITE_MARGIN_M = 500;
 const AROUND_ME_RADIUS_M = 2000;
 
-const fmtMb = (bytes: number) => `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0).replace('.', ',')} Mo`;
 
 /**
  * Offline maps, as in KoboCollect: satellite areas downloaded while online, and MBTiles files

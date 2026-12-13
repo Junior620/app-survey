@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { PrimaryButton } from '../../common';
+import { PrimaryButton, SemanticIcon } from '../../common';
 import { colors, spacing, typography } from '../../../theme';
 
 export function ConsentIntroStep({
@@ -29,7 +29,7 @@ export function ConsentIntroStep({
         accessibilityState={{ checked: presented }}
       >
         <View style={[styles.box, presented && styles.boxOn]}>
-          {presented ? <Text style={styles.tick}>✓</Text> : null}
+          {presented ? <SemanticIcon name="check" size={16} color={colors.blanc} /> : null}
         </View>
         <Text style={styles.checkLabel}>{t('consent.presented')}</Text>
       </Pressable>
@@ -66,6 +66,5 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   boxOn: { backgroundColor: colors.vert, borderColor: colors.vert },
-  tick: { color: colors.blanc, fontSize: 14, fontFamily: typography.fontFamily.bold },
   checkLabel: { ...typography.presets.bodyMedium, color: colors.texte, flex: 1 },
 });
