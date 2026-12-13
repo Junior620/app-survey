@@ -5,7 +5,7 @@ import type {
   SurveyAnswerValue,
 } from '@appsurvey/shared';
 import { resolveLocalized } from '@appsurvey/shared';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChoiceCard, DropdownSelect, FormTextField, FormUnitField, QuestionCard } from '../components/common';
 
@@ -37,6 +37,7 @@ import {
 } from './responseTree';
 import { PLANTER_ROW_ID, answeredInPlanterForm } from './household/planterRespondent';
 import { numberedLabel } from './questionNumbers';
+import { randomReadingItems, type ReadingCardKind } from './readingCard';
 
 type LinkedResponses = Array<{
   questionnaireId: string;
@@ -275,6 +276,7 @@ function QuestionBlock({
       warningMessage={warning[0]}
       status={errorMessage ? 'error' : warning[0] ? 'warning' : undefined}
     >
+      {question.config?.readingCard ? <ReadingCard kind={question.config.readingCard} /> : null}
       {question.type === 'list' ? (
         <RosterListEditor
           definition={definition}
@@ -372,6 +374,37 @@ function QuestionBlock({
   );
 }
 
+/** Big letters or digits drawn at random, shown to the child to read (G1, G5). */
+function ReadingCard({ kind }: { kind: ReadingCardKind }) {
+  const [items, setItems] = useState(() => randomReadingItems(kind));
+  return (
+    <View style={styles.readingCard} accessible accessibilityLabel={`À lire : ${items.join(', ')}`}>
+      <Text style={styles.readingHint}>Montrez l’écran à l’enfant :</Text>
+      <View style={styles.readingRow}>
+        {items.map((item, index) => (
+          <Text key={`${item}-${index}`} style={styles.readingItem}>
+            {item}
+          </Text>
+        ))}
+      </View>
+      <Pressable onPress={() => setItems(randomReadingItems(kind))} hitSlop={8} accessibilityRole="button">
+        <Text style={styles.textButtonLabel}>{kind === 'letters' ? 'Autres lettres' : 'Autres chiffres'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function findQuestionConfig(definition: QuestionnaireDefinitionSnapshot, stableKey: string) {
+  let found: QuestionDefinition['config'] | null = null;
+  const visit = (section: SectionDefinition) => {
+    const q = section.questions.find((item) => item.stableKey === stableKey);
+    if (q) found = q.config;
+    section.sections?.forEach(visit);
+  };
+  definition.sections.forEach(visit);
+  return found as QuestionDefinition['config'] | null;
+}
+
 function listRosterKey(definition: QuestionnaireDefinitionSnapshot, stableKey: string): string {
   let found = 'parcel_roster';
   const visit = (section: SectionDefinition) => {
@@ -411,6 +444,8 @@ function RosterListEditor({
   readOnly: boolean;
 }) {
   const rosterKey = listRosterKey(definition, questionKey);
+  /** The number of rows follows another answer (« Combien d’enfants ? »): no add / remove here. */
+  const counted = !!findQuestionConfig(definition, questionKey)?.countFrom;
   const member = rosterKey === 'hh_roster';
   const worker = rosterKey === 'worker_roster';
   const rows = rosterRows(tree, { level: 'root' }, rosterKey);
@@ -427,7 +462,9 @@ function RosterListEditor({
             {planter
               ? 'Planteur (répondant)'
               : member
-                ? `Membre ${index + 1}`
+                ? counted
+                  ? `Enfant ${index + 1}`
+                  : `Membre ${index + 1}`
                 : worker
                   ? `Travailleur ${index + 1}`
                   : `Parcelle ${index + 1}`}
@@ -440,7 +477,7 @@ function RosterListEditor({
             placeholderTextColor={colors.horsLigne}
             style={styles.listInput}
           />
-          {readOnly || planter ? null : (
+          {readOnly || planter || counted ? null : (
             <Pressable onPress={() => onChange(setRosterRowActivity(tree, rosterKey, row.rowId, false))} style={styles.textButton}>
               <Text style={styles.textButtonLabel}>Retirer</Text>
             </Pressable>
@@ -448,14 +485,14 @@ function RosterListEditor({
         </View>
         );
       })}
-      {readOnly ? null : (
+      {readOnly || counted ? null : (
         <Pressable onPress={() => onChange(addRosterRow(tree, rosterKey, newRowId(), ''))} style={styles.addButton}>
           <Text style={styles.addLabel}>
             {member ? 'Ajouter un membre' : worker ? 'Ajouter un travailleur' : 'Ajouter une parcelle'}
           </Text>
         </Pressable>
       )}
-      {inactive.map((row) => (
+      {(counted ? [] : inactive).map((row) => (
         <Pressable
           key={row.rowId}
           onPress={() => onChange(setRosterRowActivity(tree, rosterKey, row.rowId, true))}
@@ -738,6 +775,19 @@ function isEmpty(value: SurveyAnswerValue): boolean {
 }
 
 const styles = StyleSheet.create({
+  readingCard: {
+    alignItems: 'center',
+    gap: spacing.s,
+    padding: spacing.m,
+    marginBottom: spacing.s,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
+  },
+  readingHint: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
+  readingRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.l },
+  readingItem: { fontSize: 64, lineHeight: 76, fontWeight: '700', color: colors.texte },
   root: { gap: spacing.m },
   section: { gap: spacing.s, marginBottom: spacing.s },
   sectionTitle: {

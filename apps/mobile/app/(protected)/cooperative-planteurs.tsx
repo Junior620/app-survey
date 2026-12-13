@@ -85,7 +85,8 @@ export default function CooperativePlanteursScreen() {
       key: 'add-training',
       label: 'Ajouter une formation',
       icon: 'school',
-      onPress: () => router.push({ pathname: Routes.formations, params: { siteId, create: '1' } } as never),
+      onPress: () =>
+        router.push({ pathname: Routes.formations, params: { siteId, create: '1', ...(cooperativeId && cooperativeId !== NO_COOPERATIVE ? { cooperativeId } : {}) } } as never),
     },
     {
       key: 'add-infra',
@@ -104,7 +105,8 @@ export default function CooperativePlanteursScreen() {
       key: 'list-training',
       label: 'Voir les formations',
       icon: 'calendar',
-      onPress: () => router.push({ pathname: Routes.formations, params: { siteId } } as never),
+      onPress: () =>
+        router.push({ pathname: Routes.formations, params: { siteId, ...(cooperativeId && cooperativeId !== NO_COOPERATIVE ? { cooperativeId } : {}) } } as never),
     },
     {
       key: 'list-infra',

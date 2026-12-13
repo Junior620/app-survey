@@ -689,12 +689,13 @@ async function applyRemoteRow(
       await db.runAsync(
         `INSERT INTO formations (
           id, account_id, site_id, title, theme, objectives, lieu, formateur, status,
-          starts_at, ends_at, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          starts_at, ends_at, created_at, updated_at, revision, site_cooperative_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title,
           theme = excluded.theme,
           status = excluded.status,
+          site_cooperative_id = COALESCE(excluded.site_cooperative_id, formations.site_cooperative_id),
           updated_at = excluded.updated_at,
           revision = excluded.revision`,
         [
@@ -712,6 +713,7 @@ async function applyRemoteRow(
           created,
           ts,
           remoteRev,
+          bind(payload.siteCooperativeId ?? payload.site_cooperative_id),
         ]
       );
       return 'applied';

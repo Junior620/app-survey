@@ -79,11 +79,13 @@ export default function FormationDetailScreen() {
       const site = siteId || f?.site_id;
       const coops = site ? await listSiteCooperatives(site).catch(() => []) : [];
       setCooperatives(coops);
-      // Opened from a cooperative: that one. A site with one cooperative: that one.
+      // The training's own cooperative first; else the one opened on the site screen; else the only one.
       const onlyOne = coops.length === 1 ? coops[0].id : null;
+      const own = coops.find((c) => c.id === f?.site_cooperative_id)?.id ?? null;
       const detected =
-        askCoop === '1' ? onlyOne : coops.find((c) => c.id === currentCooperativeId)?.id ?? onlyOne;
-      setSeanceCoopId((prev) => (prev && coops.some((c) => c.id === prev) ? prev : detected));
+        own ??
+        (askCoop === '1' ? onlyOne : coops.find((c) => c.id === currentCooperativeId)?.id ?? onlyOne);
+      setSeanceCoopId(detected);
       setChoosingCoop(false);
     } finally {
       setLoading(false);
@@ -122,10 +124,21 @@ export default function FormationDetailScreen() {
   const onAddSeance = async () => {
     if (!formationId) return;
     if (cooperatives.length > 0 && !seanceCoop) {
-      Alert.alert('Coopérative requise', 'Choisissez la coopérative où se tient la séance.');
+      Alert.alert('Coopérative requise', 'Choisissez la coopérative de la formation.');
       return;
     }
     try {
+      // The training keeps its cooperative: older trainings get it with their first new session.
+      if (formation && seanceCoop && formation.site_cooperative_id !== seanceCoop.id) {
+        await updateFormation(accountId, formationId, {
+          title: formation.title,
+          theme: formation.theme,
+          formateur: formation.formateur,
+          lieu: formation.lieu,
+          objectives: formation.objectives,
+          siteCooperativeId: seanceCoop.id,
+        });
+      }
       const id = await createSeance(accountId, {
         formationId,
         startsAt: new Date().toISOString(),
@@ -217,7 +230,14 @@ export default function FormationDetailScreen() {
             ) : (
               <View style={styles.card}>
                 <Text style={styles.meta}>{formation?.theme}</Text>
-                <Text style={styles.status}>Statut : {formation?.status}</Text>
+                <Text style={styles.status}>
+                  Statut :{' '}
+                  {formation?.status === 'cancelled'
+                    ? 'Annulée'
+                    : formation?.status === 'submitted'
+                      ? 'Soumise'
+                      : 'En cours'}
+                </Text>
                 {formation?.formateur ? (
                   <Text style={styles.meta}>Formateur : {formation.formateur}</Text>
                 ) : null}
@@ -241,7 +261,7 @@ export default function FormationDetailScreen() {
               <View style={styles.coopCard}>
                 <SemanticIcon name="home" size={20} color={colors.vert} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.coopKicker}>Coopérative (détectée automatiquement)</Text>
+                  <Text style={styles.coopKicker}>Coopérative de la formation</Text>
                   <Text style={styles.coopName}>{coopLabel(seanceCoop)}</Text>
                 </View>
                 {cooperatives.length > 1 ? (
@@ -252,7 +272,7 @@ export default function FormationDetailScreen() {
               </View>
             ) : (
               <View style={{ marginBottom: spacing.s }}>
-                <Text style={styles.coopKicker}>Dans quelle coopérative se tient la séance ?</Text>
+                <Text style={styles.coopKicker}>Dans quelle coopérative se tient la formation ?</Text>
                 {cooperatives.map((c) => (
                   <Pressable
                     key={c.id}

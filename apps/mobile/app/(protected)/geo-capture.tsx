@@ -250,7 +250,7 @@ export default function GeoCaptureScreen() {
                 Restez immobile, à découvert si possible, puis enregistrez votre position. Vous pouvez aussi
                 placer le point à la croix ou en touchant la carte.
               </Text>
-              <PrimaryButton title="Prendre ma position" onPress={addGpsVertex} disabled={!fix} />
+              <PrimaryButton title="Récupérer point GPS" onPress={addGpsVertex} disabled={!fix} />
               <SecondaryButton title="Placer à la croix" onPress={() => addAt(center)} disabled={!center} />
             </>
           ) : (

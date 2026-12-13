@@ -28,6 +28,7 @@ import {
   hasPlanterPhoto,
   hasPlanterSignature,
   listSecteursForSite,
+  createSecteur,
   listSiteCooperatives,
   savePlanterPhoto,
   savePlanterSignature,
@@ -78,7 +79,7 @@ export default function PlanteurFormScreen() {
   const siteIdParam = params.siteId || currentSiteId;
 
   const [secteurs, setSecteurs] = useState<SecteurListItem[]>([]);
-  const [secteurId, setSecteurId] = useState<string | null>(null);
+  const [secteurIdState, setSecteurId] = useState<string | null>(null);
   const [cooperatives, setCooperatives] = useState<SiteCooperativeListItem[]>([]);
   const [siteCoopId, setSiteCoopId] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(siteIdParam || null);
@@ -130,7 +131,7 @@ export default function PlanteurFormScreen() {
       village,
       age,
       niveau,
-      secteurId,
+      secteurId: secteurIdState,
       siteCoopId,
       idAvail,
       parcelles,
@@ -286,8 +287,8 @@ export default function PlanteurFormScreen() {
   };
 
   const onSave = async () => {
-    if (!siteId || !secteurId) {
-      Alert.alert('Site requis', 'Ouvrez un site et choisissez un secteur.');
+    if (!siteId) {
+      Alert.alert('Site requis', 'Ouvrez d’abord un site.');
       return;
     }
     if (!nom.trim()) {
@@ -361,7 +362,11 @@ export default function PlanteurFormScreen() {
   };
 
   const doSave = async (planterCode: string) => {
-    if (!siteId || !secteurId) return;
+    if (!siteId) return;
+    // The agent no longer picks a sector: the site's first one, created if the site has none.
+    const secteurId =
+      secteurIdState ?? (await createSecteur(accountId, siteId, { code: 'S1', name: 'Secteur principal' })).id;
+    setSecteurId(secteurId);
     const extra = {
       idDocumentNumber: cni.trim() || null,
       anneeNaissance: parseBirthYear(birthYear),
@@ -555,25 +560,6 @@ export default function PlanteurFormScreen() {
               />
             </View>
 
-            <Text style={styles.label}>Secteur *</Text>
-            {secteurs.length === 0 ? (
-              <Text style={styles.hint}>
-                Aucun secteur actif. Créez d’abord un secteur pour ce site.
-              </Text>
-            ) : (
-              secteurs.map((s) => (
-                <Pressable
-                  key={s.id}
-                  onPress={() => setSecteurId(s.id)}
-                  style={[styles.secteur, secteurId === s.id && styles.secteurOn]}
-                >
-                  <Text style={styles.secteurText}>
-                    {s.code} — {s.name}
-                  </Text>
-                </Pressable>
-              ))
-            )}
-
             <Text style={styles.section}>Photo du planteur</Text>
             {photoUri ? (
               <>
@@ -666,7 +652,6 @@ export default function PlanteurFormScreen() {
               title={isEdit ? 'Enregistrer' : 'Créer le planteur'}
               onPress={onSave}
               loading={saving}
-              disabled={!secteurId}
             />
           </>
         )}

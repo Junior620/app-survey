@@ -666,9 +666,10 @@ export function evaluateCapture(
         issues.push({
           code: 'self_intersection',
           severity: 'error',
-          message: 'Le contour se croise : reprenez le tracé dans un seul sens.',
+          message:
+            'Le contour se croise : il peut être enregistré, mais l’erreur reste signalée sur la parcelle. Refaites le tracé dans un seul sens dès que possible.',
         });
-        storable = false;
+        // Still stored (the agent keeps the walk); the error stays on the plot and `ready` stays false.
       }
       if (options.neighbours?.length) {
         overlaps = findOverlaps({ type: 'Polygon', ring }, options.neighbours, s.overlapTolerancePct);

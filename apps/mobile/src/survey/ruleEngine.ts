@@ -19,6 +19,8 @@ import {
   readStored,
   rosterRows,
   rowPath,
+  renameRosterRow,
+  syncRosterCount,
   syncRosterSelection,
   writeAnswer,
   type AnswerPath,
@@ -809,12 +811,43 @@ function rosterKeysForSource(definition: QuestionnaireDefinitionSnapshot, source
 function countRepeatsForSource(definition: QuestionnaireDefinitionSnapshot, sourceKey: string) {
   const repeats: NonNullable<SectionDefinition['repeat']>[] = [];
   const visit = (section: SectionDefinition) => {
-    if (section.repeat?.sourceQuestionKey === sourceKey && section.repeat.countRowPrefix) repeats.push(section.repeat);
+    if (section.repeat?.sourceQuestionKey === sourceKey && (section.repeat.countRowPrefix || section.repeat.countAsOne)) {
+      repeats.push(section.repeat);
+    }
     section.sections?.forEach(visit);
   };
   definition.sections.forEach(visit);
   return repeats;
 }
+
+/** List questions whose number of rows follows `sourceKey`, with the roster each one feeds. */
+function listsCountedFrom(definition: QuestionnaireDefinitionSnapshot, sourceKey: string) {
+  const lists: Array<{ listKey: string; rosterKey: string }> = [];
+  const visit = (section: SectionDefinition) => {
+    for (const question of section.questions) {
+      if (question.type === 'list' && question.config?.countFrom === sourceKey) {
+        const rosterKey = rosterKeyForList(definition, question.stableKey);
+        if (rosterKey) lists.push({ listKey: question.stableKey, rosterKey });
+      }
+    }
+    section.sections?.forEach(visit);
+  };
+  definition.sections.forEach(visit);
+  return lists;
+}
+
+function rosterKeyForList(definition: QuestionnaireDefinitionSnapshot, listKey: string): string | null {
+  let found: string | null = null;
+  const visit = (section: SectionDefinition) => {
+    if (section.repeat?.sourceQuestionKey === listKey) found = section.repeat.rosterKey;
+    section.sections?.forEach(visit);
+  };
+  definition.sections.forEach(visit);
+  return found;
+}
+
+/** The single row of a repeat asked once for all units (`countAsOne`). */
+export const COUNT_AS_ONE_ROW = 'ALL';
 
 /** Row codes made from a count: P1…Pn (at most 50; nothing for an empty or invalid count). */
 export function countRowCodes(prefix: string, value: number | null): string[] {
@@ -1015,7 +1048,18 @@ export function applyAnswer(
   } else if (typeof value === 'number' || value == null) {
     // A count makes its rows itself: P1…Pn for « Combien de parcelles ? ».
     for (const repeat of countRepeatsForSource(definition, key)) {
-      next = syncRosterSelection(next, path, repeat.rosterKey, countRowCodes(repeat.countRowPrefix!, value));
+      if (repeat.countAsOne) {
+        // Asked once for all the units: one row « Toutes vos parcelles » while the number is above 0.
+        const any = typeof value === 'number' && value > 0;
+        next = syncRosterSelection(next, path, repeat.rosterKey, any ? [COUNT_AS_ONE_ROW] : []);
+        if (any) next = renameRosterRow(next, repeat.rosterKey, COUNT_AS_ONE_ROW, repeat.countAsOne);
+      } else {
+        next = syncRosterSelection(next, path, repeat.rosterKey, countRowCodes(repeat.countRowPrefix!, value));
+      }
+    }
+    // A list sized by a count: « 3 enfants » shows 3 name fields at once.
+    for (const list of listsCountedFrom(definition, key)) {
+      next = syncRosterCount(next, path, list.rosterKey, typeof value === 'number' ? value : null, `${list.rosterKey}-`);
     }
   }
   return applyBranchActivity(definition, next);

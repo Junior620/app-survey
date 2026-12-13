@@ -7,7 +7,6 @@ import type { QuestionnaireDefinitionSnapshot, SectionDefinition } from '@appsur
  */
 export const OPTIONAL_QUESTIONS = {
   household: [
-    'inpmarket_cost',
     'primschool_cost',
     'secschool_trans',
     'secschool_cost',
@@ -23,10 +22,7 @@ export const OPTIONAL_QUESTIONS = {
     'cl_parents_why_oth',
     'cl_noschool_why_oth',
     'cl_missed_why_oth',
-    'cl_chores_7d_oth',
-    'cl_chores_12m_oth',
-    'cl_worked_for_oth',
-    'cl_injury_oth',
+    'cl_work_12m_oth',
     'cl_injury_conseq_oth',
     'cl_school_affected_oth',
     // B: details
@@ -36,7 +32,7 @@ export const OPTIONAL_QUESTIONS = {
     'cl_missed_days',
     'cl_missed_why',
     'cl_missed_far',
-    // C11 days and hours, C13
+    // C11 days and hours
     'cl_days_morning',
     'cl_days_afternoon',
     'cl_hours_mon',
@@ -46,14 +42,12 @@ export const OPTIONAL_QUESTIONS = {
     'cl_hours_fri',
     'cl_hours_sat',
     'cl_hours_sun',
-    'cl_start_age',
     // F: details
     'cl_injury_times',
     'cl_injury_conseq',
     'cl_school_affected_how',
     // G: learning (needs the stimulus cards)
     'cl_read_letters',
-    'cl_read_words',
     'cl_read_sentence',
     'cl_write_sentence',
     'cl_numbers',

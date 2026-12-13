@@ -69,7 +69,9 @@ export default function PlanteurDetailScreen() {
   const router = useRouter();
   const { goBack } = useSmartBack();
   const { planteurId } = useLocalSearchParams<{ planteurId: string }>();
-  const { user, profile } = useAuthStore();
+  const { user, profile, userRole } = useAuthStore();
+  /** Once saved, only the administrator can still change or archive a planter. */
+  const isAdmin = (userRole || profile?.role) === 'ADMIN';
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const accountId = user?.id || profile?.id || 'local-account';
 
@@ -199,7 +201,7 @@ export default function PlanteurDetailScreen() {
     }
     Alert.alert('Emplacement du ménage', 'Vous êtes au ménage ? La nouvelle position remplacera l’ancienne.', [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Prendre ma position ici', onPress: () => void takeHouseholdPosition() },
+      { text: 'Récupérer point GPS', onPress: () => void takeHouseholdPosition() },
     ]);
   };
 
@@ -240,7 +242,7 @@ export default function PlanteurDetailScreen() {
         subtitle={planteur?.code}
         onBack={goBack}
         rightActions={
-          planteur && planteur.status === 'active' ? (
+          isAdmin && planteur && planteur.status === 'active' ? (
             <Pressable
               onPress={() => {
                 haptics.selection();
@@ -521,7 +523,7 @@ export default function PlanteurDetailScreen() {
               <Text style={styles.link}>Voir les enquêtes par catégorie</Text>
             </Pressable>
 
-            {planteur.status === 'active' ? (
+            {isAdmin && planteur.status === 'active' ? (
               <View style={styles.archiveBlock}>
                 <SecondaryButton title="Archiver le planteur" onPress={onArchive} />
                 <Text style={styles.hint}>

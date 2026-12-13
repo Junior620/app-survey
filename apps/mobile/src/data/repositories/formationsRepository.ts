@@ -15,6 +15,9 @@ export type FormationRow = {
   formateur: string | null;
   starts_at: string | null;
   site_id: string;
+  /** Cooperative of the site where the training takes place (null for older trainings). */
+  site_cooperative_id: string | null;
+  cooperative_name: string | null;
 };
 
 export type SeanceRow = {
@@ -39,13 +42,23 @@ export type ParticipationRow = {
   prenoms: string;
 };
 
-export async function listFormations(accountId: string, siteId: string): Promise<FormationRow[]> {
+const FORMATION_COLUMNS = `f.id, f.title, f.theme, f.status, f.objectives, f.lieu, f.formateur, f.starts_at,
+  f.site_id, f.site_cooperative_id, c.name AS cooperative_name`;
+
+/** Trainings of a site; with a cooperative, only that cooperative's trainings. */
+export async function listFormations(
+  accountId: string,
+  siteId: string,
+  siteCooperativeId: string | null = null
+): Promise<FormationRow[]> {
   const db = await getDatabase();
   return db.getAllAsync<FormationRow>(
-    `SELECT id, title, theme, status, objectives, lieu, formateur, starts_at, site_id
-     FROM formations WHERE site_id = ? AND status != 'deleted'
-     ORDER BY created_at DESC`,
-    [siteId]
+    `SELECT ${FORMATION_COLUMNS}
+     FROM formations f LEFT JOIN site_cooperatives c ON c.id = f.site_cooperative_id
+     WHERE f.site_id = ? AND f.status != 'deleted'
+       AND (? IS NULL OR f.site_cooperative_id = ?)
+     ORDER BY f.created_at DESC`,
+    [siteId, siteCooperativeId, siteCooperativeId]
   );
 }
 
@@ -56,8 +69,9 @@ export async function getFormation(
   const db = await getDatabase();
   return (
     (await db.getFirstAsync<FormationRow>(
-      `SELECT id, title, theme, status, objectives, lieu, formateur, starts_at, site_id
-       FROM formations WHERE id = ?`,
+      `SELECT ${FORMATION_COLUMNS}
+       FROM formations f LEFT JOIN site_cooperatives c ON c.id = f.site_cooperative_id
+       WHERE f.id = ?`,
       [formationId]
     )) ?? null
   );
@@ -72,6 +86,8 @@ export async function createFormation(
     objectives?: string | null;
     lieu?: string | null;
     formateur?: string | null;
+    /** Cooperative where the training takes place. */
+    siteCooperativeId?: string | null;
   }
 ) {
   const db = await getDatabase();
@@ -82,8 +98,8 @@ export async function createFormation(
     await tx.runAsync(
       `INSERT INTO formations (
         id, account_id, site_id, title, theme, objectives, lieu, formateur,
-        status, starts_at, ends_at, created_at, updated_at, revision
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, NULL, ?, ?, 1)`,
+        status, starts_at, ends_at, created_at, updated_at, revision, site_cooperative_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, NULL, ?, ?, 1, ?)`,
       [
         id,
         accountId,
@@ -96,6 +112,7 @@ export async function createFormation(
         ts,
         ts,
         ts,
+        input.siteCooperativeId ?? null,
       ]
     );
     await enqueueOutboxInTx(tx, accountId, 'formation', id, 'create', payload, 1);
@@ -113,15 +130,19 @@ export async function updateFormation(
     lieu?: string | null;
     formateur?: string | null;
     startsAt?: string | null;
+    /** Undefined keeps the current cooperative. */
+    siteCooperativeId?: string | null;
   }
 ) {
   const db = await getDatabase();
   const ts = nowIso();
   await runTransaction(db, async (tx) => {
-    const row = await tx.getFirstAsync<{ revision: number; status: string }>(
-      `SELECT revision, status FROM formations WHERE id = ?`,
-      [formationId]
-    );
+    const row = await tx.getFirstAsync<{
+      revision: number;
+      status: string;
+      site_id: string;
+      site_cooperative_id: string | null;
+    }>(`SELECT revision, status, site_id, site_cooperative_id FROM formations WHERE id = ?`, [formationId]);
     if (!row) throw new Error('Formation introuvable');
     if (row.status === 'cancelled') {
       throw new Error('Impossible de modifier une formation annulée.');
@@ -135,11 +156,14 @@ export async function updateFormation(
       lieu: input.lieu ?? null,
       formateur: input.formateur ?? null,
       startsAt: input.startsAt ?? null,
+      siteId: row.site_id,
+      siteCooperativeId:
+        input.siteCooperativeId === undefined ? row.site_cooperative_id : input.siteCooperativeId,
       revision,
     };
     await tx.runAsync(
       `UPDATE formations SET title = ?, theme = ?, objectives = ?, lieu = ?, formateur = ?,
-       starts_at = COALESCE(?, starts_at), updated_at = ?, revision = ?
+       starts_at = COALESCE(?, starts_at), site_cooperative_id = ?, updated_at = ?, revision = ?
        WHERE id = ?`,
       [
         payload.title,
@@ -148,6 +172,7 @@ export async function updateFormation(
         payload.lieu,
         payload.formateur,
         payload.startsAt,
+        payload.siteCooperativeId,
         ts,
         revision,
         formationId,
@@ -285,7 +310,7 @@ export async function createSeance(
     await enqueueOutboxInTx(tx, accountId, 'seance', id, 'create', payload, 1);
     // Move parent formation to in_progress when first seance created
     await tx.runAsync(
-      `UPDATE formations SET status = CASE WHEN status = 'planned' THEN 'in_progress' ELSE status END,
+      `UPDATE formations SET status = CASE WHEN status IN ('planned', 'submitted') THEN 'in_progress' ELSE status END,
        updated_at = ? WHERE id = ?`,
       [ts, input.formationId]
     );
@@ -317,6 +342,56 @@ export async function closeSeance(accountId: string, seanceId: string, comment: 
       { id: seanceId, status: 'closed', comment },
       revision
     );
+    // « Enregistrer la formation »: once none of its sessions is still open, the training is submitted.
+    const f = await tx.getFirstAsync<{
+      id: string;
+      site_id: string;
+      title: string;
+      theme: string;
+      objectives: string | null;
+      lieu: string | null;
+      formateur: string | null;
+      starts_at: string | null;
+      site_cooperative_id: string | null;
+      status: string;
+      revision: number;
+      open_seances: number;
+    }>(
+      `SELECT f.id, f.site_id, f.title, f.theme, f.objectives, f.lieu, f.formateur, f.starts_at,
+              f.site_cooperative_id, f.status, f.revision,
+              (SELECT COUNT(*) FROM seances s2 WHERE s2.formation_id = f.id AND s2.status != 'closed') AS open_seances
+       FROM formations f JOIN seances s ON s.formation_id = f.id WHERE s.id = ?`,
+      [seanceId]
+    );
+    if (f && f.open_seances === 0 && f.status !== 'cancelled' && f.status !== 'submitted') {
+      const fRevision = f.revision + 1;
+      await tx.runAsync(
+        `UPDATE formations SET status = 'submitted', ends_at = ?, updated_at = ?, revision = ? WHERE id = ?`,
+        [ts, ts, fRevision, f.id]
+      );
+      await enqueueOutboxInTx(
+        tx,
+        accountId,
+        'formation',
+        f.id,
+        'update',
+        {
+          id: f.id,
+          siteId: f.site_id,
+          title: f.title,
+          theme: f.theme,
+          objectives: f.objectives,
+          lieu: f.lieu,
+          formateur: f.formateur,
+          startsAt: f.starts_at,
+          endsAt: ts,
+          siteCooperativeId: f.site_cooperative_id,
+          status: 'submitted',
+          revision: fRevision,
+        },
+        fRevision
+      );
+    }
   });
 }
 
@@ -454,13 +529,20 @@ export async function listPlanteursForSiteNotInSeance(
 ) {
   const db = await getDatabase();
   return db.getAllAsync<{ id: string; code: string; nom: string; prenoms: string }>(
-    `SELECT id, code, nom, prenoms FROM planteurs
+    // A training of one cooperative lists that cooperative's planters only.
+    `WITH coop AS (
+       SELECT f.site_cooperative_id AS id
+       FROM seances s JOIN formations f ON f.id = s.formation_id
+       WHERE s.id = ?
+     )
+     SELECT id, code, nom, prenoms FROM planteurs
      WHERE site_id = ? AND status = 'active'
+       AND ((SELECT id FROM coop) IS NULL OR site_cooperative_id = (SELECT id FROM coop))
        AND id NOT IN (
          SELECT planteur_id FROM participations WHERE seance_id = ? AND attendance = 'present'
        )
      ORDER BY nom, prenoms`,
-    [siteId, seanceId]
+    [seanceId, siteId, seanceId]
   );
 }
 

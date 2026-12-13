@@ -52,7 +52,7 @@ function withTypes(codes: string[]): ResponseTree {
 
 describe('autres activités agricoles — chasse', () => {
   it('1-6 exactement quatre questions, dépendances absentes, aucune ligne', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 10);
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 11);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };

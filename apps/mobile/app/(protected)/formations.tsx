@@ -23,7 +23,7 @@ import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
 import { useListUiStateStore } from '../../src/stores/useListUiStateStore';
-import { ensureDemoSeed } from '../../src/data';
+import { ensureDemoSeed, listSiteCooperatives, type SiteCooperativeListItem } from '../../src/data';
 import {
   cancelFormation,
   createFormation,
@@ -38,6 +38,15 @@ import { TRAINING_THEMES, type RateLine, type TrainingRates } from '../../src/tr
 
 const THEMES = TRAINING_THEMES;
 
+/** A training not yet saved by the agent is « en cours »; once saved, it is « soumise ». */
+function trainingPhase(status: string): 'in_progress' | 'submitted' | 'cancelled' {
+  if (status === 'cancelled') return 'cancelled';
+  if (status === 'submitted' || status === 'completed' || status === 'closed') return 'submitted';
+  return 'in_progress';
+}
+
+const TRAINING_PHASE_LABELS = { in_progress: 'En cours', submitted: 'Soumise', cancelled: 'Annulée' } as const;
+
 export default function FormationsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -48,7 +57,11 @@ export default function FormationsScreen() {
     siteId: siteIdParam,
     create: createParam,
     askCoop,
-  } = useLocalSearchParams<{ siteId?: string; create?: string; askCoop?: string }>();
+    cooperativeId: coopParam,
+  } = useLocalSearchParams<{ siteId?: string; create?: string; askCoop?: string; cooperativeId?: string }>();
+  /** Opened from a cooperative: only its trainings, and new trainings go to it. */
+  const coopFilter = coopParam || null;
+  const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = siteIdParam || currentSiteId || undefined;
   const { user, profile, userRole } = useAuthStore();
@@ -62,13 +75,17 @@ export default function FormationsScreen() {
 
   const [rows, setRows] = useState<FormationRow[]>([]);
   const [theme, setTheme] = useState<string>(THEMES[0]);
-  const filter = (listUi.filter || 'all') as 'all' | 'planned' | 'in_progress' | 'cancelled';
+  const filter = (['all', 'in_progress', 'submitted', 'cancelled'].includes(listUi.filter || '')
+    ? listUi.filter
+    : 'all') as 'all' | 'in_progress' | 'submitted' | 'cancelled';
   const setFilter = (f: typeof filter) => setFilterStore('formations', f);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [rates, setRates] = useState<TrainingRates | null>(null);
   const [showRates, setShowRates] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [cooperatives, setCooperatives] = useState<SiteCooperativeListItem[]>([]);
+  const [newCoopId, setNewCoopId] = useState<string | null>(null);
   /** Opened from the site menu « Ajouter une formation »: the new-training form is shown at once. */
   const createOpened = useRef(false);
   useEffect(() => {
@@ -87,16 +104,24 @@ export default function FormationsScreen() {
     setLoading(true);
     try {
       if (demoEnabled) await ensureDemoSeed(accountId);
-      const [data, r] = await Promise.all([
-        listFormations(accountId, siteId),
+      const [data, r, coops] = await Promise.all([
+        listFormations(accountId, siteId, coopFilter),
         isAdmin ? getTrainingRates(siteId).catch(() => null) : Promise.resolve(null),
+        listSiteCooperatives(siteId).catch(() => [] as SiteCooperativeListItem[]),
       ]);
       setRows(data);
       setRates(r);
+      setCooperatives(coops);
+      // New training: the cooperative opened (or the only one); from the site menu the agent chooses.
+      const onlyOne = coops.length === 1 ? coops[0]!.id : null;
+      const opened = coops.find((c) => c.id === (coopFilter ?? currentCooperativeId))?.id ?? null;
+      setNewCoopId((prev) =>
+        prev && coops.some((c) => c.id === prev) ? prev : askCoop === '1' ? onlyOne : opened ?? onlyOne
+      );
     } finally {
       setLoading(false);
     }
-  }, [accountId, demoEnabled, isAdmin, siteId]);
+  }, [accountId, demoEnabled, isAdmin, siteId, coopFilter, currentCooperativeId, askCoop]);
 
   useFocusEffect(
     useCallback(() => {
@@ -104,10 +129,14 @@ export default function FormationsScreen() {
     }, [load])
   );
 
-  const filtered = rows.filter((r) => (filter === 'all' ? true : r.status === filter));
+  const filtered = rows.filter((r) => (filter === 'all' ? true : trainingPhase(r.status) === filter));
 
   const onCreate = async () => {
     if (!siteId) return;
+    if (cooperatives.length > 0 && !newCoopId) {
+      Alert.alert('Coopérative requise', 'Choisissez la coopérative de la formation.');
+      return;
+    }
     setSaving(true);
     try {
       // The chosen theme is the training's title.
@@ -115,6 +144,7 @@ export default function FormationsScreen() {
         siteId,
         title: theme,
         theme,
+        siteCooperativeId: newCoopId,
       });
       haptics.notificationSuccess();
       setCreating(false);
@@ -122,7 +152,7 @@ export default function FormationsScreen() {
       router.push({
         pathname: '/(protected)/formation-detail',
         // From the site menu, the agent chooses the cooperative where the training takes place.
-        params: { formationId: id, siteId, ...(askCoop === '1' ? { askCoop: '1' } : {}) },
+        params: { formationId: id, siteId },
       } as never);
     } catch (e: unknown) {
       Alert.alert('Erreur', e instanceof Error ? e.message : 'Échec');
@@ -177,6 +207,26 @@ export default function FormationsScreen() {
                 </Pressable>
               ))}
             </View>
+            {cooperatives.length > 0 ? (
+              <>
+                <Text style={styles.label}>Coopérative *</Text>
+                <View style={styles.themeWrap}>
+                  {cooperatives.map((c) => (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => setNewCoopId(c.id)}
+                      style={[styles.themeChip, newCoopId === c.id && styles.themeChipOn]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: newCoopId === c.id }}
+                    >
+                      <Text style={[styles.themeChipText, newCoopId === c.id && styles.themeChipTextOn]}>
+                        {c.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
             <PrimaryButton
               title={t('training.create')}
               onPress={onCreate}
@@ -236,8 +286,8 @@ export default function FormationsScreen() {
               {(
                 [
                   ['all', t('training.filterAll')],
-                  ['planned', t('training.filterPlanned')],
-                  ['in_progress', t('training.filterInProgress')],
+                  ['in_progress', 'En cours'],
+                  ['submitted', 'Soumises'],
                   ['cancelled', t('training.filterCancelled')],
                 ] as const
               ).map(([k, label]) => (
@@ -305,8 +355,9 @@ export default function FormationsScreen() {
                         {item.title}
                       </Text>
                       <Text style={styles.meta} numberOfLines={1}>
-                        {item.title !== item.theme ? `${item.theme} · ` : ''}
-                        {item.status}
+                        {item.cooperative_name ?? 'Coopérative non indiquée'}
+                        {item.title !== item.theme ? ` · ${item.theme}` : ''}
+                        {` · ${TRAINING_PHASE_LABELS[trainingPhase(item.status)]}`}
                       </Text>
                     </View>
                     <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />

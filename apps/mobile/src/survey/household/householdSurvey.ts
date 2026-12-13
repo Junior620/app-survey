@@ -10,13 +10,16 @@ import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions'
 
 export const HOUSEHOLD_QUESTIONNAIRE_ID = 'enquete-menage';
 /**
+ * Version 9: the children's name fields follow the number of children; sex « Masculin / Féminin »;
+ * the cost to reach the input market is removed; secondary-school transport is vélo, moto, à pied
+ * or transport public; electricity « par le réseau électrique » and a monthly cost of 0 F allowed.
  * Version 8: the secondary-school transport is asked when a listed child goes to school (the
  * separate « Scolarisation » questionnaire is removed).
  * Version 7: the roster lists only the children under 18 (count, then name, age, sex and
  * schooling of each child). Health, kinship, shocks and several service, housing and poverty
  * questions are removed.
  */
-export const HOUSEHOLD_VERSION = 8;
+export const HOUSEHOLD_VERSION = 9;
 /** First version where the planter is seeded at the top of the household roster. */
 export const PLANTER_SEEDED_VERSION = 2;
 /** From this version the roster holds only children: the planter is no longer seeded in it. */
@@ -31,7 +34,6 @@ export const HOUSEHOLD_QUESTION_KEYS = [
   'child_school',
   'tarrroad_km',
   'inpmarket_km',
-  'inpmarket_cost',
   'primschool_km',
   'primschool_cost',
   'secschool_km',
@@ -161,8 +163,8 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
     }),
     q(members, 'sex', 'single_choice', 'Sexe de %rostertitle%', next(), {
       options: opts([
-        ['01', 'Homme'],
-        ['02', 'Femme'],
+        ['01', 'MASCULIN'],
+        ['02', 'FÉMININ'],
       ]),
     }),
     q(members, 'child_school', 'single_choice', '%rostertitle% est-il/elle scolarisé(e) actuellement ?', next(), {
@@ -178,9 +180,6 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
     q(services, 'inpmarket_km', 'single_choice', 'À quelle distance de votre maison se trouve le marché / boutique le plus proche où l’on trouve des intrants (engrais, insecticides) ?', next(), {
       help: 'Si l’acheteur lui livre, on prend quand même la distance à son magasin. S’il y en a plusieurs, prendre celui où les achats sont les plus fréquents.',
       ...distanceRange(),
-    }),
-    q(services, 'inpmarket_cost', 'integer', 'Combien cela vous coûte-t-il en moyenne de vous y rendre (en FCFA) ?', next(), {
-      config: { unit: 'FCFA' },
     }),
     q(services, 'primschool_km', 'single_choice', 'À quelle distance de votre maison se trouve l’école primaire la plus proche ?', next(), {
       ...distanceRange(),
@@ -203,15 +202,15 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
         value: 0,
       },
       options: opts([
-        ['001', 'Transports publics'],
-        ['002', 'Taxi'],
-        ['003', 'Véhicule personnel'],
-        ['004', 'Vélo ou à pied'],
-        ['999', 'Autre'],
+        ['005', 'Vélo'],
+        ['006', 'Moto'],
+        ['007', 'À pied'],
+        ['001', 'Transport public'],
       ]),
     }),
     q(services, 'secschool_cost', 'integer', 'Quel est le coût moyen d’un aller-retour à l’école (en FCFA) ?', next(), {
-      enablement: { kind: 'notEquals', field: 'secschool_trans', value: '004' },
+      // Only a paid trip has a cost: moto or public transport.
+      enablement: fieldOneOf('secschool_trans', '006', '001'),
       config: { unit: 'FCFA' },
     }),
   ];
@@ -223,14 +222,36 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
     }),
     q(housing, 'elec_source', 'single_choice', 'Quelle est votre principale source d’électricité ?', next(), {
       options: opts([
-        ['01', 'Par le réseau'],
+        ['01', 'Par le réseau électrique'],
         ['02', 'Par des panneaux solaires'],
         ['03', 'Par un groupe électrogène'],
       ]),
     }),
     q(housing, 'elec_cost', 'integer', 'Combien payez-vous par mois pour l’éclairage et l’électricité ?', next(), {
+      help: 'Mettre 0 si le ménage ne paie rien (par exemple avec des panneaux solaires déjà payés).',
       enablement: { kind: 'equals', field: 'electricity', value: '01' },
       ...money(),
+      // 0 F is a real answer (nothing paid); otherwise the usual plausibility range.
+      warningRules: [
+        {
+          id: 'W1',
+          assertion: {
+            kind: 'or',
+            conditions: [
+              { kind: 'equals', field: 'self', value: UNKNOWN },
+              { kind: 'equals', field: 'self', value: 0 },
+              {
+                kind: 'and',
+                conditions: [
+                  { kind: 'greaterThanOrEqual', field: 'self', value: 100 },
+                  { kind: 'lessThanOrEqual', field: 'self', value: 7000000 },
+                ],
+              },
+            ],
+          },
+          message: 'ATTENTION : Cela semble peu probable. Veuillez vérifier.',
+        },
+      ],
     }),
     q(housing, 'water_source', 'single_choice', 'Quelle est la principale source d’approvisionnement en eau de boisson du ménage ?', next(), {
       options: opts([
@@ -333,7 +354,8 @@ function buildHouseholdSnapshotBase(): QuestionnaireDefinitionSnapshot {
           ],
         }),
         q(members, 'hhlist', 'list', 'Donnez le prénom de chaque enfant de moins de 18 ans', 2, {
-          help: 'Un prénom par enfant. Pour chaque enfant, vous donnerez ensuite son âge, son sexe et s’il va à l’école.',
+          help: 'Un champ s’affiche pour chaque enfant. Pour chaque enfant, vous donnerez ensuite son âge, son sexe et s’il va à l’école.',
+          config: { countFrom: 'children_nr' },
           enablement: { kind: 'greaterThan', field: 'children_nr', value: 0 },
           validationRules: [
             { id: 'V-numeric', assertion: { kind: 'labelsNotNumeric' }, message: 'ERREUR : Vous avez saisi un nombre et non un nom.' },

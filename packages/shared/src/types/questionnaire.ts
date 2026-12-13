@@ -131,6 +131,10 @@ export interface QuestionConfig {
   otherRequiresText?: boolean;
   /** Paper integer → opaque option code. Used only by rules on this question. */
   codeMap?: Record<string, string>;
+  /** List question: as many name fields as the answer to this question (e.g. number of children). */
+  countFrom?: string;
+  /** Shows random letters or digits on the screen for the respondent to read (child learning test). */
+  readingCard?: 'letters' | 'digits';
 }
 
 export interface SpecialValueDef {
@@ -193,6 +197,11 @@ export interface SectionRepeat {
    * named with this prefix: P1, P2… Rows above the number are hidden, never deleted.
    */
   countRowPrefix?: string;
+  /**
+   * With a number as source: the questions are asked once for all units together. A single row
+   * with this label is made when the number is above 0 (e.g. « Toutes vos parcelles »).
+   */
+  countAsOne?: string;
 }
 
 export interface SectionDefinition {

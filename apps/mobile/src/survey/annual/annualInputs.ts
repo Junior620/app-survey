@@ -355,7 +355,7 @@ export function annualParcelSections(): SectionDefinition[] {
   if (pesticides) pesticides.section.questions.push(...insecticideQuestions());
   return [
     section('intrants', 'Intrants', 3, [
-      q('intrants', 'inpused', 'multi_choice', 'Quels intrants avez-vous utilisés sur la parcelle %input_roster% ?', 24, {
+      q('intrants', 'inpused', 'multi_choice', 'Quels intrants avez-vous utilisés sur vos parcelles ?', 24, {
         options: INPUSED_OPTIONS,
         validationRules: [
           {
@@ -376,10 +376,10 @@ export function annualParcelSections(): SectionDefinition[] {
       sections: built.map((item) => item.section),
     }),
     section('famille', 'Main-d’œuvre familiale', 4, [
-      q('famille', 'famlab', 'multi_choice', 'Est-ce que des membres de votre ménage ont participé à l’une des activités agricoles suivantes sur la parcelle %famlab_roster% %refperiod% ?', 54, {
+      q('famille', 'famlab', 'multi_choice', 'Est-ce que des membres de votre ménage ont participé à l’une des activités agricoles suivantes sur vos parcelles %refperiod% ?', 54, {
         options: FAMLAB_OPTIONS,
       }),
-      q('famille', 'famlab_chem', 'multi_choice', 'Parmi les membres de votre ménage, quels sont ceux qui ont travaillé sur la parcelle %famlab_roster% en appliquant des intrants chimiques ?', 55, {
+      q('famille', 'famlab_chem', 'multi_choice', 'Parmi les membres de votre ménage, quels sont ceux qui ont travaillé sur vos parcelles en appliquant des intrants chimiques ?', 55, {
         enablement: contains('famlab', '01'),
         optionSource: { type: 'roster', rosterKey: 'hh_roster' },
       }),

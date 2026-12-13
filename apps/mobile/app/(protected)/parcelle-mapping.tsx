@@ -574,9 +574,12 @@ export default function ParcelleMappingScreen() {
       haptics.notificationSuccess();
       leavingRef.current = true;
       await deleteMappingDraft(parcelleId).catch(() => undefined);
+      const crossed = evaluation.issues.some((i) => i.code === 'self_intersection');
       Alert.alert(
-        'Relevé enregistré',
-        'Il part tout seul au serveur dès qu’il y a du réseau.',
+        crossed ? 'Relevé enregistré avec une erreur' : 'Relevé enregistré',
+        crossed
+          ? 'Attention : le contour se croise. Le relevé est gardé et envoyé, mais l’erreur reste signalée sur la parcelle. Refaites le tracé dans un seul sens dès que possible.'
+          : 'Il part tout seul au serveur dès qu’il y a du réseau.',
         [{ text: 'OK', onPress: () => router.back() }]
       );
     } catch (e) {

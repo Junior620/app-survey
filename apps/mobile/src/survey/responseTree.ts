@@ -263,6 +263,40 @@ export function syncRosterSelection(
   return next;
 }
 
+/**
+ * A list sized by a count (« 3 enfants » → 3 name fields). The first `count` rows stay or come
+ * back active in their order, names kept; new rows are added empty; extra rows are set inactive.
+ */
+export function syncRosterCount(
+  tree: ResponseTree,
+  path: AnswerPath,
+  rosterKey: string,
+  count: number | null,
+  prefix: string
+): ResponseTree {
+  const next = cloneTree(tree);
+  const rosters = rostersAt(next, path);
+  if (!rosters) return next;
+  const n = typeof count === 'number' && Number.isInteger(count) && count > 0 ? Math.min(count, 50) : 0;
+  const existing = rosters[rosterKey] ?? [];
+  const ordered = [...existing.filter((row) => row.activity.active), ...existing.filter((row) => !row.activity.active)];
+  ordered.forEach((row, index) => {
+    if (index < n) row.activity = { ...ACTIVE };
+    else if (row.activity.active) row.activity = { active: false, reason: 'roster_source_removed' };
+  });
+  const ids = new Set(ordered.map((row) => row.rowId));
+  let serial = ordered.length;
+  while (ordered.length < n) {
+    serial += 1;
+    let rowId = `${prefix}${serial}`;
+    while (ids.has(rowId)) rowId = `${prefix}${++serial}`;
+    ids.add(rowId);
+    ordered.push({ rowId, sourceValue: '', activity: { ...ACTIVE }, answers: {}, rosters: {} });
+  }
+  rosters[rosterKey] = ordered;
+  return next;
+}
+
 export function syncCropSelection(
   tree: ResponseTree,
   parcelId: string,

@@ -3,7 +3,7 @@ import type { AppDatabase } from './db';
 import { runTransaction } from './sqliteQueue';
 
 /** Schema migrations only — never seed sample data here. */
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 export async function runMigrations(db: AppDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -806,6 +806,18 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
         await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN village_nom TEXT`);
       }
       await tx.execAsync(`PRAGMA user_version = 16`);
+    });
+  }
+
+  if (version < 17) {
+    // Each training belongs to one cooperative of the site (its sessions and attendance follow it).
+    await runTransaction(db, async (tx) => {
+      const cols = await tx.getAllAsync<{ name: string }>(`PRAGMA table_info(formations)`);
+      if (!cols.some((c) => c.name === 'site_cooperative_id')) {
+        await tx.execAsync(`ALTER TABLE formations ADD COLUMN site_cooperative_id TEXT`);
+      }
+      await tx.execAsync(`CREATE INDEX IF NOT EXISTS idx_formations_site_coop ON formations(site_id, site_cooperative_id)`);
+      await tx.execAsync(`PRAGMA user_version = 17`);
     });
   }
 }

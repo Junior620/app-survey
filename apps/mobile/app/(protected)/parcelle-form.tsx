@@ -58,6 +58,8 @@ export default function ParcelleFormScreen() {
   const isEdit = params.mode === 'edit' || !!params.parcelleId;
 
   const { user, profile, userRole } = useAuthStore();
+  /** A saved plot's details are locked for agents; only the administrator can still change them. */
+  const locked = isEdit && (userRole || profile?.role) !== 'ADMIN';
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const accountId = user?.id || profile?.id || 'local-account';
 
@@ -336,7 +338,7 @@ export default function ParcelleFormScreen() {
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
-        title={isEdit ? 'Modifier la parcelle' : 'Nouvelle parcelle'}
+        title={locked ? 'Parcelle' : isEdit ? 'Modifier la parcelle' : 'Nouvelle parcelle'}
         subtitle={isEdit ? 'Déclaration et cartographie' : 'Déclaration locale'}
         onBack={goBack}
       />
@@ -350,25 +352,33 @@ export default function ParcelleFormScreen() {
           <ActivityIndicator color={colors.vert} />
         ) : (
           <>
-            <FormTextField label="Nom" value={name} onChangeText={setName} required />
+            <FormTextField label="Nom" value={name} onChangeText={setName} required editable={!locked} />
             <FormTextField
               label="Superficie estimée (ha)"
               value={superficie}
               onChangeText={setSuperficie}
               keyboardType="decimal-pad"
+              editable={!locked}
             />
             <FormTextField
               label="Année de plantation"
               value={annee}
               onChangeText={setAnnee}
               keyboardType="number-pad"
+              editable={!locked}
             />
-            <PrimaryButton
-              title={isEdit ? 'Enregistrer' : 'Créer la parcelle'}
-              onPress={onSave}
-              loading={saving}
-              style={{ marginTop: spacing.m }}
-            />
+            {locked ? (
+              <Text style={styles.lockedNote}>
+                Informations enregistrées : elles ne peuvent plus être modifiées.
+              </Text>
+            ) : (
+              <PrimaryButton
+                title={isEdit ? 'Enregistrer' : 'Créer la parcelle'}
+                onPress={onSave}
+                loading={saving}
+                style={{ marginTop: spacing.m }}
+              />
+            )}
             {isEdit && mapping ? (
               <View style={styles.mappingCard}>
                 <Text style={styles.mappingTitle}>Cartographie GPS</Text>
@@ -456,15 +466,15 @@ export default function ParcelleFormScreen() {
                       locating
                         ? 'Recherche du GPS…'
                         : mapping.position
-                          ? 'Reprendre ma position ici'
-                          : 'Prendre ma position ici'
+                          ? 'Récupérer à nouveau le point GPS'
+                          : 'Récupérer point GPS'
                     }
                     onPress={() => void takePosition()}
                     loading={locating}
                   />
                 </View>
                 {!geometry ? (
-                  <SecondaryButton title="Relever la parcelle (GPS)" onPress={openCapture} />
+                  <SecondaryButton title="Lancer le Mapping" onPress={openCapture} />
                 ) : null}
                 {canValidate ? (
                   <PrimaryButton
@@ -496,6 +506,7 @@ export default function ParcelleFormScreen() {
 }
 
 const styles = StyleSheet.create({
+  lockedNote: { ...typography.presets.bodySmall, color: colors.texteSecondaire, marginTop: spacing.s },
   container: { padding: spacing.m, paddingBottom: spacing.xxl },
   mappingCard: {
     marginTop: spacing.l,

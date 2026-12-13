@@ -61,9 +61,15 @@ describe('travail des enfants', () => {
     assert.equal(child.questionnaireId, CHILD_LABOUR_QUESTIONNAIRE_ID);
     assert.equal(child.category, 'protection_enfant');
     assert.equal(child.requiresRoster?.rosterKey, 'hh_roster');
-    for (const key of ['cl_parents', 'cl_school_now', 'cl_act_7d', 'cl_hazard_12m', 'cl_start_age', 'cl_injury', 'cl_division']) {
+    for (const key of ['cl_parents', 'cl_school_now', 'cl_work_12m', 'cl_injury_times', 'cl_division']) {
       assert.ok(findQuestion(child, key), key);
     }
+    // Version 4: the 7-day twins, C3 to C5, C12, C13, F1 and G2 are gone.
+    for (const key of ['cl_act_7d', 'cl_cocoa_7d', 'cl_act_12m', 'cl_cocoa_12m', 'cl_hazard_7d', 'cl_hazard_12m', 'cl_chores_7d', 'cl_chores_12m', 'cl_worked_for', 'cl_start_age', 'cl_injury', 'cl_read_words']) {
+      assert.equal(findQuestion(child, key), null, key);
+    }
+    assert.equal(findQuestion(child, 'cl_read_letters')?.config.readingCard, 'letters');
+    assert.equal(findQuestion(child, 'cl_numbers')?.config.readingCard, 'digits');
     // A13 à A15 (prénom, sexe, âge) viennent du ménage : pas reposés.
     for (const key of ['age', 'sex', 'name']) assert.equal(findQuestion(child, key), null);
     const keys = new Set<string>();
@@ -132,34 +138,29 @@ describe('travail des enfants', () => {
     assert.equal(shown(tree, 'cl_class', awa, home), false);
     assert.equal(shown(tree, 'cl_noschool_why', awa, home), true);
 
-    tree = applyAnswer(child, tree, awa, 'cl_act_7d', ['F']);
+    tree = applyAnswer(child, tree, awa, 'cl_work_12m', ['none']);
     assert.equal(shown(tree, 'cl_hours_mon', awa, home), false);
-    tree = applyAnswer(child, tree, awa, 'cl_act_7d', ['A']);
+    assert.equal(shown(tree, 'cl_injury_times', awa, home), false);
+    tree = applyAnswer(child, tree, awa, 'cl_work_12m', ['MA']);
     // Awa a 12 ans : heures par jour, pas matin / après-midi.
     assert.equal(shown(tree, 'cl_hours_mon', awa, home), true);
     assert.equal(shown(tree, 'cl_days_morning', awa, home), false);
-    assert.equal(shown(tree, 'cl_start_age', awa, home), true);
+    // Tâches ménagères seulement : pas de questions sur les blessures aux champs.
+    assert.equal(shown(tree, 'cl_injury_times', awa, home), false);
+    tree = applyAnswer(child, tree, awa, 'cl_work_12m', ['MA', 'HK']);
+    assert.equal(shown(tree, 'cl_injury_times', awa, home), true);
+    assert.equal(shown(tree, 'cl_school_affected', awa, home), true);
+    tree = applyAnswer(child, tree, awa, 'cl_injury_times', '0');
+    assert.equal(shown(tree, 'cl_injury_conseq', awa, home), false);
+    tree = applyAnswer(child, tree, awa, 'cl_injury_times', '1');
+    assert.equal(shown(tree, 'cl_injury_conseq', awa, home), true);
 
-    assert.equal(shown(tree, 'cl_read_words', awa, home), false);
+    assert.equal(shown(tree, 'cl_read_sentence', awa, home), false);
     tree = applyAnswer(child, tree, awa, 'cl_read_letters', '2');
-    assert.equal(shown(tree, 'cl_read_words', awa, home), true);
+    assert.equal(shown(tree, 'cl_read_sentence', awa, home), true);
     tree = applyAnswer(child, tree, awa, 'cl_read_letters', '0');
-    assert.equal(shown(tree, 'cl_read_words', awa, home), false);
+    assert.equal(shown(tree, 'cl_read_sentence', awa, home), false);
     assert.equal(shown(tree, 'cl_numbers', awa, home), true);
-  });
-
-  it('âge de début de travail pas plus grand que l’âge de l’enfant', () => {
-    const home = homeWith('01');
-    let tree = alignChildLabourRoster(emptyResponseTree(), home);
-    const awa = member('m-awa');
-    tree = applyAnswer(child, tree, awa, 'cl_act_7d', ['A']);
-    const question = findQuestion(child, 'cl_start_age');
-    assert.ok(question);
-    tree = applyAnswer(child, tree, awa, 'cl_start_age', 15);
-    const errors = collectUserFacing(child, tree, awa, question, 'validationRules', 'fr', { linkedResponses: linkTo(home) });
-    assert.equal(errors.length, 1);
-    tree = applyAnswer(child, tree, awa, 'cl_start_age', 9);
-    assert.equal(collectUserFacing(child, tree, awa, question, 'validationRules', 'fr', { linkedResponses: linkTo(home) }).length, 0);
   });
 
   it('aucune règle ne cite une question inconnue', () => {

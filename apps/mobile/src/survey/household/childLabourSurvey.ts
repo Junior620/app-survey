@@ -14,8 +14,13 @@ import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions'
  * numéro d'ordre, prénom, sexe et âge (A12 à A15) viennent de l'Enquête ménage.
  */
 export const CHILD_LABOUR_QUESTIONNAIRE_ID = 'protection-enfant-travail';
-/** Version 3: module E (well-being) removed; « Autre, précisez », details and module G are optional. */
-export const CHILD_LABOUR_VERSION = 3;
+/**
+ * Version 4: only the longest period is asked (12 months; the 7-day and 2-week twins are gone);
+ * C3 to C5, C12, C13, F1 and G2 are removed; C6 (hazardous work) and C10 (chores) are one
+ * question; G1 and G5 show random letters / digits on the screen for the child to read.
+ * Version 3: module E (well-being) removed; « Autre, précisez », details and module G are optional.
+ */
+export const CHILD_LABOUR_VERSION = 4;
 export const CHILD_LABOUR_TITLE = 'Travail des enfants';
 /** Members strictly under this age get a child block. */
 export const CHILD_MAX_AGE_EXCLUSIVE = 18;
@@ -277,58 +282,43 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
   ];
 
   // ── C. Activités de l'enfant ──
+  // Version 4: one period only, the longest (12 months). Hazardous work (old C6) and household
+  // chores (old C10) are one question.
   const c = 'cl-c';
-  const workedWeek = not(has('cl_act_7d', 'F'));
-  const workedYear = any(not(has('cl_act_7d', 'F')), not(has('cl_act_12m', 'F')), eq('cl_cocoa_7d', '1'), eq('cl_cocoa_12m', '1'));
-  const fieldWork = any(has('cl_act_7d', 'A'), has('cl_act_12m', 'A'), eq('cl_cocoa_7d', '1'), eq('cl_cocoa_12m', '1'));
+  const work = 'cl_work_12m';
+  const hazardCodes = HAZARDS.filter(([code]) => code !== 'P').map(([code]) => `H${code}`);
+  const choreCodes = CHORES.filter(([code]) => code !== 'J').map(([code]) => `M${code}`);
+  const worked = all(not(has(work, 'none')), any(...[...hazardCodes, ...choreCodes].map((code) => has(work, code))));
+  const fieldWork = any(...hazardCodes.map((code) => has(work, code)));
   const under10 = { kind: 'lessThan', field: 'age', value: 10 } as Expr;
   const tenOrMore = { kind: 'greaterThanOrEqual', field: 'age', value: 10 } as Expr;
   const activities = [
-    q(c, 'cl_act_7d', 'multi_choice', 'C1. Au cours des 7 derniers jours, as-tu fait l’une des activités suivantes, même pendant une heure seulement ?', {
-      help: 'Je vais maintenant t’interroger sur le travail que tu fais dans l’agriculture (dans les plantations de cacao et hors cacao) au cours des 7 derniers jours.',
-      options: opts(ACTIVITIES, ['F']),
+    q(c, work, 'multi_choice', 'C6. Au cours des 12 derniers mois, lesquels des travaux ou tâches suivants as-tu faits ?', {
+      help: 'Travaux des champs et tâches ménagères pour ce ménage, même pendant une heure seulement.',
+      options: opts(
+        [
+          ...HAZARDS.filter(([code]) => code !== 'P').map(([code, label]): [string, string] => [`H${code}`, `Champ : ${label}`]),
+          ...CHORES.filter(([code]) => code !== 'J').map(([code, label]): [string, string] => [`M${code}`, `Maison : ${label}`]),
+          ['none', 'Aucun de ces travaux ni tâches'],
+        ],
+        ['none']
+      ),
     }),
-    q(c, 'cl_cocoa_7d', 'single_choice', 'C2. Au cours des 7 derniers jours, as-tu travaillé dans un champ de cacao pendant au moins une heure ?', {
-      help:
-        'Si l’enfant a accompagné un parent au champ sans faire aucun travail, indiquez « Non ». Le champ de cacao est la parcelle du ménage ou toute autre exploitation cacaoyère. ' +
-        'Une heure peut être répartie sur plusieurs périodes (30 minutes un jour et 30 minutes un autre jour).',
-      options: yesNo,
-    }),
-    q(c, 'cl_act_12m', 'multi_choice', 'C3. Au cours des 12 derniers mois, as-tu pratiqué l’une des activités suivantes, même pendant une heure seulement ?', {
-      help: 'Maintenant, je voudrais que tu penses à ce que tu as fait il y a un peu plus longtemps : l’année passée.',
-      options: opts(ACTIVITIES, ['F']),
-    }),
-    q(c, 'cl_cocoa_12m', 'single_choice', 'C4. Et au cours des 12 derniers mois, as-tu travaillé dans un champ de cacao pendant au moins une heure ?', {
-      options: yesNo,
-    }),
-    q(c, 'cl_hazard_7d', 'multi_choice', 'C5. Au cours des 7 derniers jours, lesquels des travaux suivants as-tu faits ?', {
-      options: opts(HAZARDS, ['P']),
-    }),
-    q(c, 'cl_hazard_12m', 'multi_choice', 'C6. Au cours des 12 derniers mois, lesquels des travaux suivants as-tu faits ?', {
-      options: opts(HAZARDS, ['P']),
-    }),
-    q(c, 'cl_chores_7d', 'multi_choice', 'C9. Au cours des 7 derniers jours, as-tu effectué l’une des tâches suivantes pour ce ménage ?', {
-      options: opts(CHORES, ['J']),
-    }),
-    other(c, 'cl_chores_7d_oth', 'cl_chores_7d', 'I', 'C9. Autres tâches ménagères. Précisez'),
-    q(c, 'cl_chores_12m', 'multi_choice', 'C10. Et au cours des 12 derniers mois, as-tu effectué l’une des tâches suivantes pour ce ménage ?', {
-      options: opts(CHORES, ['J']),
-    }),
-    other(c, 'cl_chores_12m_oth', 'cl_chores_12m', 'I', 'C10. Autres tâches ménagères. Précisez'),
+    other(c, 'cl_work_12m_oth', work, 'MI', 'C6. Autres tâches ménagères. Précisez'),
     q(c, 'cl_days_morning', 'multi_choice', 'C11. Au cours des 7 derniers jours, quels jours as-tu travaillé le MATIN ?', {
       help: 'Enfant de moins de 10 ans : cochez les jours où l’enfant a travaillé le matin.',
-      enablement: all(workedWeek, under10),
+      enablement: all(worked, under10),
       options: opts([...DAYS, ['none', 'Aucun jour le matin']], ['none']),
     }),
     q(c, 'cl_days_afternoon', 'multi_choice', 'C11. Au cours des 7 derniers jours, quels jours as-tu travaillé l’APRÈS-MIDI ?', {
       help: 'Enfant de moins de 10 ans : cochez les jours où l’enfant a travaillé l’après-midi.',
-      enablement: all(workedWeek, under10),
+      enablement: all(worked, under10),
       options: opts([...DAYS, ['none', 'Aucun jour l’après-midi']], ['none']),
     }),
     ...DAYS.map(([code, day]) =>
       q(c, `cl_hours_${code}`, 'integer', `C11. ${day} : combien d’heures as-tu travaillé ?`, {
         help: 'Enfant de 10 ans ou plus : estimez le nombre d’heures travaillées ce jour-là (0 si pas de travail).',
-        enablement: all(workedWeek, tenOrMore),
+        enablement: all(worked, tenOrMore),
         config: { unit: 'heures' },
         validationRules: [
           {
@@ -342,67 +332,17 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
         ],
       })
     ),
-    q(c, 'cl_worked_for', 'multi_choice', 'C12. Au cours des 12 derniers mois, pour qui as-tu travaillé ?', {
-      enablement: workedYear,
-      options: opts(
-        [
-          ['A', 'Mes parents'],
-          ['B', 'Un autre membre de la famille'],
-          ['C', 'Un ami de ma mère et de mon père'],
-          ['D', 'Mon ami'],
-          ['E', 'Un homme qui possède la plantation ou le champ'],
-          ['F', 'Un entrepreneur qui loue la plantation ou le champ'],
-          ['G', 'Moi-même'],
-          ['H', 'Autre'],
-          ['9999', 'Ne sait pas'],
-        ],
-        ['9999']
-      ),
-    }),
-    other(c, 'cl_worked_for_oth', 'cl_worked_for', 'H'),
-    q(c, 'cl_start_age', 'integer', 'C13. À quel âge as-tu commencé à travailler dans les champs ?', {
-      enablement: fieldWork,
-      config: { unit: 'ans' },
-      validationRules: [
-        {
-          id: 'V-start-age',
-          assertion: all(
-            { kind: 'greaterThanOrEqual', field: 'self', value: 1 },
-            { kind: 'lessThanOrEqual', field: 'self', value: { ref: 'age' } }
-          ),
-          message: 'ERREUR : L’âge de début ne peut pas dépasser l’âge de l’enfant.',
-        },
-      ],
-    }),
   ];
 
   // ── F. Blessures et douleurs ──
+  // Version 4: F1 (list of injuries) is removed; F2 « combien de fois » now opens the block.
   const f = 'cl-f';
-  const injured = all(not(has('cl_injury', 'M')), not(has('cl_injury', '9999')));
+  const injured = oneOf('cl_injury_times', '1', '2', '3');
   const injuries = [
-    q(f, 'cl_injury', 'multi_choice', 'F1. As-tu subi l’une des blessures suivantes liées aux travaux agricoles effectués pendant les 12 derniers mois ?', {
-      help: NO_ANSWER,
-      options: opts(
-        [
-          ['A', 'Plaies / coupures'],
-          ['B', 'Fractures'],
-          ['C', 'Morsures de serpents'],
-          ['D', 'Piqûres d’insectes (abeilles, guêpes, scorpion…)'],
-          ['H', 'Brûlures'],
-          ['I', 'Démangeaisons ou égratignures'],
-          ['J', 'Problèmes respiratoires, toux, douleur lors de la respiration'],
-          ['K', 'Problèmes des yeux (yeux qui grattent, troubles de la vision)'],
-          ['L', 'Autre'],
-          ['M', 'Je n’ai eu aucune blessure'],
-          ['9999', 'Ne sait pas / ne veut pas répondre'],
-        ],
-        ['M', '9999']
-      ),
-    }),
-    other(f, 'cl_injury_oth', 'cl_injury', 'L'),
     q(f, 'cl_injury_times', 'single_choice', 'F2. Combien de fois te rappelles-tu avoir été blessé(e) en effectuant un travail agricole au cours des 12 derniers mois ?', {
-      enablement: injured,
+      enablement: fieldWork,
       options: opts([
+        ['0', 'Jamais'],
         ['1', '1 à 2 fois'],
         ['2', '3 à 4 fois'],
         ['3', '5 fois ou plus'],
@@ -428,8 +368,8 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
       ),
     }),
     other(f, 'cl_injury_conseq_oth', 'cl_injury_conseq', 'H'),
-    q(f, 'cl_school_affected', 'single_choice', 'F4. Est-ce que le travail dans les champs de cacao a affecté ta scolarité ou ton apprentissage à l’école de quelque manière que ce soit au cours des 12 derniers mois ?', {
-      enablement: any(eq('cl_cocoa_7d', '1'), eq('cl_cocoa_12m', '1')),
+    q(f, 'cl_school_affected', 'single_choice', 'F4. Est-ce que le travail dans les champs a affecté ta scolarité ou ton apprentissage à l’école de quelque manière que ce soit au cours des 12 derniers mois ?', {
+      enablement: fieldWork,
       options: yesNo,
     }),
     q(f, 'cl_school_affected_how', 'multi_choice', 'F4.1. Si oui, comment ?', {
@@ -472,20 +412,16 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
     ]);
   const MINUTE = 'Si l’enfant n’a pas terminé après 1 minute, dites « merci pour ton effort, continuons ».';
   const learning = [
-    q(g, 'cl_read_letters', 'single_choice', 'G1. Je vais te montrer une lettre, pourrais-tu me la lire ?', {
+    q(g, 'cl_read_letters', 'single_choice', 'G1. Je vais te montrer des lettres, pourrais-tu me les lire ?', {
       help:
-        'Ce n’est pas un examen, c’est un jeu entre nous. Montrez les 3 cartes LETTRES l’une après l’autre et demandez à l’enfant de lire chaque lettre. ' +
+        'Ce n’est pas un examen, c’est un jeu entre nous. Montrez l’écran à l’enfant : 3 lettres tirées au hasard s’affichent. Demandez-lui de lire chaque lettre. ' +
         MINUTE,
+      config: { readingCard: 'letters' },
       options: scoreOf3('lettre(s) lue(s)'),
-    }),
-    q(g, 'cl_read_words', 'single_choice', 'G2. Maintenant, essayons les mots, peux-tu les lire pour moi ?', {
-      help: `Montrez les 3 cartes MOTS l’une après l’autre. ${MINUTE}`,
-      enablement: oneOf('cl_read_letters', '1', '2', '3'),
-      options: scoreOf3('mot(s) lu(s)'),
     }),
     q(g, 'cl_read_sentence', 'single_choice', 'G3. Maintenant essayons une phrase, peux-tu lire ceci pour moi ?', {
       help: `Montrez la carte PHRASE et demandez à l’enfant de la lire à haute voix. ${MINUTE}`,
-      enablement: oneOf('cl_read_words', '1', '2', '3'),
+      enablement: oneOf('cl_read_letters', '1', '2', '3'),
       options: passFail('L’enfant n’a pas pu lire la phrase', 'L’enfant a pu lire la phrase'),
     }),
     q(g, 'cl_write_sentence', 'single_choice', 'G4. Essayons maintenant d’écrire une phrase. Peux-tu écrire la phrase suivante pour moi ?', {
@@ -493,8 +429,9 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
       enablement: eq('cl_read_sentence', '1'),
       options: passFail('L’enfant n’a pas pu écrire la phrase', 'L’enfant a pu écrire la phrase'),
     }),
-    q(g, 'cl_numbers', 'single_choice', 'G5. Maintenant, jouons avec des chiffres. Peux-tu me dire quel est ce chiffre ?', {
-      help: `Montrez les 3 cartes CHIFFRES l’une après l’autre. ${MINUTE}`,
+    q(g, 'cl_numbers', 'single_choice', 'G5. Maintenant, jouons avec des chiffres. Peux-tu me dire quels sont ces chiffres ?', {
+      help: `Montrez l’écran à l’enfant : 3 chiffres tirés au hasard s’affichent. Demandez-lui de dire chaque chiffre. ${MINUTE}`,
+      config: { readingCard: 'digits' },
       options: scoreOf3('chiffre(s) reconnu(s)'),
     }),
     q(g, 'cl_addition', 'single_choice', 'G6. Regarde cette addition et dis-moi le résultat.', {

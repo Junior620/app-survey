@@ -242,7 +242,7 @@ export default function ParcellesCarteScreen() {
             <View style={styles.sheet}>
               <Text style={styles.sheetTitle}>Aucune parcelle cartographiée</Text>
               <Text style={styles.meta}>
-                Relevez une parcelle depuis sa fiche (« Relever la parcelle ») pour la voir ici.
+                Relevez une parcelle depuis sa fiche (« Lancer le Mapping ») pour la voir ici.
               </Text>
             </View>
           ) : selected ? (

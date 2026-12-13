@@ -265,10 +265,11 @@ describe('capture evaluation', () => {
     assert.ok(ev.issues.some((i) => i.code === 'too_few_vertices'));
   });
 
-  it('refuses a self-intersecting contour', () => {
+  it('stores a self-intersecting contour but keeps the error', () => {
     const bowTie = ringFromMetres([[0, 0], [50, 50], [50, 0], [0, 50]]);
     const ev = evaluateCapture({ mode: 'walked_contour', vertices: vertices(bowTie) }, null);
-    assert.equal(ev.storable, false);
+    assert.equal(ev.storable, true);
+    assert.equal(ev.ready, false);
     assert.ok(ev.issues.some((i) => i.code === 'self_intersection'));
   });
 
