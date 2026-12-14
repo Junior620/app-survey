@@ -14,7 +14,8 @@ function AgentLayoutContent() {
   const pathname = usePathname();
   const pendingCount = useSyncStatusStore((s) => s.pendingCount);
   const bottomPad = Math.max(insets.bottom, spacing.s);
-  const tabBarHeight = 52 + bottomPad;
+  /** Icon (28) + label (16) + small gaps need ~56 px; below that they slide onto the gesture bar. */
+  const tabBarHeight = spacing.xs + 56 + bottomPad;
   const hideTabs = isImmersivePath(pathname);
 
   const tabBarStyle = useMemo(
@@ -44,7 +45,8 @@ function AgentLayoutContent() {
           marginTop: 2,
         },
         tabBarItemStyle: {
-          paddingTop: 2,
+          justifyContent: 'center',
+          paddingVertical: 4,
         },
       }}
     >

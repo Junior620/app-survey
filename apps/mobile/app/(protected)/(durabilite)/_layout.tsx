@@ -10,7 +10,8 @@ function DurabiliteLayoutContent() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, spacing.s);
-  const tabBarHeight = 52 + bottomPad;
+  /** Icon (28) + label (16) + small gaps need ~56 px; below that they slide onto the gesture bar. */
+  const tabBarHeight = spacing.xs + 56 + bottomPad;
 
   return (
     <Tabs
@@ -29,6 +30,10 @@ function DurabiliteLayoutContent() {
         tabBarLabelStyle: {
           ...typography.presets.labelSmall,
           marginTop: 2,
+        },
+        tabBarItemStyle: {
+          justifyContent: 'center',
+          paddingVertical: 4,
         },
       }}
     >

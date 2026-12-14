@@ -260,7 +260,7 @@ it('the satellite map gets roads and place names on top; the plan has no extra l
   assert.match(sat.sources['overlay-1']!.tiles![0]!, /World_Boundaries_and_Places/);
   const plan = rasterStyle(PLAN_BASEMAP) as { layers: { id: string }[] };
   assert.deepEqual(plan.layers.map((l) => l.id), ['background', 'basemap']);
-  assert.match(PLAN_BASEMAP.tiles![0]!, /cartocdn\.com\/rastertiles\/voyager/);
+  assert.match(PLAN_BASEMAP.tiles![0]!, /World_Street_Map\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}/);
 });
 
 it('offers only water points, schools, health centres and stores as infrastructures', () => {

@@ -5,6 +5,7 @@ import {
   AppHeader,
   AppScreen,
   FormTextField,
+  IconNote,
   PrimaryButton,
   SecondaryButton,
 } from '../../src/components/common';
@@ -49,10 +50,13 @@ export default function MapFeatureFormScreen() {
     parcelleId?: string;
     planteurName?: string;
   }>();
-  const { user, profile } = useAuthStore();
+  const { user, profile, userRole } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const isEdit = Boolean(params.featureId);
+  /** Once saved, an infrastructure is locked for agents; only the administrator can change or delete it. */
+  const isAdmin = (userRole || profile?.role) === 'ADMIN';
+  const locked = isEdit && !isAdmin;
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
@@ -126,6 +130,7 @@ export default function MapFeatureFormScreen() {
   });
 
   const chooseType = (t: MapFeatureType) => {
+    if (locked) return;
     haptics.selection();
     if (mapFeatureTypeInfo(t).kind !== info.kind) {
       // A point cannot become a line: the capture must be redone.
@@ -137,6 +142,7 @@ export default function MapFeatureFormScreen() {
   };
 
   const startCapture = () => {
+    if (locked) return;
     const sameKind = geometry && (geometry.type === 'Point') === (info.kind === 'point');
     openCapture(requestId, sameKind && geometry ? toGeoAnswer(geometry, accuracyM, capturedAt) : null);
     router.push({
@@ -146,6 +152,7 @@ export default function MapFeatureFormScreen() {
   };
 
   const onSave = async () => {
+    if (locked) return;
     setSaving(true);
     try {
       await saveMapFeature(
@@ -172,7 +179,8 @@ export default function MapFeatureFormScreen() {
     }
   };
 
-  const onArchive = () =>
+  const onArchive = () => {
+    if (!isAdmin) return;
     Alert.alert('Supprimer cette infrastructure', 'Elle ne sera plus affichée sur la carte des agents du site.', [
       { text: 'Annuler', style: 'cancel' },
       {
@@ -186,6 +194,7 @@ export default function MapFeatureFormScreen() {
         },
       },
     ]);
+  };
 
   const trace = useMemo(() => {
     if (!geometry) return null;
@@ -211,10 +220,11 @@ export default function MapFeatureFormScreen() {
               {(isInfrastructure(featureType) ? INFRASTRUCTURE_TYPES : [info, ...INFRASTRUCTURE_TYPES]).map((t) => (
                 <Pressable
                   key={t.id}
+                  disabled={locked}
                   onPress={() => chooseType(t.id)}
                   style={[styles.chip, featureType === t.id && { borderColor: t.color, backgroundColor: `${t.color}22` }]}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: featureType === t.id }}
+                  accessibilityState={{ selected: featureType === t.id, disabled: locked }}
                 >
                   <View style={[styles.dot, { backgroundColor: t.color }]} />
                   <Text style={[styles.chipText, featureType === t.id && styles.chipTextOn]}>{t.label}</Text>
@@ -230,6 +240,7 @@ export default function MapFeatureFormScreen() {
               }}
               placeholder={info.kind === 'line' ? 'Ex. piste vers le village' : 'Ex. puits du quartier, EPP Kouassikro'}
               maxLength={120}
+              editable={!locked}
             />
           </View>
 
@@ -251,16 +262,30 @@ export default function MapFeatureFormScreen() {
                   : 'Placez-vous à l’infrastructure et prenez votre position, ou placez-la sur la carte.'}
               </Text>
             )}
-            <SecondaryButton
-              title={
-                geometry ? 'Refaire le relevé' : info.kind === 'line' ? 'Tracer la piste' : 'Relever la position'
-              }
-              onPress={startCapture}
-            />
+            {locked ? null : (
+              <SecondaryButton
+                title={
+                  geometry ? 'Refaire le relevé' : info.kind === 'line' ? 'Tracer la piste' : 'Relever la position'
+                }
+                onPress={startCapture}
+              />
+            )}
           </View>
 
-          <PrimaryButton title="Enregistrer" onPress={() => void onSave()} loading={saving} disabled={!geometry} />
-          {isEdit ? <SecondaryButton title="Supprimer cette infrastructure" onPress={onArchive} /> : null}
+          {locked ? (
+            <IconNote
+              icon="check"
+              tone="success"
+              text="Infrastructure enregistrée. Seul l’administrateur peut la modifier ou la supprimer."
+            />
+          ) : (
+            <>
+              <PrimaryButton title="Enregistrer" onPress={() => void onSave()} loading={saving} disabled={!geometry} />
+              {isEdit && isAdmin ? (
+                <SecondaryButton title="Supprimer cette infrastructure" onPress={onArchive} />
+              ) : null}
+            </>
+          )}
         </ScrollView>
       )}
     </AppScreen>

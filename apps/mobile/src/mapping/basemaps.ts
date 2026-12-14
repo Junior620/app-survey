@@ -39,14 +39,15 @@ export const DEFAULT_SATELLITE_TILES =
 export const DEFAULT_SATELLITE_ATTRIBUTION = 'Imagerie © Esri, Maxar, Earthstar Geographics';
 
 /**
- * Street plan without shops, restaurants or other public places: only roads (national roads
- * stand out), water, and the names of regions, towns and neighbourhoods. CARTO « Voyager »,
- * drawn from OpenStreetMap. Its free use is limited: check the CARTO terms before a large rollout.
+ * Street plan: roads (national roads stand out), water, and the names of towns, neighbourhoods
+ * and streets. Esri « World Street Map », the same provider as the satellite imagery, served
+ * without a key. (CARTO « Voyager », used before, now answers every tile with « API KEY REQUIRED ».)
+ * Override with EXPO_PUBLIC_MAP_PLAN_TILES for a provider with the cooperative's key.
  */
-export const PLAN_TILES = ['a', 'b', 'c', 'd'].map(
-  (sub) => `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png`
-);
-export const PLAN_ATTRIBUTION = '© les contributeurs d’OpenStreetMap © CARTO';
+export const DEFAULT_PLAN_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+export const PLAN_TILES = [process.env.EXPO_PUBLIC_MAP_PLAN_TILES?.trim() || DEFAULT_PLAN_TILES];
+export const PLAN_ATTRIBUTION = 'Plan © Esri, HERE, Garmin, © les contributeurs d’OpenStreetMap';
 
 /** Over the satellite imagery: roads, then administrative limits and place names (no shops). */
 export const SATELLITE_LABEL_OVERLAYS = [
