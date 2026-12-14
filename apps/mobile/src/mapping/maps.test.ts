@@ -26,8 +26,8 @@ describe('basemaps', () => {
     assert.equal(custom.attribution, 'X');
   });
 
-  it('never offers the OpenStreetMap plan for download', () => {
-    assert.equal(PLAN_BASEMAP.offlineAllowed, false);
+  it('offers the street plan for download (the only built-in basemap)', () => {
+    assert.equal(PLAN_BASEMAP.offlineAllowed, true);
   });
 
   it('builds a raster style, with a mbtiles URL for an imported file', () => {

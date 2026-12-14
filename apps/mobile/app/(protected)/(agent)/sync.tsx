@@ -2,7 +2,6 @@
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import type { SyncOutboxItem } from '@appsurvey/shared';
 import {
   AppScreen,
   AppHeader,
@@ -18,14 +17,26 @@ import {
   useSyncStatusStore,
 } from '../../../src/stores/useSyncStatusStore';
 import { useDemoModeStore } from '../../../src/stores/useDemoModeStore';
-import { countPendingOutbox, ensureDemoSeed, listPendingOutbox } from '../../../src/data';
-import { requestAutoSync, refreshUiCounts } from '../../../src/data/autoSync';
+import { ensureDemoSeed, loadPendingWork } from '../../../src/data';
+import { requestAutoSync, refreshUiCounts, sendsOnlyByHand } from '../../../src/data/autoSync';
+import { pendingTitle, summarizePending, type PendingRecord } from '../../../src/data/pendingSummary';
+import { plural } from '../../../src/utils/format';
 import {
   getRemoteServiceState,
   canAttemptRemoteSync,
-  runFullSync,
+  runManualSync,
   resolveCooperativeId,
 } from '../../../src/data/syncService';
+
+/** « 14:05 » today, « lun. 13 déc. · 16:40 » before. */
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const time = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return `Aujourd’hui · ${time}`;
+  return `${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${time}`;
+}
 
 export default function AgentSyncScreen() {
   const { t } = useTranslation();
@@ -35,7 +46,9 @@ export default function AgentSyncScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
   const coop = resolveCooperativeId(profile?.cooperativeId);
   const hasSession = !!user;
-  const [items, setItems] = useState<SyncOutboxItem[]>([]);
+  const [work, setWork] = useState<PendingRecord[]>([]);
+  const report = useMemo(() => summarizePending(work), [work]);
+  const byHand = sendsOnlyByHand();
   const [pushing, setPushing] = useState(false);
 
   const syncPhase = useSyncStatusStore((s) => s.phase);
@@ -51,8 +64,7 @@ export default function AgentSyncScreen() {
 
   const reloadList = useCallback(async () => {
     if (demoEnabled) await ensureDemoSeed(accountId);
-    const list = await listPendingOutbox(accountId);
-    setItems(list.slice(0, 20));
+    setWork(await loadPendingWork(accountId));
     await refreshUiCounts(accountId);
   }, [accountId, demoEnabled]);
 
@@ -83,7 +95,23 @@ export default function AgentSyncScreen() {
     return 'synced';
   }, [pushing, syncPhase, isOffline, errorCount, pending]);
 
-  const onSyncPress = async () => {
+  /** Last check before sending: the agent confirms what leaves the phone. */
+  const onSyncPress = () => {
+    if (work.length === 0) {
+      void sendNow();
+      return;
+    }
+    Alert.alert(
+      'Envoyer au serveur ?',
+      `${report.map((c) => `• ${c.label}`).join('\n')}\n\nUne fois envoyé, ce travail est visible par le responsable.`,
+      [
+        { text: 'Vérifier encore', style: 'cancel' },
+        { text: 'Envoyer', onPress: () => void sendNow() },
+      ]
+    );
+  };
+
+  const sendNow = async () => {
     if (!canAttemptRemoteSync(hasSession)) {
       Alert.alert(
         t('sync.serviceUnavailable'),
@@ -99,9 +127,10 @@ export default function AgentSyncScreen() {
     setPushing(true);
     markSyncing();
     try {
-      const result = await runFullSync(accountId, coop);
-      const c = await countPendingOutbox(accountId);
+      const result = await runManualSync(accountId, coop);
+      const c = await refreshUiCounts(accountId);
       markResult(result, c);
+      if (result.push.acked > 0) useAuthStore.setState({ lastSyncAt: new Date().toISOString() });
       await reloadList();
       const conflictNote =
         result.conflictCount > 0
@@ -139,16 +168,11 @@ export default function AgentSyncScreen() {
           state={heroState}
           lastSuccessfulSyncLabel={formatLastSyncLabel(lastSuccessAt ?? lastSyncAt)}
           errorCount={errorCount}
-          onPrimaryAction={() => void onSyncPress()}
+          onPrimaryAction={onSyncPress}
           style={styles.heroCard}
         />
 
         {lastMessage ? <Text style={styles.lastMsg}>{lastMessage}</Text> : null}
-
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>{pending}</Text>
-          <Text style={styles.statLabel}>{t('sync.pendingLabel')}</Text>
-        </View>
 
         {conflictCount > 0 ? (
           <PrimaryButton
@@ -158,31 +182,48 @@ export default function AgentSyncScreen() {
           />
         ) : null}
 
-        <Text style={styles.section}>{t('sync.localQueueStatus')}</Text>
-        {items.length === 0 ? (
-          <Text style={styles.empty}>{t('sync.nonePending')}</Text>
+        <Text style={styles.section}>Rapport du travail à envoyer</Text>
+        {report.length === 0 ? (
+          <Text style={styles.empty}>Rien en attente : tout votre travail est déjà sur le serveur.</Text>
         ) : (
-          items.map((it) => (
-            <View key={it.id} style={styles.row}>
-              <SemanticIcon
-                name="pending"
-                size={18}
-                color={it.lastError ? colors.erreur : colors.attention}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>
-                  {it.entityType} · {it.operation}
-                </Text>
-                <Text style={styles.rowMeta}>
-                  {it.transferStatus} · rev {it.revision} · {t('sync.attempts', { count: it.attemptCount })}
-                  {it.lastError ? ` · ${it.lastError}` : ''}
-                </Text>
+          <View style={styles.reportGrid}>
+            {report.map((c) => (
+              <View key={c.key} style={styles.reportTile}>
+                <Text style={styles.reportValue}>{c.count}</Text>
+                <Text style={styles.reportLabel}>{c.label.replace(/^\d+\s/, '')}</Text>
               </View>
-            </View>
-          ))
+            ))}
+          </View>
         )}
 
-        <Text style={styles.note}>{t('sync.autoNote')}</Text>
+        {work.length > 0 ? (
+          <>
+            <Text style={styles.section}>Vérifier avant l’envoi ({plural(work.length, 'élément')})</Text>
+            {work.map((it) => (
+              <View key={`${it.entityType}:${it.entityId}`} style={styles.row}>
+                <SemanticIcon
+                  name={it.lastError ? 'warning' : 'pending'}
+                  size={18}
+                  color={it.lastError ? colors.erreur : colors.attention}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>{pendingTitle(it)}</Text>
+                  {it.name ? (
+                    <Text style={styles.rowName} numberOfLines={2}>
+                      {it.name}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.rowMeta}>
+                    {formatWhen(it.lastAt)}
+                    {it.lastError ? ` · Envoi refusé : ${it.lastError}` : ''}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </>
+        ) : null}
+
+        {byHand ? <Text style={styles.note}>{t('sync.autoNote')}</Text> : null}
 
         <TertiaryButton title={t('sync.queueDetail')} onPress={() => router.push('/(protected)/s50-file-sync')} />
       </ScrollView>
@@ -213,6 +254,19 @@ const styles = StyleSheet.create({
     color: colors.texteSecondaire,
   },
   conflictBtn: { marginBottom: spacing.m },
+  reportGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
+  reportTile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    backgroundColor: colors.blanc,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    padding: spacing.sm,
+  },
+  reportValue: { ...typography.presets.h2, color: colors.vert },
+  reportLabel: { ...typography.presets.bodySmall, color: colors.texte },
+  rowName: { ...typography.presets.bodySmall, color: colors.texte },
   section: {
     ...typography.presets.titleSmall,
     fontFamily: typography.fontFamily.bold,

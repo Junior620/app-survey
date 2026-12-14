@@ -482,7 +482,7 @@ export const en = {
     resolveConflicts_one: 'Resolve {{count}} conflict',
     resolveConflicts_other: 'Resolve {{count}} conflicts',
     autoNote:
-      'Upload starts automatically when the network is available. Use the button as a fallback or to force a download.',
+      'Nothing is sent automatically: review your work, then tap « Sync ». Colleagues’ data arrives on its own when the network is available.',
     attempts: 'attempts {{count}}',
   },
   admin: {

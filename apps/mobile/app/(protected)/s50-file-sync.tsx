@@ -18,7 +18,7 @@ import {
   canAttemptRemoteSync,
   getRemoteServiceState,
   resolveCooperativeId,
-  runFullSync,
+  runManualSync,
 } from '../../src/data/syncService';
 import { listUnresolvedConflicts } from '../../src/data/syncConflicts';
 import { useSmartBack } from '../../src/navigation';
@@ -85,7 +85,7 @@ export default function S50FileSyncScreen() {
             }
             setSyncing(true);
             try {
-              const result = await runFullSync(accountId, coop);
+              const result = await runManualSync(accountId, coop);
               await reload();
               Alert.alert(
                 'Synchronisation terminée',

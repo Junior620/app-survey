@@ -79,7 +79,7 @@ export const PLAN_BASEMAP: RasterBasemap = {
   attribution: PLAN_ATTRIBUTION,
   minzoom: 0,
   maxzoom: 19,
-  offlineAllowed: false,
+  offlineAllowed: true,
 };
 
 export type ImportedLayer = {

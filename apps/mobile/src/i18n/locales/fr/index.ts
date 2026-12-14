@@ -482,7 +482,7 @@ export const fr = {
     resolveConflicts_one: 'Résoudre {{count}} conflit',
     resolveConflicts_other: 'Résoudre {{count}} conflits',
     autoNote:
-      'L’envoi démarre automatiquement dès que le réseau est disponible. Le bouton sert de secours ou pour forcer une réception.',
+      'Rien n’est envoyé automatiquement : vérifiez votre travail, puis touchez « Synchroniser ». Les données des collègues arrivent toutes seules quand le réseau est là.',
     attempts: 'tentatives {{count}}',
   },
   admin: {

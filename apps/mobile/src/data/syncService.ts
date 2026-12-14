@@ -708,5 +708,46 @@ async function runFullSyncExclusive(
   return { push, pull, conflictCount: conflicts.length };
 }
 
+function serialized<T>(job: () => Promise<T>): Promise<T> {
+  const run = syncQueue.then(job);
+  syncQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+/**
+ * The « Synchroniser » button: send the whole queue (batch after batch, until nothing more goes
+ * through), then receive the colleagues' changes. Agents send only this way, after their review.
+ */
+export function runManualSync(accountId: string, cooperativeId?: string | null): Promise<FullSyncResult> {
+  return serialized(async () => {
+    const coop = resolveCooperativeId(cooperativeId);
+    const push: PushOutboxResult = { attempted: 0, acked: 0, failed: 0, errors: [] };
+    for (let round = 0; round < 100; round++) {
+      const batch = await pushPendingOutbox(accountId, coop);
+      push.attempted += batch.attempted;
+      push.acked += batch.acked;
+      push.failed += batch.failed;
+      push.errors.push(...batch.errors);
+      if (batch.acked === 0) break;
+    }
+    const pull = await pullRemoteChanges(accountId, coop);
+    const conflicts = await listUnresolvedConflicts(accountId);
+    return { push, pull, conflictCount: conflicts.length };
+  });
+}
+
+/** Receive only (no send): the agent's queued work stays on the phone until the button. */
+export function runPullOnly(accountId: string, cooperativeId?: string | null): Promise<FullSyncResult> {
+  return serialized(async () => {
+    const coop = resolveCooperativeId(cooperativeId);
+    const pull = await pullRemoteChanges(accountId, coop);
+    const conflicts = await listUnresolvedConflicts(accountId);
+    return { push: { attempted: 0, acked: 0, failed: 0, errors: [] }, pull, conflictCount: conflicts.length };
+  });
+}
+
 export { pullRemoteChanges, listUnresolvedConflicts, resolveConflict };
 export type { PullResult };

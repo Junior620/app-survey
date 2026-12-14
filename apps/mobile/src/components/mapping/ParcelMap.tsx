@@ -233,7 +233,7 @@ function allPositions(props: ParcelMapProps): LngLat[] {
 }
 
 /**
- * Interactive map (MapLibre): satellite, plan or imported offline basemap, the plots of the
+ * Interactive map (MapLibre): street plan or imported offline basemap, the plots of the
  * site, the trace being captured with touchable vertices, and the live GPS position.
  */
 export function ParcelMap(props: ParcelMapProps) {
@@ -291,7 +291,7 @@ export function ParcelMap(props: ParcelMapProps) {
             <SemanticIcon name="info" size={20} color={colors.texteSecondaire} />
             <Text style={styles.unavailableText}>
               Carte indisponible dans cette version de l’application. Installez la nouvelle version pour voir
-              le fond satellite.
+              la carte.
             </Text>
           </View>
         )}
@@ -502,7 +502,7 @@ export function ParcelMap(props: ParcelMapProps) {
         </View>
       ) : null}
 
-      {interactive ? (
+      {interactive && availableBasemaps(layers).length > 1 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}

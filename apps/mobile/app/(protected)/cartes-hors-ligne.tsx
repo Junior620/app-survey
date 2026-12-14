@@ -10,6 +10,7 @@ import {
   AVERAGE_TILE_BYTES,
   OFFLINE_MAX_ZOOM,
   OFFLINE_MIN_ZOOM,
+  PLAN_BASEMAP,
   boundsAreaKm2,
   boundsOf,
   fitMaxZoom,
@@ -18,7 +19,6 @@ import {
 } from '../../src/mapping/basemaps';
 import type { LngLat } from '../../src/mapping/geometry';
 import {
-  SATELLITE_BASEMAP,
   deleteOfflineArea,
   downloadOfflineArea,
   importMbtilesFile,
@@ -37,7 +37,7 @@ const AROUND_ME_RADIUS_M = 2000;
 
 
 /**
- * Offline maps, as in KoboCollect: satellite areas downloaded while online, and MBTiles files
+ * Offline maps, as in KoboCollect: plan areas downloaded while online, and MBTiles files
  * (prepared with QGIS, MOBAC…) imported on the phone. Both work with no network in the field.
  */
 export default function CartesHorsLigneScreen() {
@@ -188,9 +188,9 @@ export default function CartesHorsLigneScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.container}>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Télécharger l’imagerie satellite</Text>
+            <Text style={styles.cardTitle}>Télécharger le plan de la zone</Text>
             <Text style={styles.hint}>
-              À faire avec du réseau, avant d’aller sur le terrain. Source : {SATELLITE_BASEMAP.attribution}.
+              À faire avec du réseau, avant d’aller sur le terrain. Source : {PLAN_BASEMAP.attribution}.
             </Text>
             <PrimaryButton
               title={siteBounds ? 'Zone des parcelles du site' : 'Zone du site (aucune parcelle relevée)'}

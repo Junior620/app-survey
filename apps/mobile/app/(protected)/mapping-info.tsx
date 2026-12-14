@@ -83,8 +83,8 @@ export default function MappingSiteScreen() {
         <View style={styles.note}>
           <SemanticIcon name="info" size={18} color={colors.info} />
           <Text style={styles.noteText}>
-            Point moyenné sous 4 ha, contour à partir de 4 ha (EUDR). Téléchargez l’imagerie du site avant
-            d’aller sur le terrain pour avoir le fond satellite sans réseau.
+            Point moyenné sous 4 ha, contour à partir de 4 ha (EUDR). Téléchargez le plan du site avant
+            d’aller sur le terrain pour avoir la carte sans réseau.
           </Text>
         </View>
         <View style={styles.mapLinks}>

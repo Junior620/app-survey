@@ -1,6 +1,8 @@
 import type { OutboxEntityType, OutboxOperation, SyncOutboxItem } from '@appsurvey/shared';
 import { getDatabase, newId, nowIso, type DbTx } from '../db';
 import { notifyOutboxChanged } from '../syncSignal';
+import { groupOutboxRows, type PendingRecord } from '../pendingSummary';
+import { plainTitle } from '../activityLabels';
 
 export function buildIdempotencyKey(
   entityType: string,
@@ -71,7 +73,9 @@ export async function listPendingOutbox(accountId: string): Promise<SyncOutboxIt
 export async function countPendingOutbox(accountId: string): Promise<number> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM sync_outbox WHERE account_id = ? AND transfer_status = 'pending'`,
+    `SELECT COUNT(*) as c FROM (
+       SELECT DISTINCT entity_type, entity_id FROM sync_outbox WHERE account_id = ? AND transfer_status = 'pending'
+     )`,
     [accountId]
   );
   return row?.c ?? 0;
@@ -94,4 +98,87 @@ function mapOutbox(r: Record<string, unknown>): SyncOutboxItem {
     updatedAt: String(r.updated_at),
     attemptCount: Number(r.attempt_count),
   };
+}
+
+/**
+ * The agent's queued work, one record per entity, with readable names (planter, plot, training…).
+ * Feeds the review and day report of the Synchro page before the agent sends.
+ */
+export async function loadPendingWork(accountId: string): Promise<PendingRecord[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{
+    entity_type: string;
+    entity_id: string;
+    operation: string;
+    created_at: string;
+    last_error: string | null;
+  }>(
+    `SELECT entity_type, entity_id, operation, created_at, last_error FROM sync_outbox
+     WHERE account_id = ? AND transfer_status IN ('pending', 'blocked')
+     ORDER BY created_at ASC`,
+    [accountId]
+  );
+  const grouped = groupOutboxRows(rows);
+  const idsOf = (type: string) => grouped.filter((g) => g.entityType === type).map((g) => g.entityId);
+  const names = new Map<string, { name: string | null; status: string | null }>();
+  const lookup = async (type: string, sql: (marks: string) => string) => {
+    const ids = idsOf(type);
+    for (let i = 0; i < ids.length; i += 400) {
+      const chunk = ids.slice(i, i + 400);
+      const found = await db
+        .getAllAsync<{ id: string; name: string | null; status: string | null }>(
+          sql(chunk.map(() => '?').join(',')),
+          chunk
+        )
+        .catch(() => []);
+      for (const f of found) names.set(`${type}:${f.id}`, { name: f.name, status: f.status });
+    }
+  };
+  const planter = `TRIM(COALESCE(p.nom, '') || ' ' || COALESCE(p.prenoms, ''))`;
+  await lookup('planteur', (m) => `SELECT p.id, ${planter} AS name, p.status FROM planteurs p WHERE p.id IN (${m})`);
+  await lookup(
+    'parcelle',
+    (m) => `SELECT pa.id, pa.name || ' · ' || ${planter} AS name, NULL AS status
+            FROM parcelles pa LEFT JOIN planteurs p ON p.id = pa.planteur_id WHERE pa.id IN (${m})`
+  );
+  await lookup('formation', (m) => `SELECT id, title AS name, status FROM formations WHERE id IN (${m})`);
+  await lookup(
+    'seance',
+    (m) => `SELECT s.id, f.title AS name, s.status FROM seances s
+            LEFT JOIN formations f ON f.id = s.formation_id WHERE s.id IN (${m})`
+  );
+  await lookup(
+    'participation',
+    (m) => `SELECT pt.id, ${planter} || ' · ' || COALESCE(f.title, '') AS name, NULL AS status
+            FROM participations pt
+            LEFT JOIN planteurs p ON p.id = pt.planteur_id
+            LEFT JOIN seances s ON s.id = pt.seance_id
+            LEFT JOIN formations f ON f.id = s.formation_id WHERE pt.id IN (${m})`
+  );
+  await lookup(
+    'survey_response',
+    (m) => `SELECT sr.id,
+              COALESCE((SELECT q.title FROM questionnaires q WHERE sr.template_key LIKE q.id || '%' LIMIT 1), 'Enquête')
+                || CASE WHEN p.id IS NULL THEN '' ELSE ' · ' || ${planter} END AS name,
+              sr.business_status AS status
+            FROM survey_responses sr LEFT JOIN planteurs p ON p.id = sr.target_id WHERE sr.id IN (${m})`
+  );
+  await lookup(
+    'survey_consent',
+    (m) => `SELECT c.id, ${planter} AS name, c.status FROM survey_consents c
+            LEFT JOIN planteurs p ON p.id = c.planteur_id WHERE c.id IN (${m})`
+  );
+  await lookup(
+    'map_feature',
+    (m) => `SELECT id, CASE WHEN label = '' THEN NULL ELSE label END AS name, status FROM map_features WHERE id IN (${m})`
+  );
+  await lookup(
+    'geometry_version',
+    (m) => `SELECT g.id, pa.name AS name, NULL AS status FROM geometry_versions g
+            LEFT JOIN parcelles pa ON pa.id = g.parcelle_id WHERE g.id IN (${m})`
+  );
+  return grouped.map((g) => {
+    const hit = names.get(`${g.entityType}:${g.entityId}`);
+    return { ...g, name: hit?.name ? plainTitle(hit.name) || hit.name : null, status: hit?.status ?? null };
+  });
 }

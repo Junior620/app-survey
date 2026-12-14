@@ -42,7 +42,7 @@ export function resolveFallback(
       if (planteurId) {
         return `${Routes.planteurDetail}?planteurId=${encodeURIComponent(planteurId)}`;
       }
-      return Routes.agentTerrain;
+      return Routes.agentHome;
 
     case 'survey-consent':
     case 'survey-run':
@@ -65,14 +65,14 @@ export function resolveFallback(
       return Routes.agentFormations;
 
     case 'mapping-info':
-      return Routes.agentTerrain;
+      return Routes.agentHome;
 
     case 'parcelles-carte':
     case 'cartes-hors-ligne':
       return Routes.mappingInfo;
 
     case 'geo-capture':
-      return Routes.agentTerrain;
+      return Routes.agentHome;
 
     case 'map-feature-form':
       return Routes.parcellesCarte;
@@ -113,7 +113,7 @@ export function routeForOrigin(
     case 'home':
       return Routes.agentHome;
     case 'terrain':
-      return Routes.agentTerrain;
+      return Routes.agentHome;
     case 'activities':
       return Routes.agentHome;
     case 'formation':

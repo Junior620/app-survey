@@ -8,11 +8,27 @@ import {
   hasRemoteSession,
   resolveCooperativeId,
   runFullSync,
+  runPullOnly,
 } from './syncService';
 import { listUnresolvedConflicts } from './syncConflicts';
 import { setOutboxSyncListener } from './syncSignal';
 
+/**
+ * Agents send their work only with the « Synchroniser » button, after reviewing it on the Synchro
+ * page (it also serves as their day report). In the background they only receive the colleagues'
+ * changes; local edits still waiting are protected by the pull. The administrator keeps sending
+ * automatically (campaigns, settings).
+ */
+export function sendsOnlyByHand(): boolean {
+  const { userRole, profile } = useAuthStore.getState();
+  return (userRole || profile?.role) !== 'ADMIN';
+}
+
 setOutboxSyncListener((accountId) => {
+  if (sendsOnlyByHand()) {
+    void refreshUiCounts(accountId).catch(() => undefined);
+    return;
+  }
   requestAutoSync(accountId);
 });
 
@@ -28,7 +44,9 @@ let pendingAccountId: string | null = null;
 async function countPending(accountId: string): Promise<number> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM sync_outbox WHERE account_id = ? AND transfer_status = 'pending'`,
+    `SELECT COUNT(*) as c FROM (
+       SELECT DISTINCT entity_type, entity_id FROM sync_outbox WHERE account_id = ? AND transfer_status = 'pending'
+     )`,
     [accountId]
   );
   return row?.c ?? 0;
@@ -59,7 +77,8 @@ async function refreshUiCounts(accountId: string): Promise<number> {
 }
 
 /**
- * Schedule a background full sync (push then pull) when the device is online.
+ * Schedule a background sync when the device is online: push then pull for the administrator,
+ * pull only for agents (see sendsOnlyByHand).
  * Debounced so a multi-row transaction only triggers one attempt.
  */
 export function requestAutoSync(accountId: string): void {
@@ -115,7 +134,7 @@ async function flushAutoSync(): Promise<void> {
 
     if (!online) {
       await refreshUiCounts(accountId);
-      syncUi.markSkippedOffline();
+      if (!sendsOnlyByHand()) syncUi.markSkippedOffline();
       return;
     }
 
@@ -125,8 +144,15 @@ async function flushAutoSync(): Promise<void> {
       return;
     }
 
-    syncUi.markSyncing();
     const coop = resolveCooperativeId(useAuthStore.getState().profile?.cooperativeId);
+    if (sendsOnlyByHand()) {
+      // Receive only, quietly: the Synchro page keeps showing the work waiting to be sent.
+      await runPullOnly(accountId, coop);
+      await refreshUiCounts(accountId);
+      return;
+    }
+
+    syncUi.markSyncing();
     const result = await runFullSync(accountId, coop);
     const pendingAfter = await refreshUiCounts(accountId);
     useSyncStatusStore.getState().markResult(result, pendingAfter);

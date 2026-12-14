@@ -1,6 +1,6 @@
 /**
  * Map runtime: whether MapLibre is in this build, the chosen basemap, imported MBTiles files
- * and downloaded satellite areas (the KoboCollect "offline layers").
+ * and downloaded plan areas (the KoboCollect "offline layers").
  *
  * MapLibre is loaded lazily: its native modules are looked up at import time, and a build made
  * before the map was added (or Expo Go) must still open every screen, with the plain trace.
@@ -57,7 +57,7 @@ export const SATELLITE_BASEMAP: RasterBasemap = satelliteBasemap({
 
 const MAPS_DIR = `${FileSystem.documentDirectory ?? ''}maps/`;
 const INDEX_FILE = `${MAPS_DIR}layers.json`;
-const SATELLITE_STYLE_FILE = `${MAPS_DIR}satellite-style.json`;
+const PLAN_STYLE_FILE = `${MAPS_DIR}plan-style.json`;
 
 const toPath = (uri: string) => uri.replace(/^file:\/\//, '');
 
@@ -95,7 +95,7 @@ type MapPrefsState = {
 };
 
 export const useMapPrefs = create<MapPrefsState>((set, get) => ({
-  basemapId: 'satellite',
+  basemapId: 'plan',
   layers: [],
   loaded: false,
   setBasemap: (id) => set({ basemapId: id }),
@@ -103,7 +103,7 @@ export const useMapPrefs = create<MapPrefsState>((set, get) => ({
     const current = get().basemapId;
     const stillThere =
       !current.startsWith('mbtiles:') || layers.some((l) => `mbtiles:${l.id}` === current);
-    set({ layers, basemapId: stillThere ? current : 'satellite' });
+    set({ layers, basemapId: stillThere ? current : 'plan' });
   },
   load: async () => {
     if (get().loaded) return;
@@ -112,13 +112,13 @@ export const useMapPrefs = create<MapPrefsState>((set, get) => ({
   },
 }));
 
-/** Every basemap the switcher offers: satellite, plan, then the imported files. */
+/** Every basemap the switcher offers: the street plan, then the imported files (no satellite view). */
 export function availableBasemaps(layers: ImportedLayer[]): RasterBasemap[] {
-  return [SATELLITE_BASEMAP, PLAN_BASEMAP, ...layers.map(mbtilesBasemap)];
+  return [PLAN_BASEMAP, ...layers.map(mbtilesBasemap)];
 }
 
 export function resolveBasemap(id: BasemapId, layers: ImportedLayer[]): RasterBasemap {
-  return availableBasemaps(layers).find((b) => b.id === id) ?? SATELLITE_BASEMAP;
+  return availableBasemaps(layers).find((b) => b.id === id) ?? PLAN_BASEMAP;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,7 +207,7 @@ export async function removeImportedLayer(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Downloaded satellite areas (MapLibre offline packs)
+// Downloaded plan areas (MapLibre offline packs)
 
 export type OfflineArea = {
   id: string;
@@ -222,11 +222,11 @@ export type OfflineArea = {
   tileCount: number;
 };
 
-/** The offline downloader needs a style URL: the satellite style is written to a local file. */
-async function satelliteStyleUrl(): Promise<string> {
+/** The offline downloader needs a style URL: the plan style (the map shown) is written to a local file. */
+async function planStyleUrl(): Promise<string> {
   await ensureMapsDir();
-  await FileSystem.writeAsStringAsync(SATELLITE_STYLE_FILE, JSON.stringify(rasterStyle({ ...SATELLITE_BASEMAP, overlays: [] })));
-  return SATELLITE_STYLE_FILE.startsWith('file://') ? SATELLITE_STYLE_FILE : `file://${SATELLITE_STYLE_FILE}`;
+  await FileSystem.writeAsStringAsync(PLAN_STYLE_FILE, JSON.stringify(rasterStyle({ ...PLAN_BASEMAP, overlays: [] })));
+  return PLAN_STYLE_FILE.startsWith('file://') ? PLAN_STYLE_FILE : `file://${PLAN_STYLE_FILE}`;
 }
 
 function requireMapLibre(): MapLibre {
@@ -267,7 +267,7 @@ export async function downloadOfflineArea(
   onError: (message: string) => void
 ): Promise<string> {
   const ml = requireMapLibre();
-  const mapStyle = await satelliteStyleUrl();
+  const mapStyle = await planStyleUrl();
   ml.OfflineManager.setTileCountLimit(100_000);
   const pack = await ml.OfflineManager.createPack(
     {

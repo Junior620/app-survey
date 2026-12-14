@@ -760,7 +760,7 @@ export default function ParcelleMappingScreen() {
               {phase === 'ready' ? (
                 <>
                   <Text style={styles.body}>
-                    Sur le fond satellite, touchez chaque angle de la parcelle dans l’ordre, ou placez la croix
+                    Sur la carte, touchez chaque angle de la parcelle dans l’ordre, ou placez la croix
                     au centre de la carte et touchez « Ajouter à la croix ». Le responsable de site vérifiera le
                     tracé, qui n’a pas de précision GPS.
                   </Text>

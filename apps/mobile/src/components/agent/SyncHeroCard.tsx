@@ -60,7 +60,7 @@ function resolveContent(state: SyncHeroState, errorCount?: number) {
         color: colors.attention,
         bg: colors.ambreClair,
         title: 'Données à envoyer',
-        description: 'Vos dernières collectes attendent leur transfert.',
+        description: 'Vérifiez votre travail ci-dessous, puis touchez « Synchroniser » pour l’envoyer au serveur.',
         cta: 'Synchroniser',
         ctaDisabled: false,
         loading: false,
