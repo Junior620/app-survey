@@ -3,10 +3,10 @@ import type { Expr } from '@appsurvey/shared/src/types/ruleAst';
 
 export const HUNTING_QUESTION_KEYS = ['hunting_mths', 'hunting_freq', 'hunting_sell', 'hunting_rev'] as const;
 /**
- * Version 13: the two questions the hunting block depends on. Before, they were missing, so the
- * block could never open and « Autres activités agricoles » showed its title only.
+ * The question the hunting block depends on (added in version 13; before, the block could never
+ * open). Version 15: « avez-vous chassé ? » is merged into it, with the answer « Aucun ».
  */
-export const HUNTING_SOURCE_KEYS = ['hunting', 'hunt_type'] as const;
+export const HUNTING_SOURCE_KEYS = ['hunt_type'] as const;
 
 export const BUSHMEAT_TYPES: Array<[string, string]> = [
   ['001', 'Aulacode (agouti)'],
@@ -68,16 +68,12 @@ export function huntingSection(): SectionDefinition {
     sortOrder: 7,
     visibility: null,
     questions: [
-      q('autres-activites', 'hunting', 'single_choice', 'Au cours des 12 derniers mois, vous ou un membre de votre ménage avez-vous chassé ?', 1, {
-        options: [
-          { stableKey: '01', label: 'Oui', sortOrder: 1 },
-          { stableKey: '00', label: 'Non', sortOrder: 2 },
-        ],
-      }),
-      q('autres-activites', 'hunt_type', 'multi_choice', 'Quels animaux avez-vous chassés ?', 2, {
+      q('autres-activites', 'hunt_type', 'multi_choice', 'Au cours des 12 derniers mois, quels animaux vous ou un membre de votre ménage avez-vous chassés ?', 2, {
         help: 'Plusieurs réponses possibles.',
-        enablement: { kind: 'equals', field: 'hunting', value: '01' },
-        options: opts(BUSHMEAT_TYPES),
+        options: [
+          ...opts(BUSHMEAT_TYPES),
+          { stableKey: '000', label: 'Aucun, nous n’avons pas chassé', sortOrder: BUSHMEAT_TYPES.length + 1, isExclusive: true },
+        ],
       }),
     ],
     sections: [
@@ -86,7 +82,8 @@ export function huntingSection(): SectionDefinition {
         title: 'CHASSE',
         sortOrder: 3,
         visibility: null,
-        enablement: { kind: 'sourceEquals', field: 'hunting', paperValue: 1, codeMap: { '1': '01' } },
+        // One row per animal chosen; « Aucun » makes no row, so nothing is asked.
+        enablement: null,
         repeat: { rosterKey: 'bushmeat_roster', sourceQuestionKey: 'hunt_type', contextLabel: 'VIANDE SAUVAGE' },
         questions: [
           q(hunt, 'hunting_mths', 'integer', 'Au cours des 12 derniers mois, pendant combien de mois vous ou un membre de votre ménage avez-vous chassé %rostertitle% ?', 1, {

@@ -21,15 +21,15 @@ const unknown = [{ code: UNKNOWN, label: 'Ne sais pas' }];
 export const ANNUAL_INPUT_KEYS = [
   'inpused',
   'ofert_unit', 'ofert_unit_oth', 'ofert_kg', 'ofert_used', 'ofert_source', 'ofert_source_oth',
-  'ofert_buy', 'ofert_buy_val', 'ofert_cred', 'ofert_cred_val',
+  'ofert_buy_val',
   'fert_unit', 'fertunit_oth', 'fert_kg', 'fert_used', 'fert_source', 'fert_source_oth',
-  'fert_buy', 'fert_buy_val', 'fert_cred', 'fert_cred_val',
+  'fert_buy_val',
   'pest_unit', 'pestunit_oth', 'pest_kg', 'pest_used', 'pest_source', 'pest_source_oth',
-  'pest_buy', 'pest_buy_val', 'pest_cred', 'pest_cred_val', 'insecticide', 'insect_prot',
+  'pest_buy_val', 'insecticide', 'insect_prot',
   'fung_unit', 'fungunit_oth', 'fung_kg', 'fung_used', 'fung_source', 'fung_source_oth',
-  'fung_buy', 'fung_buy_val', 'fung_cred', 'fung_cred_val',
+  'fung_buy_val',
   'herb_unit', 'herb_unit_oth', 'herb_kg', 'herb_used', 'herb_source', 'herb_source_oth',
-  'herb_buy', 'herb_buy_val', 'herb_cred', 'herb_cred_val',
+  'herb_buy_val',
   'famlab', 'famlab_chem',
   'worker', 'worker_arrange', 'worker_contract', 'worker_contract_oth', 'worker_maincrop',
   'worker_pay', 'worker_pay_oth', 'worker_cash', 'worker_inkind', 'worker_othvalue',
@@ -42,10 +42,8 @@ type FamilyKeys = {
   used: string;
   source: string;
   sourceOther: string;
-  buy: string;
+  /** Version 15: one amount for purchase and credit together. */
   buyVal: string;
-  cred: string;
-  credVal: string;
 };
 
 type FamilySpec = {
@@ -133,8 +131,8 @@ function usedTotal(usedField: string, unitKgField: string): ValueExpr {
   };
 }
 
-function spent(buyVal: string, credVal: string): ValueExpr {
-  return { kind: 'sumIfAllKnown', fields: [buyVal, credVal], unknownCode: UNKNOWN };
+function spent(buyVal: string): ValueExpr {
+  return { kind: 'sumIfAllKnown', fields: [buyVal], unknownCode: UNKNOWN };
 }
 
 /** Build-time only. Emits ordinary section and question definitions. */
@@ -201,23 +199,12 @@ export function createInputFamily(spec: FamilySpec): {
     q(rowSectionId, keys.sourceOther, 'short_text', 'Autre, précisez', next(), {
       enablement: contains(keys.source, '0999'),
     }),
-    q(rowSectionId, keys.buy, 'decimal', `Quelle quantité de ${product} avez-vous achetée (en %${unitToken}%) ?`, next(), {
-      enablement: contains(keys.source, '0001'),
-      ...positive(`ERREUR : La quantité achetée de ${product} doit être supérieure à 0.`),
-    }),
-    q(rowSectionId, keys.buyVal, 'integer', `Quel montant avez-vous payé pour cet achat de ${product} (en FCFA) ?`, next(), {
-      enablement: contains(keys.source, '0001'),
+    // Version 15: the bought and credited quantities and the separate credit amount are no longer
+    // asked (they repeat the quantity used and the source): one total amount instead.
+    q(rowSectionId, keys.buyVal, 'integer', `Combien avez-vous payé au total pour ces ${product} (achat et crédit, en FCFA) ?`, next(), {
+      enablement: { kind: 'or', conditions: [contains(keys.source, '0001'), contains(keys.source, '0002')] },
       config: { unit: 'FCFA' },
-      ...positive(`ERREUR : Le montant de l’achat de ${product} doit être supérieur à 0.`),
-    }),
-    q(rowSectionId, keys.cred, 'decimal', `Quelle quantité de ${product} avez-vous obtenue à crédit (en %${unitToken}%) ?`, next(), {
-      enablement: contains(keys.source, '0002'),
-      ...positive(`ERREUR : La quantité à crédit de ${product} doit être supérieure à 0.`),
-    }),
-    q(rowSectionId, keys.credVal, 'integer', `Quel montant correspond à ce crédit de ${product} (en FCFA) ?`, next(), {
-      enablement: contains(keys.source, '0002'),
-      config: { unit: 'FCFA' },
-      ...positive(`ERREUR : Le montant du crédit de ${product} doit être supérieur à 0.`),
+      ...positive(`ERREUR : Le montant payé pour les ${product} doit être supérieur à 0.`),
     }),
   ];
 
@@ -226,7 +213,7 @@ export function createInputFamily(spec: FamilySpec): {
   const computed = [
     { stableKey: unitKgKey, expression: unitKg(keys.unit, keys.kg) },
     { stableKey: `${prefix}_used_total`, expression: usedTotal(keys.used, unitKgKey) },
-    { stableKey: `${prefix}_spent`, expression: spent(keys.buyVal, keys.credVal) },
+    { stableKey: `${prefix}_spent`, expression: spent(keys.buyVal) },
     { stableKey: spec.unitToken, expression: { kind: 'optionLabel' as const, field: keys.unit } },
   ];
 
@@ -264,8 +251,7 @@ const FAMILIES: FamilySpec[] = [
     sortOrder: 1,
     keys: {
       unit: 'ofert_unit', unitOther: 'ofert_unit_oth', kg: 'ofert_kg', used: 'ofert_used',
-      source: 'ofert_source', sourceOther: 'ofert_source_oth', buy: 'ofert_buy', buyVal: 'ofert_buy_val',
-      cred: 'ofert_cred', credVal: 'ofert_cred_val',
+      source: 'ofert_source', sourceOther: 'ofert_source_oth', buyVal: 'ofert_buy_val',
     },
   },
   {
@@ -277,8 +263,7 @@ const FAMILIES: FamilySpec[] = [
     sortOrder: 2,
     keys: {
       unit: 'fert_unit', unitOther: 'fertunit_oth', kg: 'fert_kg', used: 'fert_used',
-      source: 'fert_source', sourceOther: 'fert_source_oth', buy: 'fert_buy', buyVal: 'fert_buy_val',
-      cred: 'fert_cred', credVal: 'fert_cred_val',
+      source: 'fert_source', sourceOther: 'fert_source_oth', buyVal: 'fert_buy_val',
     },
   },
   {
@@ -290,8 +275,7 @@ const FAMILIES: FamilySpec[] = [
     sortOrder: 3,
     keys: {
       unit: 'pest_unit', unitOther: 'pestunit_oth', kg: 'pest_kg', used: 'pest_used',
-      source: 'pest_source', sourceOther: 'pest_source_oth', buy: 'pest_buy', buyVal: 'pest_buy_val',
-      cred: 'pest_cred', credVal: 'pest_cred_val',
+      source: 'pest_source', sourceOther: 'pest_source_oth', buyVal: 'pest_buy_val',
     },
   },
   {
@@ -303,8 +287,7 @@ const FAMILIES: FamilySpec[] = [
     sortOrder: 4,
     keys: {
       unit: 'fung_unit', unitOther: 'fungunit_oth', kg: 'fung_kg', used: 'fung_used',
-      source: 'fung_source', sourceOther: 'fung_source_oth', buy: 'fung_buy', buyVal: 'fung_buy_val',
-      cred: 'fung_cred', credVal: 'fung_cred_val',
+      source: 'fung_source', sourceOther: 'fung_source_oth', buyVal: 'fung_buy_val',
     },
   },
   {
@@ -316,8 +299,7 @@ const FAMILIES: FamilySpec[] = [
     sortOrder: 5,
     keys: {
       unit: 'herb_unit', unitOther: 'herb_unit_oth', kg: 'herb_kg', used: 'herb_used',
-      source: 'herb_source', sourceOther: 'herb_source_oth', buy: 'herb_buy', buyVal: 'herb_buy_val',
-      cred: 'herb_cred', credVal: 'herb_cred_val',
+      source: 'herb_source', sourceOther: 'herb_source_oth', buyVal: 'herb_buy_val',
     },
   },
 ];

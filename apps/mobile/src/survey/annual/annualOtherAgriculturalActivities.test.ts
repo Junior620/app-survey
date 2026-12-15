@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { ANNUAL_EXPLOITATION_VERSION, buildAnnualExploitationSnapshot } from './exploitationAgricole';
-import { PRACTICE_PHOTO_KEYS, PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
+import { PRACTICE_QUESTION_KEYS, PRACTICE_REMOVED_KEYS } from './annualAgriculturalPractices';
 import { HUNTING_QUESTION_KEYS, HUNTING_SOURCE_KEYS } from './annualHunting';
 import { planAnnualVersionRows } from './annualPublishPlan';
 import {
@@ -51,22 +51,21 @@ function withTypes(codes: string[]): ResponseTree {
 }
 
 describe('autres activités agricoles — chasse', () => {
-  it('1-6 chasse : deux questions d’ouverture et quatre questions par animal', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 13);
+  it('1-6 chasse : une question d’ouverture et quatre questions par animal', () => {
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 15);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
+    assert.deepEqual([...HUNTING_SOURCE_KEYS], ['hunt_type']);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
     assert.equal(previous.versionNumber, 4);
-    const before = walkQuestions(previous.sections).map((question) => question.stableKey);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
-    // v7 adds the worker name list, needed by the worker roster; v9 removes the plot name list;
-    // v10 removes the plot price, the 12 per-crop questions and the 2 fertilizer types.
-    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + HUNTING_SOURCE_KEYS.length + PRACTICE_PHOTO_KEYS.length + 1 - 1 - 15);
+    assert.equal(new Set(keys).size, keys.length);
     for (const key of HUNTING_QUESTION_KEYS) assert.ok(keys.includes(key), key);
-    for (const key of PRACTICE_QUESTION_KEYS) assert.ok(before.includes(key), key);
+    for (const key of PRACTICE_QUESTION_KEYS) assert.ok(keys.includes(key), key);
     for (const key of LIVESTOCK) assert.equal(keys.includes(key), false, key);
     assert.equal(keys.includes('livestock_roster'), false);
-    assert.equal(findQuestion(definition, 'hunting')?.type, 'single_choice');
+    // v15: « avez-vous chassé ? » is merged into the animals question (answer « Aucun »).
+    assert.equal(findQuestion(definition, 'hunting'), null);
     assert.equal(findQuestion(definition, 'hunt_type')?.type, 'multi_choice');
     assert.equal(definition.computedVariables?.some((item) => item.stableKey.startsWith('hunting')), false);
     const structural = validateDefinitionDependencies(definition);
@@ -75,21 +74,13 @@ describe('autres activités agricoles — chasse', () => {
     assert.equal(dependencies.includes('hunt_type'), false);
     assert.equal(rosterRows(emptyResponseTree(), root, 'bushmeat_roster').length, 0);
     const hunt = definition.sections.find((item) => item.id === 'autres-activites')?.sections?.find((item) => item.id === 'chasse');
-    assert.equal(hunt?.enablement?.kind, 'sourceEquals');
-    if (hunt?.enablement?.kind === 'sourceEquals') {
-      assert.equal(hunt.enablement.field, 'hunting');
-      assert.equal(hunt.enablement.paperValue, 1);
-      assert.deepEqual(hunt.enablement.codeMap, { '1': '01' });
-    }
     assert.equal(hunt?.repeat?.sourceQuestionKey, 'hunt_type');
     assert.equal(hunt?.repeat?.rosterKey, 'bushmeat_roster');
   });
 
-  it('la chasse s’ouvre après « Oui » et une ligne par animal choisi', () => {
-    let tree = applyAnswer(definition, emptyResponseTree(), root, 'hunting', '00');
-    assert.equal(shown('hunt_type', tree, root), false);
-    tree = applyAnswer(definition, tree, root, 'hunting', '01');
-    assert.equal(shown('hunt_type', tree, root), true);
+  it('« Aucun » ne crée pas de ligne, chaque animal en crée une', () => {
+    let tree = applyAnswer(definition, emptyResponseTree(), root, 'hunt_type', ['000']);
+    assert.equal(rosterRows(tree, root, 'bushmeat_roster').filter((item) => item.activity.active).length, 0);
     tree = applyAnswer(definition, tree, root, 'hunt_type', ['001', '004']);
     const active = rosterRows(tree, root, 'bushmeat_roster').filter((item) => item.activity.active);
     assert.deepEqual(active.map((item) => item.rowId).sort(), ['001', '004']);
@@ -181,7 +172,9 @@ describe('autres activités agricoles — chasse', () => {
     assert.equal(loaded?.body, v4Raw);
     const frozen = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
     const frozenKeys = walkQuestions(frozen.sections).map((question) => question.stableKey);
-    assert.equal(frozenKeys.filter((key) => (PRACTICE_QUESTION_KEYS as readonly string[]).includes(key)).length, 47);
+    // The frozen V4 keeps its 47 practice questions, including those merged or removed in v15.
+    const practices: readonly string[] = [...PRACTICE_QUESTION_KEYS, ...PRACTICE_REMOVED_KEYS];
+    assert.equal(frozenKeys.filter((key) => practices.includes(key)).length, 47);
     assert.equal(frozenKeys.includes('hunting_mths'), false);
   });
 });

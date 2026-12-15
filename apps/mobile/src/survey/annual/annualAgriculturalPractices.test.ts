@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { buildAnnualExploitationSnapshot } from './exploitationAgricole';
 import { COCOA_QUESTION_KEYS } from './annualCommercialisation';
-import { PRACTICE_QUESTION_KEYS, TREE_SPECIES_OPTIONS } from './annualAgriculturalPractices';
+import { PRACTICE_QUESTION_KEYS, PRACTICE_REMOVED_KEYS, TREE_SPECIES_OPTIONS } from './annualAgriculturalPractices';
 import { planAnnualVersionRows } from './annualPublishPlan';
 import {
   applyAnswer,
@@ -79,29 +79,28 @@ function reviews(tree: ResponseTree): string[] {
 }
 
 function openTrees(types: string[]): ResponseTree {
-  let tree = cacao();
-  tree = applyAnswer(definition, tree, root, 'trees_incoc', '01');
-  return applyAnswer(definition, tree, root, 'tree_type', types);
+  return applyAnswer(definition, cacao(), root, 'tree_type', types);
 }
 
 describe('pratiques agricoles et agroforestières', () => {
-  it('45. le snapshot V4 figé contient exactement les 47 pratiques', () => {
-    assert.equal(PRACTICE_QUESTION_KEYS.length, 47);
+  it('45. le snapshot V4 figé garde ses 47 pratiques, la v15 en pose 23', () => {
+    assert.equal(PRACTICE_QUESTION_KEYS.length, 23);
     const previous = JSON.parse(v3Raw) as { versionNumber: number; sections: typeof definition.sections };
     const frozen = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections; computedVariables?: Array<{ stableKey: string }>; reservations?: string[] };
     assert.equal(frozen.versionNumber, 4);
     const before = walkQuestions(previous.sections).map((question) => question.stableKey);
     const frozenKeys = walkQuestions(frozen.sections).map((question) => question.stableKey);
-    assert.equal(frozenKeys.length, before.length + PRACTICE_QUESTION_KEYS.length);
-    for (const key of PRACTICE_QUESTION_KEYS) assert.ok(frozenKeys.includes(key), key);
+    const v4Practices = frozenKeys.filter((key) => !before.includes(key));
+    assert.equal(v4Practices.length, 47);
+    for (const key of PRACTICE_REMOVED_KEYS) assert.ok(v4Practices.includes(key), key);
     for (const key of EXCLUDED) assert.equal(frozenKeys.includes(key), false, key);
     assert.equal(frozenKeys.includes('tree_roster'), false);
     assert.equal(frozenKeys.includes('hunting_mths'), false);
     assert.equal(frozen.computedVariables?.some((item) => item.stableKey === 'trees_rev'), true);
-    assert.equal(frozen.computedVariables?.some((item) => item.stableKey === 'trees_total'), false);
     assert.equal(frozen.reservations?.includes('TREE_SPECIES_OPTIONS_INCOMPLETE'), true);
     const live = walkQuestions(definition.sections).map((question) => question.stableKey);
     for (const key of PRACTICE_QUESTION_KEYS) assert.ok(live.includes(key), key);
+    for (const key of PRACTICE_REMOVED_KEYS) assert.equal(live.includes(key), false, key);
   });
 
   it('1-3 le cacao est tri-state', () => {
@@ -113,12 +112,11 @@ describe('pratiques agricoles et agroforestières', () => {
     assert.equal(sectionResult(pending).status, 'unresolved');
   });
 
-  it('4-11 arbres, roster et type catégoriel', () => {
+  it('4-11 arbres : une seule question de types, « Aucun arbre » sans ligne', () => {
     let tree = cacao();
-    tree = applyAnswer(definition, tree, root, 'trees_incoc', '00');
-    assert.equal(shown('tree_type', tree), false);
-    tree = applyAnswer(definition, tree, root, 'trees_incoc', '01');
     assert.equal(shown('tree_type', tree), true);
+    tree = applyAnswer(definition, tree, root, 'tree_type', ['000']);
+    assert.equal(rosterRows(tree, root, 'tree_roster').filter((row) => row.activity.active).length, 0);
     tree = applyAnswer(definition, tree, root, 'tree_type', ['001', '003']);
     const rows = rosterRows(tree, root, 'tree_roster').filter((row) => row.activity.active);
     assert.deepEqual(rows.map((row) => row.rowId).sort(), ['001', '003']);
@@ -135,30 +133,20 @@ describe('pratiques agricoles et agroforestières', () => {
     assert.ok(messages('tree_nr', tree, 'validationRules', treeRow('003')).some((message) => message.includes('supérieure à 0')));
     tree = applyAnswer(definition, tree, treeRow('003'), 'tree_nr', specialAnswer(9888));
     assert.equal(messages('tree_nr', tree, 'validationRules', treeRow('003')).some((message) => message.includes('supérieure à 0')), false);
-    tree = applyAnswer(definition, tree, treeRow('001'), 'trees_planted', '01');
     assert.equal(shown('treesplant_share', tree, treeRow('001')), true);
-    assert.ok(reviews(tree).includes('treesplant_share.type'));
-    assert.equal(findQuestion(definition, 'treesplant_share')?.type, 'single_choice');
+    assert.deepEqual(findQuestion(definition, 'treesplant_share')?.options.length, 4);
   });
 
-  it('12-20 espèces et catalogue incomplet', () => {
-    const tree = openTrees(['001', '002', '003', '004', '006']);
-    assert.equal(shown('treespecies_food', tree), true);
-    assert.equal(shown('treespecies_med', tree), true);
-    assert.equal(shown('treespecies_fire', tree), true);
-    assert.equal(shown('treespecies_timb', tree), true);
-    assert.equal(shown('treespecies_shade', tree), false);
-    assert.ok(reviews(tree).includes('treespecies_shade.enablement'));
-    assert.equal(findQuestion(definition, 'treespecies_shade')?.enablement?.kind, 'sourceContains');
-    let filled = applyAnswer(definition, tree, root, 'treespecies_food', ['999']);
-    assert.equal(shown('tree_food_oth', filled), true);
-    filled = applyAnswer(definition, filled, root, 'treespecies_food', ['001']);
-    filled = applyAnswer(definition, filled, root, 'treefood_sell', '01');
-    filled = applyAnswer(definition, filled, root, 'treefood_rev', 80000);
-    assert.equal(shown('treefood_rev', filled), true);
-    filled = applyAnswer(definition, filled, root, 'treefood_sell', '00');
-    assert.equal(filled.answers.treefood_rev?.activity.reason, 'branch_hidden');
-    assert.equal(filled.answers.treefood_rev?.value, 80000);
+  it('12-20 espèces et vente demandées pour chaque type d’arbre', () => {
+    let tree = openTrees(['001', '006']);
+    assert.equal(shown('tree_species', tree, treeRow('001')), true);
+    assert.equal(shown('tree_species', tree, treeRow('006')), true);
+    assert.equal(shown('tree_rev', tree, treeRow('001')), true);
+    assert.equal(shown('tree_rev', tree, treeRow('006')), false);
+    tree = applyAnswer(definition, tree, treeRow('001'), 'tree_species', ['999']);
+    assert.equal(shown('tree_species_oth', tree, treeRow('001')), true);
+    tree = applyAnswer(definition, tree, treeRow('001'), 'tree_rev', 0);
+    assert.equal(messages('tree_rev', tree, 'validationRules', treeRow('001')).length, 0);
     const codes = TREE_SPECIES_OPTIONS.map((option) => option.stableKey);
     assert.deepEqual(codes, ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '999']);
   });
@@ -168,10 +156,8 @@ describe('pratiques agricoles et agroforestières', () => {
     tree = applyAnswer(definition, tree, root, 'erosion_control', ['999']);
     assert.equal(shown('erosion_control_oth', tree), true);
     assert.equal(findQuestion(definition, 'erosion_control')?.options.some((option) => option.isExclusive), false);
-    tree = applyAnswer(definition, tree, root, 'mulching', '01');
     assert.equal(shown('mulch_type', tree), true);
-    tree = applyAnswer(definition, tree, root, 'mulching', '00');
-    assert.equal(shown('mulch_type', tree), false);
+    assert.equal(findQuestion(definition, 'mulch_type')?.options[0]?.label, 'Pas de paillage');
     tree = applyAnswer(definition, tree, root, 'seedling', ['999']);
     assert.equal(shown('seedling_oth', tree), true);
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['05']);
@@ -184,57 +170,31 @@ describe('pratiques agricoles et agroforestières', () => {
     const weeding = findQuestion(definition, 'weeding')!;
     const pending = evaluateExpr(weeding.validationRules![0].assertion, contextFor(definition, tree, root, ['002'], { question: weeding }));
     assert.equal(pending.status, 'unresolved');
-    tree = applyAnswer(definition, tree, root, 'pests', ['001']);
-    assert.equal(shown('pests_eff', tree), true);
-    tree = applyAnswer(definition, tree, root, 'pests', ['000']);
+  });
+
+  it('33-41 ravageurs et maladies : une question photos, une gravité, un moyen de lutte', () => {
+    const photos = findQuestion(definition, 'pests_photos')!;
+    assert.deepEqual(photos.options.map((o) => o.stableKey), ['SS', 'MI', 'PB', '002', '003', 'D03', 'D04', 'D05', '999', '000']);
+    assert.equal(photos.options.find((o) => o.stableKey === '000')?.isExclusive, true);
+    assert.deepEqual(Object.keys(photos.config.optionImages ?? {}), ['SS', 'MI', 'PB']);
+    let tree = applyAnswer(definition, cacao(), root, 'pests_photos', ['000']);
     assert.equal(shown('pests_eff', tree), false);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['03']);
-    tree = applyAnswer(definition, tree, root, 'pest_mgt', ['001']);
-    assert.equal(messages('pest_mgt', tree, 'validationRules').length, 0);
+    tree = applyAnswer(definition, tree, root, 'pests_photos', ['D04']);
+    assert.equal(shown('pests_eff', tree), true);
+    assert.equal(shown('pests_photos_mgt', tree), true);
+    tree = applyAnswer(definition, tree, root, 'pests_photos_mgt', ['999']);
+    assert.equal(shown('pests_photos_mgt_oth', tree), true);
+    assert.equal(findQuestion(definition, 'pests_photos_mgt')?.options.find((o) => o.stableKey === '000')?.isExclusive, true);
+    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['03', '04']);
+    tree = applyAnswer(definition, tree, root, 'pests_photos_mgt', ['001', '002']);
+    assert.equal(messages('pests_photos_mgt', tree, 'validationRules').length, 0);
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['01']);
-    assert.ok(messages('pest_mgt', tree, 'validationRules').some((message) => message.includes('pesticides')));
-    tree = applyAnswer(definition, tree, root, 'pest_mgt', ['999']);
-    assert.equal(shown('pest_mgt_oth', tree), true);
-  });
-
-  it('41 bis. photos des ravageurs et maladies (version 12)', () => {
-    const photos = findQuestion(definition, 'pests_photos');
-    assert.ok(photos);
-    assert.equal(photos!.type, 'multi_choice');
-    assert.deepEqual(photos!.options.map((o) => o.stableKey), ['SS', 'MI', 'PB', '000']);
-    assert.equal(photos!.options.find((o) => o.stableKey === '000')?.isExclusive, true);
-    assert.deepEqual(Object.keys(photos!.config.optionImages ?? {}), ['SS', 'MI', 'PB']);
-  });
-
-  it('33-41 maladies, anciens 9888 et lignes distinctes', () => {
+    const errs = messages('pests_photos_mgt', tree, 'validationRules');
+    assert.ok(errs.some((message) => message.includes('pesticides')));
+    assert.ok(errs.some((message) => message.includes('fongicides')));
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
     assert.equal(keys.includes('insect_count'), false);
     assert.equal(keys.includes('insect_record'), false);
-    let tree = cacao();
-    tree = applyAnswer(definition, tree, root, 'diseases', ['001']);
-    assert.equal(shown('diseases_eff', tree), true);
-    tree = applyAnswer(definition, tree, root, 'diseases', ['005']);
-    assert.equal(shown('diseases_eff', tree), false);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['04']);
-    tree = applyAnswer(definition, tree, root, 'disease_mgt', ['001']);
-    assert.equal(messages('disease_mgt', tree, 'validationRules').length, 0);
-    tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['01']);
-    assert.ok(messages('disease_mgt', tree, 'validationRules').some((message) => message.includes('fongicides')));
-    tree = applyAnswer(definition, tree, root, 'disease_mgt', ['999']);
-    assert.equal(shown('diseasemgt_oth', tree), true);
-    tree = openTrees(['001']);
-    tree = applyAnswer(definition, tree, treeRow('001'), 'tree_nr', 9888);
-    assert.equal(messages('tree_nr', tree, 'validationRules', treeRow('001')).some((message) => message.includes('supérieure à 0')), false);
-    tree = applyAnswer(definition, tree, treeRow('001'), 'tree_nr', specialAnswer('9888'));
-    assert.equal(messages('tree_nr', tree, 'validationRules', treeRow('001')).some((message) => message.includes('supérieure à 0')), false);
-    tree = applyAnswer(definition, tree, root, 'tree_type', ['001', '003']);
-    tree = applyAnswer(definition, tree, treeRow('001'), 'tree_nr', 2);
-    tree = applyAnswer(definition, tree, treeRow('003'), 'tree_nr', 9);
-    assert.equal(rosterRows(tree, root, 'tree_roster').find((row) => row.rowId === '001')?.answers.tree_nr?.value, 2);
-    assert.equal(rosterRows(tree, root, 'tree_roster').find((row) => row.rowId === '003')?.answers.tree_nr?.value, 9);
-    const restored = JSON.parse(JSON.stringify(tree)) as ResponseTree;
-    assert.deepEqual(restored.answers.tree_type?.value, ['001', '003']);
-    assert.equal(restored.rosters.tree_roster?.find((row) => row.rowId === '003')?.answers.tree_nr?.value, 9);
   });
 
   it('44 et 50 les snapshots V2 et V3 restent immuables', () => {
@@ -266,20 +226,21 @@ describe('pratiques agricoles et agroforestières', () => {
     const frozenKeys = walkQuestions(frozen.sections).map((question) => question.stableKey);
     for (const key of COCOA_QUESTION_KEYS) assert.ok(frozenKeys.includes(key), key);
     assert.equal(COCOA_QUESTION_KEYS.every((key) => frozenKeys.includes(key)), true);
-    assert.equal(frozenKeys.filter((key) => (COCOA_QUESTION_KEYS as readonly string[]).includes(key)).length, 31);
+    // v15 removed coop_mem, ferment_stir and dry_stir from the live list; V3 keeps them.
+    const v3Cocoa: readonly string[] = [...COCOA_QUESTION_KEYS, 'coop_mem', 'ferment_stir', 'dry_stir'];
+    assert.equal(frozenKeys.filter((key) => v3Cocoa.includes(key)).length, 31);
     assert.equal(frozenKeys.includes('trees_incoc'), false);
   });
 
-  it('46-49 revenu inactif, intrant inactif, choix spécial et roster 999', () => {
-    let tree = openTrees(['001']);
-    tree = applyAnswer(definition, tree, root, 'treespecies_food', ['001']);
-    tree = applyAnswer(definition, tree, root, 'treefood_sell', '01');
-    tree = applyAnswer(definition, tree, root, 'treefood_rev', 80000);
-    tree = applyAnswer(definition, tree, root, 'tree_type', ['002']);
-    assert.equal(tree.answers.treefood_rev?.activity.reason, 'branch_hidden');
-    assert.equal(tree.answers.treefood_rev?.value, 80000);
-    const revenue = computedValue(definition, tree, root, 'trees_rev');
-    assert.notEqual(revenue.status === 'value' && revenue.value, 80000);
+  it('46-49 revenu des arbres, intrant inactif et roster 999', () => {
+    let tree = openTrees(['001', '003']);
+    tree = applyAnswer(definition, tree, treeRow('001'), 'tree_rev', 80000);
+    tree = applyAnswer(definition, tree, treeRow('003'), 'tree_rev', 5000);
+    let revenue = computedValue(definition, tree, root, 'trees_rev');
+    assert.equal(revenue.status === 'value' && revenue.value, 85000);
+    tree = applyAnswer(definition, tree, root, 'tree_type', ['003']);
+    revenue = computedValue(definition, tree, root, 'trees_rev');
+    assert.equal(revenue.status === 'value' && revenue.value, 5000);
     tree = cacao();
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['05']);
     tree = applyAnswer(definition, tree, root, 'weeding', ['002']);
@@ -287,11 +248,6 @@ describe('pratiques agricoles et agroforestières', () => {
     assert.ok(parcel?.answers.inpused);
     parcel!.answers.inpused.activity = { active: false, reason: 'branch_hidden' };
     assert.ok(messages('weeding', tree, 'validationRules').some((message) => message.includes('herbicides')));
-    tree = openTrees(['001']);
-    tree = applyAnswer(definition, tree, treeRow('001'), 'trees_planted', '01');
-    tree = applyAnswer(definition, tree, treeRow('001'), 'treesplant_share', specialAnswer(9888));
-    assert.deepEqual(tree.rosters.tree_roster?.find((row) => row.rowId === '001')?.answers.treesplant_share?.value, { kind: 'special', code: '9888' });
-    assert.ok(messages('treesplant_share', tree, 'warningRules', treeRow('001')).some((message) => message.includes('approximation')));
     tree = openTrees(['001', '999']);
     const ids = rosterRows(tree, root, 'tree_roster').filter((row) => row.activity.active).map((row) => row.rowId).sort();
     assert.deepEqual(ids, ['001', '999']);

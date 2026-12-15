@@ -49,7 +49,7 @@ export type ValueExpr =
   | { kind: 'catalogFactor'; unitField: string; enteredField: string; unknownCode: number }
   | { kind: 'sumIfAllKnown'; fields: string[]; unknownCode: number }
   | { kind: 'sumPresent'; fields: string[]; unknownCode: number }
-  | { kind: 'sumRoster'; rosterKey: string; field: string }
+  | { kind: 'sumRoster'; rosterKey: string; field: string; unknownCode?: number }
   | { kind: 'rosterLength'; rosterKey: string }
   | {
       kind: 'unitFactor';

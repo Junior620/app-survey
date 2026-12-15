@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ANNUAL_EXPLOITATION_VERSION, ANNUAL_QUESTION_KEYS, buildAnnualExploitationSnapshot } from './exploitationAgricole';
 import { ANNUAL_INPUT_KEYS, ANNUAL_STRUCTURAL_KEYS } from './annualInputs';
 import { COCOA_QUESTION_KEYS } from './annualCommercialisation';
-import { PRACTICE_PHOTO_KEYS, PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
+import { PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
 import { HUNTING_QUESTION_KEYS, HUNTING_SOURCE_KEYS } from './annualHunting';
 import { planAnnualVersionRows } from './annualPublishPlan';
 import { getInputUnitFactor } from './inputConversions';
@@ -77,11 +77,11 @@ function sectionStatus(id: string, tree: ResponseTree, path: AnswerPath) {
 }
 
 describe('annual inputs and labour', () => {
-  it('adds exactly the 65 checked questions on the current annual version', () => {
-    assert.equal(ANNUAL_INPUT_KEYS.length, 65);
+  it('adds exactly the 50 checked questions on the current annual version', () => {
+    assert.equal(ANNUAL_INPUT_KEYS.length, 50);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
-    assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + PRACTICE_PHOTO_KEYS.length + HUNTING_QUESTION_KEYS.length + HUNTING_SOURCE_KEYS.length + ANNUAL_STRUCTURAL_KEYS.length);
+    assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + HUNTING_QUESTION_KEYS.length + HUNTING_SOURCE_KEYS.length + ANNUAL_STRUCTURAL_KEYS.length);
     for (const key of ANNUAL_INPUT_KEYS) assert.ok(keys.includes(key), key);
     for (const key of FORBIDDEN) assert.equal(keys.includes(key), false, key);
     assert.equal(keys.some((key) => key.startsWith('worker_days')), false);
@@ -141,69 +141,42 @@ describe('annual inputs and labour', () => {
     assert.ok(warnings('ofert_used', tree, path).some((message) => message.includes('approximation')));
   });
 
-  it('8. purchase source shows buy quantity and value', () => {
+  it('8. purchase source shows one amount paid, no bought quantity (v15)', () => {
     let tree = openOrganic();
     const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0001']);
-    assert.equal(shown('ofert_buy', tree, path), true);
     assert.equal(shown('ofert_buy_val', tree, path), true);
+    for (const key of ['ofert_buy', 'ofert_cred', 'ofert_cred_val']) assert.equal(findQuestion(definition, key), null, key);
   });
 
-  it('9. removing purchase inactivates those answers', () => {
+  it('9. removing purchase inactivates the amount and keeps it', () => {
     let tree = openOrganic();
     const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0001']);
-    tree = applyAnswer(definition, tree, path, 'ofert_buy', 3);
+    tree = applyAnswer(definition, tree, path, 'ofert_buy_val', 3000);
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0003']);
-    const stored = findParcel(tree, 'parcel-a')?.answers.ofert_buy;
+    const stored = findParcel(tree, 'parcel-a')?.answers.ofert_buy_val;
     assert.equal(stored?.activity.reason, 'branch_hidden');
-    assert.equal(stored?.value, 3);
+    assert.equal(stored?.value, 3000);
   });
 
-  it('10. credit source shows credit quantity and value', () => {
+  it('10. credit source asks the same amount paid', () => {
     let tree = openOrganic();
     const path = parcelPath('parcel-a');
     tree = applyAnswer(definition, tree, path, 'ofert_source', ['0002']);
-    assert.equal(shown('ofert_cred', tree, path), true);
-    assert.equal(shown('ofert_cred_val', tree, path), true);
+    assert.equal(shown('ofert_buy_val', tree, path), true);
   });
 
-  it('11. chemical source follows the same purchase branch', () => {
-    let tree = openFamily('02', 'fert', 'fert_type', '001');
-    const path = parcelPath('parcel-a');
-    tree = applyAnswer(definition, tree, path, 'fert_source', ['0001']);
-    assert.equal(shown('fert_buy', tree, path), true);
-    tree = applyAnswer(definition, tree, path, 'fert_buy_val', 12);
-    tree = applyAnswer(definition, tree, path, 'fert_source', []);
-    assert.equal(findParcel(tree, 'parcel-a')?.answers.fert_buy_val?.activity.reason, 'branch_hidden');
-  });
-
-  it('12. pesticide source follows the same purchase branch', () => {
-    let tree = withParcel();
-    const path = parcelPath('parcel-a');
-    tree = applyAnswer(definition, tree, path, 'inpused', ['03']);
-    tree = applyAnswer(definition, tree, path, 'pest_source', ['0001']);
-    assert.equal(shown('pest_buy', tree, path), true);
-    assert.equal(shown('pest_buy_val', tree, path), true);
-  });
-
-  it('13. fungicide source follows the same purchase branch', () => {
-    let tree = withParcel();
-    const path = parcelPath('parcel-a');
-    tree = applyAnswer(definition, tree, path, 'inpused', ['04']);
-    tree = applyAnswer(definition, tree, path, 'fung_source', ['0002']);
-    assert.equal(shown('fung_cred', tree, path), true);
-    assert.equal(shown('fung_cred_val', tree, path), true);
-  });
-
-  it('14. herbicide source follows the same purchase branch', () => {
-    let tree = withParcel();
-    const path = parcelPath('parcel-a');
-    tree = applyAnswer(definition, tree, path, 'inpused', ['05']);
-    tree = applyAnswer(definition, tree, path, 'herb_source', ['0999']);
-    assert.equal(shown('herb_source_oth', tree, path), true);
-    tree = applyAnswer(definition, tree, path, 'herb_source', ['0001']);
-    assert.equal(shown('herb_buy', tree, path), true);
+  it('11-14. every input asks the amount for purchase or credit', () => {
+    for (const [code, prefix] of [['02', 'fert'], ['03', 'pest'], ['04', 'fung'], ['05', 'herb']] as const) {
+      let tree = withParcel();
+      const path = parcelPath('parcel-a');
+      tree = applyAnswer(definition, tree, path, 'inpused', [code]);
+      tree = applyAnswer(definition, tree, path, `${prefix}_source`, ['0003']);
+      assert.equal(shown(`${prefix}_buy_val`, tree, path), false, prefix);
+      tree = applyAnswer(definition, tree, path, `${prefix}_source`, ['0002']);
+      assert.equal(shown(`${prefix}_buy_val`, tree, path), true, prefix);
+    }
   });
 
   it('15. pesticides plus cacao show insecticide', () => {
@@ -376,8 +349,8 @@ describe('annual inputs and labour', () => {
     tree = applyAnswer(definition, tree, parcelPath('parcel-a'), 'inpused', ['01', '02']);
     tree = applyAnswer(definition, tree, parcelPath('parcel-b'), 'inpused', ['01']);
     tree = spend(tree, parcelPath('parcel-a'), 'ofert');
-    tree = spend(tree, parcelPath('parcel-a'), 'fert', 10, 5);
-    tree = spend(tree, parcelPath('parcel-b'), 'ofert', 1, 1);
+    tree = spend(tree, parcelPath('parcel-a'), 'fert', 15);
+    tree = spend(tree, parcelPath('parcel-b'), 'ofert', 2);
     const spentA = computedValue(definition, tree, parcelPath('parcel-a'), 'fertilizer_spent');
     const spentB = computedValue(definition, tree, parcelPath('parcel-b'), 'fertilizer_spent');
     assert.equal(spentA.status, 'value');
@@ -436,9 +409,7 @@ function openFamily(code: string, rosterKey: string, typeKey: string, typeCode: 
   return tree;
 }
 
-function spend(tree: ResponseTree, path: AnswerPath, prefix: string, buy = 100, cred = 50): ResponseTree {
-  let next = applyAnswer(definition, tree, path, `${prefix}_source`, ['0001', '0002']);
-  next = applyAnswer(definition, next, path, `${prefix}_buy_val`, buy);
-  next = applyAnswer(definition, next, path, `${prefix}_cred_val`, cred);
-  return next;
+function spend(tree: ResponseTree, path: AnswerPath, prefix: string, paid = 150): ResponseTree {
+  const next = applyAnswer(definition, tree, path, `${prefix}_source`, ['0001', '0002']);
+  return applyAnswer(definition, next, path, `${prefix}_buy_val`, paid);
 }

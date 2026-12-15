@@ -11,11 +11,9 @@ export const COCOA_QUESTION_KEYS = [
   'ferment',
   'ferment_meth',
   'ferment_dys',
-  'ferment_stir',
   'fermentstir_nr',
   'dry',
   'dry_meth',
-  'dry_stir',
   'drystir_nr',
   'sale_dys',
   'sale_sort',
@@ -35,7 +33,6 @@ export const COCOA_QUESTION_KEYS = [
   'buyer_trans_km',
   'buyertrans_cost',
   'buyer_trust',
-  'coop_mem',
   'coop_km',
   'coop_ben',
 ] as const;
@@ -156,13 +153,10 @@ export function cocoaCommercialisationSection(): SectionDefinition {
               { id: 'W3', assertion: { kind: 'notEquals', field: 'self', value: UNKNOWN }, message: APPROX },
             ],
           }),
-          q(post, 'ferment_stir', 'single_choice', 'Au cours de la fermentation, avez-vous brassé ou remué (mélangé) les fèves de cacao ?', 5, {
+          // Version 15: « avez-vous brassé ? » and « combien de fois ? » are one question (0 = never).
+          q(post, 'fermentstir_nr', 'integer', 'Combien de fois avez-vous brassé ou remué les fèves de cacao au cours de la fermentation ?', 6, {
+            help: 'Mettre 0 si les fèves n’ont pas été brassées.',
             enablement: fermentYes,
-            options: yesNo,
-          }),
-          q(post, 'fermentstir_nr', 'integer', 'Combien de fois brassez ou remuez (mélanger) vous les fèves de cacao au cours de la fermentation ?', 6, {
-            help: 'Nombre de fois où on a remué/brassé les fèves au cours de la fermentation.',
-            enablement: equals('ferment_stir', '01'),
             specialValues: unknown,
             warningRules: [
               {
@@ -205,11 +199,11 @@ export function cocoaCommercialisationSection(): SectionDefinition {
               ['999', 'Autre méthode de séchage'],
             ]),
           }),
-          q(post, 'dry_stir', 'single_choice', 'En général, remuez-vous les fèves au cours du séchage ?', 9, { options: yesNo }),
+          // Version 15: « remuez-vous ? » and « combien de fois ? » are one question (0 = never).
           q(post, 'drystir_nr', 'integer', 'Combien de fois par jour avez-vous remué les fèves au cours du séchage, en moyenne ?', 10, {
-            enablement: equals('dry_stir', '01'),
+            help: 'Mettre 0 si les fèves ne sont pas remuées.',
             specialValues: unknown,
-            validationRules: [{ id: 'V1', assertion: { kind: 'greaterThan', field: 'self', value: 0 }, message: POSITIVE }],
+            validationRules: [{ id: 'V1', assertion: { kind: 'greaterThanOrEqual', field: 'self', value: 0 }, message: 'ERREUR : La valeur ne peut pas être négative.' }],
             warningRules: [
               review('W2', 'drystir_nr.W2', { kind: 'lessThan', field: 'self', value: 10 }, 'ATTENTION : Plus de 10 fois par jour c’est beaucoup !'),
               { id: 'W3', assertion: { kind: 'notEquals', field: 'self', value: UNKNOWN }, message: APPROX },
@@ -393,16 +387,12 @@ export function cocoaCommercialisationSection(): SectionDefinition {
         sortOrder: 3,
         visibility: null,
         questions: [
-          q(coop, 'coop_mem', 'single_choice', 'Êtes-vous membre d’une coopérative ou d’un groupe de producteurs ?', 29, {
-            help: 'Il peut s’agir de tout type de groupe de producteurs ou de coopérative : groupe auto-organisé, organisé par un pisteur/coxeur, groupe organisé pour un système de certification, etc.',
-            options: yesNo,
-          }),
+          // Version 15: « êtes-vous membre d’une coopérative ? » is not asked: in the app every planter
+          // belongs to the cooperative of their site.
           q(coop, 'coop_km', 'single_choice', 'À quelle distance se trouve cette coopérative / ce groupe d’agriculteurs de votre ménage ?', 30, {
-            enablement: equals('coop_mem', '01'),
             options: opts([['0777', 'Dans le village'], ...DISTANCE_RANGE_PAIRS]),
           }),
           q(coop, 'coop_ben', 'multi_choice', 'Quels sont les principaux avantages à être membre de cette coopérative/groupe de producteurs ? (3 max)', 31, {
-            enablement: equals('coop_mem', '01'),
             validation: { maxSelections: 3 },
             options: opts([
               ['001', 'Formation'],

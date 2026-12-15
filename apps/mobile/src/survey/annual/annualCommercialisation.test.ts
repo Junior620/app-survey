@@ -66,9 +66,10 @@ function reviews(tree: ResponseTree): string[] {
 }
 
 describe('commercialisation du cacao', () => {
-  it('ajoute exactement 31 questions à la version précédente', () => {
-    assert.equal(COCOA_QUESTION_KEYS.length, 31);
+  it('ajoute exactement 28 questions (v15 : sans « membre ? », « brassé ? », « remué ? »)', () => {
+    assert.equal(COCOA_QUESTION_KEYS.length, 28);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
+    for (const key of ['coop_mem', 'ferment_stir', 'dry_stir']) assert.equal(keys.includes(key), false, key);
     for (const key of COCOA_QUESTION_KEYS) assert.ok(keys.includes(key), key);
     for (const key of EXCLUDED) assert.equal(keys.includes(key), false, key);
     assert.equal(keys.includes('buyer_roster'), false);
@@ -109,7 +110,7 @@ describe('commercialisation du cacao', () => {
     tree = applyAnswer(definition, tree, root, 'ferment', '01');
     assert.equal(shown('ferment_meth', tree), true);
     assert.equal(shown('ferment_dys', tree), true);
-    assert.equal(shown('ferment_stir', tree), true);
+    assert.equal(shown('fermentstir_nr', tree), true);
     tree = applyAnswer(definition, tree, root, 'ferment_meth', '007');
     tree = applyAnswer(definition, tree, root, 'ferment_dys', 6);
     tree = applyAnswer(definition, tree, root, 'ferment', '00');
@@ -119,8 +120,6 @@ describe('commercialisation du cacao', () => {
     tree = applyAnswer(definition, tree, root, 'ferment', '01');
     assert.equal(tree.answers.ferment_meth?.activity.active, true);
     assert.equal(tree.answers.ferment_dys?.value, 6);
-    tree = applyAnswer(definition, tree, root, 'ferment_stir', '01');
-    assert.equal(shown('fermentstir_nr', tree), true);
     tree = applyAnswer(definition, tree, root, 'ferment_dys', 0);
     assert.ok(messages('ferment_dys', tree, 'validationRules').some((message) => message.includes('supérieure à 0')));
     tree = applyAnswer(definition, tree, root, 'ferment_dys', specialAnswer(9888));
@@ -130,8 +129,9 @@ describe('commercialisation du cacao', () => {
     assert.equal(shown('dry_meth', tree), false);
     tree = applyAnswer(definition, tree, root, 'dry', '001');
     assert.equal(shown('dry_meth', tree), true);
-    tree = applyAnswer(definition, tree, root, 'dry_stir', '01');
     assert.equal(shown('drystir_nr', tree), true);
+    tree = applyAnswer(definition, tree, root, 'drystir_nr', 0);
+    assert.equal(messages('drystir_nr', tree, 'validationRules').length, 0);
     tree = applyAnswer(definition, tree, root, 'drystir_nr', 10);
     assert.equal(messages('drystir_nr', tree, 'warningRules').some((message) => message.includes('10 fois')), false);
     assert.ok(reviews(tree).includes('drystir_nr.W2'));
@@ -175,10 +175,7 @@ describe('commercialisation du cacao', () => {
     tree = applyAnswer(definition, tree, root, 'buyer_trans', '003');
     tree = applyAnswer(definition, tree, root, 'buyer_trans_km', '0003');
     assert.equal(messages('buyer_trans_km', tree, 'validationRules').length, 0);
-    tree = applyAnswer(definition, tree, root, 'coop_mem', '00');
-    assert.equal(shown('coop_km', tree), false);
-    assert.equal(shown('coop_ben', tree), false);
-    tree = applyAnswer(definition, tree, root, 'coop_mem', '01');
+    // v15: every planter belongs to a cooperative in the app, so these are always asked.
     assert.equal(shown('coop_km', tree), true);
     assert.equal(shown('coop_ben', tree), true);
     tree = applyAnswer(definition, tree, root, 'coop_km', '0777');
@@ -192,7 +189,6 @@ describe('commercialisation du cacao', () => {
     tree = applyAnswer(definition, tree, root, 'ferment', '01');
     tree = applyAnswer(definition, tree, root, 'ferment_dys', specialAnswer(9888));
     tree = applyAnswer(definition, tree, root, 'ferment', '00');
-    tree = applyAnswer(definition, tree, root, 'coop_mem', '01');
     tree = applyAnswer(definition, tree, root, 'coop_km', specialAnswer('0777'));
     const restored = JSON.parse(JSON.stringify(tree)) as ResponseTree;
     assert.deepEqual(restored.answers.ferment_dys?.value, { kind: 'special', code: '9888' });

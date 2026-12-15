@@ -551,7 +551,7 @@ function evalValue(expr: ValueExpr, ctx: EvalContext, stack: string[]): ValueRes
     if (!numbers.length) return unresolved('UNANSWERED_DEPENDENCY', expr.fields[0]);
     return { status: 'value', value: numbers.reduce((sum, item) => sum + item, 0) };
   }
-  if (expr.kind === 'sumRoster') return sumRoster(ctx, expr.rosterKey, expr.field, stack);
+  if (expr.kind === 'sumRoster') return sumRoster(ctx, expr.rosterKey, expr.field, stack, expr.unknownCode);
   if (expr.kind === 'rosterLength') {
     const rows = rosterRows(ctx.tree, { level: 'root' }, expr.rosterKey).filter((row) => row.activity.active);
     return { status: 'value', value: rows.length };
@@ -562,10 +562,10 @@ function evalValue(expr: ValueExpr, ctx: EvalContext, stack: string[]): ValueRes
   return lookup(ctx, expr.enteredKgField, stack);
 }
 
-function sumRoster(ctx: EvalContext, rosterKey: string, field: string, stack: string[]): ValueResult {
+function sumRoster(ctx: EvalContext, rosterKey: string, field: string, stack: string[], unknownCode?: number): ValueResult {
   const parcelId = pathParcelId(ctx.path);
   const parcel = parcelId ? findParcel(ctx.tree, parcelId) : null;
-  if (!parcel) return { status: 'value', value: 0 };
+  if (!parcel) return sumRootRoster(ctx, rosterKey, field, stack, unknownCode);
   let sum = 0;
   for (const row of parcel.rosters[rosterKey] ?? []) {
     if (!row.activity.active) continue;
@@ -580,6 +580,36 @@ function sumRoster(ctx: EvalContext, rosterKey: string, field: string, stack: st
     if (got.status !== 'value') return got;
     const numeric = asNumber(got.value);
     if (numeric == null) return unresolved('UNANSWERED_DEPENDENCY', field);
+    sum += numeric;
+  }
+  return { status: 'value', value: sum };
+}
+
+/**
+ * A roster asked once for the whole household (not per plot), e.g. the tree types. Like sumPresent:
+ * rows where the value is not given (question not asked for that type) or « Ne sais pas » add nothing.
+ */
+function sumRootRoster(
+  ctx: EvalContext,
+  rosterKey: string,
+  field: string,
+  stack: string[],
+  unknownCode?: number
+): ValueResult {
+  let sum = 0;
+  for (const row of rosterRows(ctx.tree, { level: 'root' }, rosterKey)) {
+    if (!row.activity.active) continue;
+    const rowCtx: EvalContext = {
+      ...ctx,
+      path: { level: 'nested', parcelId: null, rosterKey, rowId: row.rowId },
+      rowId: row.rowId,
+      rowCode: row.rowId,
+      self: null,
+    };
+    const got = lookup(rowCtx, field, stack);
+    if (got.status !== 'value') continue;
+    const numeric = asNumber(got.value);
+    if (numeric == null || numeric === unknownCode) continue;
     sum += numeric;
   }
   return { status: 'value', value: sum };
@@ -1042,8 +1072,13 @@ export function applyAnswer(
 ): ResponseTree {
   let next = writeAnswer(tree, path, key, value);
   if (Array.isArray(value)) {
+    // « Aucun » (an exclusive choice) never makes a row: « Aucun arbre » is not a tree type.
+    const exclusive = new Set(
+      (findQuestion(definition, key)?.options ?? []).filter((option) => option.isExclusive).map((option) => option.stableKey)
+    );
+    const codes = value.map(String).filter((code) => !exclusive.has(code));
     for (const rosterKey of rosterKeysForSource(definition, key)) {
-      next = syncRosterSelection(next, path, rosterKey, value.map(String));
+      next = syncRosterSelection(next, path, rosterKey, codes);
     }
   } else if (typeof value === 'number' || value == null) {
     // A count makes its rows itself: P1…Pn for « Combien de parcelles ? ».
