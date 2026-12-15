@@ -2,6 +2,21 @@ import type { QuestionDefinition, QuestionOptionDef, SectionDefinition } from '@
 import type { Expr } from '@appsurvey/shared/src/types/ruleAst';
 
 export const HUNTING_QUESTION_KEYS = ['hunting_mths', 'hunting_freq', 'hunting_sell', 'hunting_rev'] as const;
+/**
+ * Version 13: the two questions the hunting block depends on. Before, they were missing, so the
+ * block could never open and « Autres activités agricoles » showed its title only.
+ */
+export const HUNTING_SOURCE_KEYS = ['hunting', 'hunt_type'] as const;
+
+export const BUSHMEAT_TYPES: Array<[string, string]> = [
+  ['001', 'Aulacode (agouti)'],
+  ['002', 'Porc-épic'],
+  ['003', 'Antilope ou biche'],
+  ['004', 'Rat de Gambie'],
+  ['005', 'Singe'],
+  ['006', 'Oiseaux'],
+  ['999', 'Autre animal'],
+];
 
 const RANGE = 'ERREUR : Hors gamme. Vérifiez !';
 const POSITIVE = 'ERREUR : La valeur renseignée doit être supérieure à 0.';
@@ -52,14 +67,26 @@ export function huntingSection(): SectionDefinition {
     title: 'AUTRES ACTIVITÉS AGRICOLES',
     sortOrder: 7,
     visibility: null,
-    questions: [],
+    questions: [
+      q('autres-activites', 'hunting', 'single_choice', 'Au cours des 12 derniers mois, vous ou un membre de votre ménage avez-vous chassé ?', 1, {
+        options: [
+          { stableKey: '01', label: 'Oui', sortOrder: 1 },
+          { stableKey: '00', label: 'Non', sortOrder: 2 },
+        ],
+      }),
+      q('autres-activites', 'hunt_type', 'multi_choice', 'Quels animaux avez-vous chassés ?', 2, {
+        help: 'Plusieurs réponses possibles.',
+        enablement: { kind: 'equals', field: 'hunting', value: '01' },
+        options: opts(BUSHMEAT_TYPES),
+      }),
+    ],
     sections: [
       {
         id: hunt,
         title: 'CHASSE',
-        sortOrder: 1,
+        sortOrder: 3,
         visibility: null,
-        enablement: { kind: 'sourceEquals', field: 'hunting', paperValue: 1 },
+        enablement: { kind: 'sourceEquals', field: 'hunting', paperValue: 1, codeMap: { '1': '01' } },
         repeat: { rosterKey: 'bushmeat_roster', sourceQuestionKey: 'hunt_type', contextLabel: 'VIANDE SAUVAGE' },
         questions: [
           q(hunt, 'hunting_mths', 'integer', 'Au cours des 12 derniers mois, pendant combien de mois vous ou un membre de votre ménage avez-vous chassé %rostertitle% ?', 1, {

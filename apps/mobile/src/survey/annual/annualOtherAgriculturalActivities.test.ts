@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { ANNUAL_EXPLOITATION_VERSION, buildAnnualExploitationSnapshot } from './exploitationAgricole';
 import { PRACTICE_PHOTO_KEYS, PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
-import { HUNTING_QUESTION_KEYS } from './annualHunting';
+import { HUNTING_QUESTION_KEYS, HUNTING_SOURCE_KEYS } from './annualHunting';
 import { planAnnualVersionRows } from './annualPublishPlan';
 import {
   applyAnswer,
@@ -51,8 +51,8 @@ function withTypes(codes: string[]): ResponseTree {
 }
 
 describe('autres activités agricoles — chasse', () => {
-  it('1-6 exactement quatre questions, dépendances absentes, aucune ligne', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 12);
+  it('1-6 chasse : deux questions d’ouverture et quatre questions par animal', () => {
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 13);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
@@ -61,31 +61,39 @@ describe('autres activités agricoles — chasse', () => {
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
     // v7 adds the worker name list, needed by the worker roster; v9 removes the plot name list;
     // v10 removes the plot price, the 12 per-crop questions and the 2 fertilizer types.
-    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + PRACTICE_PHOTO_KEYS.length + 1 - 1 - 15);
+    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + HUNTING_SOURCE_KEYS.length + PRACTICE_PHOTO_KEYS.length + 1 - 1 - 15);
     for (const key of HUNTING_QUESTION_KEYS) assert.ok(keys.includes(key), key);
     for (const key of PRACTICE_QUESTION_KEYS) assert.ok(before.includes(key), key);
     for (const key of LIVESTOCK) assert.equal(keys.includes(key), false, key);
     assert.equal(keys.includes('livestock_roster'), false);
-    assert.equal(findQuestion(definition, 'hunt_type'), null);
-    assert.equal(findQuestion(definition, 'hunting'), null);
+    assert.equal(findQuestion(definition, 'hunting')?.type, 'single_choice');
+    assert.equal(findQuestion(definition, 'hunt_type')?.type, 'multi_choice');
     assert.equal(definition.computedVariables?.some((item) => item.stableKey.startsWith('hunting')), false);
     const structural = validateDefinitionDependencies(definition);
     const dependencies = structural.map((item) => item.evaluation.dependency);
-    assert.ok(dependencies.includes('hunting'));
-    assert.ok(dependencies.includes('hunt_type'));
-    const runtime = collectDeveloperDiagnostics(definition, emptyResponseTree());
-    assert.ok(runtime.some((item) => item.evaluation.dependency === 'hunting' && item.evaluation.reason === 'MISSING_DEFINITION'));
-    assert.ok(runtime.some((item) => item.evaluation.dependency === 'hunt_type' && item.evaluation.reason === 'MISSING_DEFINITION'));
+    assert.equal(dependencies.includes('hunting'), false);
+    assert.equal(dependencies.includes('hunt_type'), false);
     assert.equal(rosterRows(emptyResponseTree(), root, 'bushmeat_roster').length, 0);
     const hunt = definition.sections.find((item) => item.id === 'autres-activites')?.sections?.find((item) => item.id === 'chasse');
     assert.equal(hunt?.enablement?.kind, 'sourceEquals');
     if (hunt?.enablement?.kind === 'sourceEquals') {
       assert.equal(hunt.enablement.field, 'hunting');
       assert.equal(hunt.enablement.paperValue, 1);
-      assert.equal(hunt.enablement.codeMap, undefined);
+      assert.deepEqual(hunt.enablement.codeMap, { '1': '01' });
     }
     assert.equal(hunt?.repeat?.sourceQuestionKey, 'hunt_type');
     assert.equal(hunt?.repeat?.rosterKey, 'bushmeat_roster');
+  });
+
+  it('la chasse s’ouvre après « Oui » et une ligne par animal choisi', () => {
+    let tree = applyAnswer(definition, emptyResponseTree(), root, 'hunting', '00');
+    assert.equal(shown('hunt_type', tree, root), false);
+    tree = applyAnswer(definition, tree, root, 'hunting', '01');
+    assert.equal(shown('hunt_type', tree, root), true);
+    tree = applyAnswer(definition, tree, root, 'hunt_type', ['001', '004']);
+    const active = rosterRows(tree, root, 'bushmeat_roster').filter((item) => item.activity.active);
+    assert.deepEqual(active.map((item) => item.rowId).sort(), ['001', '004']);
+    assert.equal(shown('hunting_mths', tree, row('001')), true);
   });
 
   it('7-17 mois, fréquence et part vendue sur des lignes injectées', () => {
