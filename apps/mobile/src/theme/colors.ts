@@ -91,6 +91,9 @@ export const colors = {
   scrim: 'rgba(30, 35, 24, 0.45)',
   /** Signature ink. */
   ink: '#1A1A1A',
+  /** Full-screen photo background and the bars over a photo. */
+  photoBackdrop: '#000000',
+  photoOverlay: 'rgba(0, 0, 0, 0.55)',
 } as const;
 
 /**

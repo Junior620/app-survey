@@ -5,8 +5,19 @@ import type {
   SurveyAnswerValue,
 } from '@appsurvey/shared';
 import { resolveLocalized } from '@appsurvey/shared';
-import React, { useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Image,
+  type ImageSourcePropType,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { ChoiceCard, DropdownSelect, FormTextField, FormUnitField, QuestionCard, SemanticIcon } from '../components/common';
 
 /** Up to this many answers (Oui / Non) stay as buttons; longer lists open as a drop-down list. */
@@ -655,6 +666,8 @@ function PhotoMultiSelect({
   locale: 'fr' | 'en';
 }) {
   const images = question.config?.optionImages ?? {};
+  /** Photo opened full screen: the pictures of one answer and the one touched. */
+  const [viewer, setViewer] = useState<{ title: string; pictures: ImageSourcePropType[]; index: number } | null>(null);
   const toggle = (code: string, exclusive: boolean) => {
     if (readOnly) return;
     if (selected.includes(code)) {
@@ -684,7 +697,18 @@ function PhotoMultiSelect({
             {pictures.length ? (
               <View style={styles.photoRow}>
                 {pictures.map((src, i) => (
-                  <Image key={i} source={src} style={styles.photo} resizeMode="cover" />
+                  <Pressable
+                    key={i}
+                    style={styles.photo}
+                    onPress={() => setViewer({ title: label, pictures, index: i })}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`Agrandir la photo : ${label}`}
+                  >
+                    <Image source={src} style={styles.photoImage} resizeMode="cover" />
+                    <View style={styles.zoomBadge}>
+                      <SemanticIcon name="zoomIn" size={18} color={colors.blanc} />
+                    </View>
+                  </Pressable>
                 ))}
               </View>
             ) : null}
@@ -699,7 +723,54 @@ function PhotoMultiSelect({
           </Pressable>
         );
       })}
+      {viewer ? <PhotoViewer {...viewer} onClose={() => setViewer(null)} /> : null}
     </View>
+  );
+}
+
+/** Full-screen photo: swipe between the pictures of the answer, touch « Fermer » to go back. */
+function PhotoViewer({
+  title,
+  pictures,
+  index,
+  onClose,
+}: {
+  title: string;
+  pictures: ImageSourcePropType[];
+  index: number;
+  onClose: () => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const [current, setCurrent] = useState(index);
+  const pager = useRef<ScrollView>(null);
+  return (
+    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.viewer}>
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          ref={pager}
+          // Open on the photo touched (contentOffset alone is not reliable on Android).
+          onLayout={() => pager.current?.scrollTo({ x: index * width, animated: false })}
+          onMomentumScrollEnd={(e) => setCurrent(Math.round(e.nativeEvent.contentOffset.x / width))}
+        >
+          {pictures.map((src, i) => (
+            <Image key={i} source={src} style={{ width, height }} resizeMode="contain" accessibilityLabel={title} />
+          ))}
+        </ScrollView>
+        <View style={styles.viewerBar}>
+          <Text style={styles.viewerTitle} numberOfLines={2}>
+            {title}
+            {pictures.length > 1 ? ` · ${current + 1} / ${pictures.length}` : ''}
+          </Text>
+          <Pressable onPress={onClose} style={styles.viewerClose} accessibilityRole="button" accessibilityLabel="Fermer la photo">
+            <SemanticIcon name="close" size={22} color={colors.blanc} />
+            <Text style={styles.viewerCloseText}>Fermer</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -945,6 +1016,32 @@ const styles = StyleSheet.create({
   photoCardOn: { borderColor: colors.vert },
   photoRow: { flexDirection: 'row', gap: 2 },
   photo: { flex: 1, height: 150, backgroundColor: colors.surface2 },
+  photoImage: { width: '100%', height: '100%' },
+  zoomBadge: {
+    position: 'absolute',
+    right: spacing.xs,
+    bottom: spacing.xs,
+    backgroundColor: colors.photoOverlay,
+    borderRadius: radius.full,
+    padding: spacing.xxs,
+  },
+  viewer: { flex: 1, backgroundColor: colors.photoBackdrop },
+  viewerBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingTop: spacing.xxl + spacing.m,
+    paddingHorizontal: spacing.m,
+    paddingBottom: spacing.s,
+    backgroundColor: colors.photoOverlay,
+  },
+  viewerTitle: { ...typography.presets.bodyLarge, color: colors.blanc, flex: 1 },
+  viewerClose: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, minHeight: 48, paddingHorizontal: spacing.s },
+  viewerCloseText: { ...typography.presets.bodyLarge, fontFamily: typography.fontFamily.bold, color: colors.blanc },
   photoLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',

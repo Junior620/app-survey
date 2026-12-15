@@ -10,6 +10,7 @@ export const iconMap = {
   previous: 'chevron-left',
   next: 'chevron-right',
   close: 'close',
+  zoomIn: 'magnify-plus-outline',
   search: 'magnify',
   settings: 'cog-outline',
   profile: 'account-circle-outline',
