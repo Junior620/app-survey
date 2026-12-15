@@ -22,7 +22,7 @@ import {
   SemanticIcon,
   IconNote,
   ReadOnlySiteBanner,
-  TertiaryButton,
+  Pagination,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -51,6 +51,7 @@ import {
 import { useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import { sortByPlanterName } from '../../src/utils/planterSort';
+import { paginate } from '../../src/utils/pagination';
 import { plural } from '../../src/utils/format';
 
 export default function SeanceDetailScreen() {
@@ -108,8 +109,8 @@ export default function SeanceDetailScreen() {
     }, [load])
   );
 
-  /** How many planters the pointage shows: 20 at a time, so « Présents » stays close. */
-  const [shownCount, setShownCount] = useState(20);
+  /** Pointage page: 20 planters per page, so « Présents » stays close. */
+  const [candidatePage, setCandidatePage] = useState(1);
   const filteredCandidates = candidates.filter((c) => {
     if (!query.trim()) return true;
     const q = query.toLowerCase();
@@ -119,6 +120,7 @@ export default function SeanceDetailScreen() {
       c.prenoms.toLowerCase().includes(q)
     );
   });
+  const candidatesPage = paginate(filteredCandidates, candidatePage);
 
   /** Pointage: selecting a planter is enough, they are counted present. */
   const onAdd = async (planteurId: string) => {
@@ -318,7 +320,7 @@ export default function SeanceDetailScreen() {
                   value={query}
                   onChangeText={(text) => {
                     setQuery(text);
-                    setShownCount(20);
+                    setCandidatePage(1);
                   }}
                   placeholderTextColor={colors.horsLigne}
                 />
@@ -326,7 +328,7 @@ export default function SeanceDetailScreen() {
                   {plural(candidates.length, 'planteur')} de la coopérative pas encore pointé{candidates.length > 1 ? 's' : ''}
                   {query.trim() ? ` · ${plural(filteredCandidates.length, 'résultat')}` : ''}
                 </Text>
-                {filteredCandidates.slice(0, shownCount).map((c) => (
+                {candidatesPage.items.map((c) => (
                   <Pressable
                     key={c.id}
                     style={styles.candidate}
@@ -340,13 +342,7 @@ export default function SeanceDetailScreen() {
                     <SemanticIcon name="add" size={18} color={colors.vert} />
                   </Pressable>
                 ))}
-                {filteredCandidates.length > shownCount ? (
-                  <TertiaryButton
-                    title={`Afficher ${Math.min(20, filteredCandidates.length - shownCount)} de plus (${plural(filteredCandidates.length - shownCount, 'autre', 'autres')})`}
-                    icon="expand"
-                    onPress={() => setShownCount((n) => n + 20)}
-                  />
-                ) : null}
+                <Pagination page={candidatesPage.page} pageCount={candidatesPage.pageCount} onChange={setCandidatePage} />
               </>
             ) : null}
 

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -8,6 +8,7 @@ import {
   AppScreen,
   EmptyState,
   MenuButton,
+  Pagination,
   SemanticIcon,
   type ActionMenuItem,
   ReadOnlySiteBanner,
@@ -23,13 +24,14 @@ import {
   type PlanteurListItem,
 } from '../../src/data';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
-import { groupByInitial, planterDisplayName } from '../../src/utils/planterSort';
+import { planterDisplayName, sortByPlanterName } from '../../src/utils/planterSort';
+import { paginate } from '../../src/utils/pagination';
 import { haptics } from '../../src/utils/haptics';
 import { plural } from '../../src/utils/format';
 
 /**
- * Opened when a cooperative is tapped: its planters, in alphabetical order, cut by letter
- * (A, B, C… stay at the top while scrolling) so a list of 100 planters or more stays easy to read.
+ * Opened when a cooperative is tapped: its planters, in alphabetical order, 20 per page
+ * (« Précédent · Page 2 / 5 · Suivant ») so a list of 100 planters or more stays easy to read.
  * The ☰ menu holds the other actions (new planter, trainings, infrastructures, mapping).
  */
 export default function CooperativePlanteursScreen() {
@@ -59,7 +61,16 @@ export default function CooperativePlanteursScreen() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const sections = useMemo(() => groupByInitial(rows), [rows]);
+  const [page, setPage] = useState(1);
+  const list = useRef<FlatList<PlanteurListItem>>(null);
+  const shown = useMemo(() => paginate(sortByPlanterName(rows), page), [rows, page]);
+  /** A new search starts again on page 1. */
+  useEffect(() => setPage(1), [search]);
+  const goToPage = (next: number) => {
+    haptics.selection();
+    setPage(next);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -141,29 +152,22 @@ export default function CooperativePlanteursScreen() {
             </Pressable>
           ) : null}
         </View>
-        {search ? (
+        {rows.length > 0 ? (
           <Text style={styles.resultCount}>
-            {rows.length === 0 ? 'Aucun résultat' : `${plural(rows.length, 'résultat')} sur ${plural(total, 'planteur')}`}
+            {search ? `${plural(rows.length, 'résultat')} sur ${plural(total, 'planteur')}` : plural(rows.length, 'planteur')}
+            {shown.pageCount > 1 ? ` · ${shown.from}–${shown.to} affichés` : ''}
           </Text>
         ) : null}
         {loading && rows.length === 0 ? (
           <ActivityIndicator color={colors.vert} />
         ) : (
-          <SectionList
-            sections={sections}
+          <FlatList
+            ref={list}
+            data={shown.items}
             keyExtractor={(i) => i.id}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            stickySectionHeadersEnabled
-            initialNumToRender={20}
-            maxToRenderPerBatch={20}
-            windowSize={11}
-            renderSectionHeader={({ section }) => (
-              <View style={styles.letterRow}>
-                <Text style={styles.letter}>{section.title}</Text>
-                <Text style={styles.letterCount}>{section.data.length}</Text>
-              </View>
-            )}
+            ListFooterComponent={<Pagination page={shown.page} pageCount={shown.pageCount} onChange={goToPage} />}
             ListEmptyComponent={
               <EmptyState
                 semanticIcon="producer"
@@ -237,16 +241,5 @@ const styles = StyleSheet.create({
   },
   name: { ...typography.presets.titleMedium, color: colors.texte },
   resultCount: { ...typography.presets.bodySmall, color: colors.texteSecondaire, marginTop: -spacing.s, marginBottom: spacing.s },
-  letterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.fond,
-    paddingVertical: spacing.xxs,
-    paddingHorizontal: spacing.xxs,
-    marginBottom: spacing.xxs,
-  },
-  letter: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.vert },
-  letterCount: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
   meta: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
 });
