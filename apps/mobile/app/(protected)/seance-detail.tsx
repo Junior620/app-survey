@@ -22,6 +22,7 @@ import {
   SemanticIcon,
   IconNote,
   ReadOnlySiteBanner,
+  TertiaryButton,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -107,6 +108,8 @@ export default function SeanceDetailScreen() {
     }, [load])
   );
 
+  /** How many planters the pointage shows: 20 at a time, so « Présents » stays close. */
+  const [shownCount, setShownCount] = useState(20);
   const filteredCandidates = candidates.filter((c) => {
     if (!query.trim()) return true;
     const q = query.toLowerCase();
@@ -313,10 +316,17 @@ export default function SeanceDetailScreen() {
                   style={styles.input}
                   placeholder="Rechercher un planteur du site"
                   value={query}
-                  onChangeText={setQuery}
+                  onChangeText={(text) => {
+                    setQuery(text);
+                    setShownCount(20);
+                  }}
                   placeholderTextColor={colors.horsLigne}
                 />
-                {filteredCandidates.slice(0, 50).map((c) => (
+                <Text style={styles.hint}>
+                  {plural(candidates.length, 'planteur')} de la coopérative pas encore pointé{candidates.length > 1 ? 's' : ''}
+                  {query.trim() ? ` · ${plural(filteredCandidates.length, 'résultat')}` : ''}
+                </Text>
+                {filteredCandidates.slice(0, shownCount).map((c) => (
                   <Pressable
                     key={c.id}
                     style={styles.candidate}
@@ -330,10 +340,12 @@ export default function SeanceDetailScreen() {
                     <SemanticIcon name="add" size={18} color={colors.vert} />
                   </Pressable>
                 ))}
-                {filteredCandidates.length > 50 ? (
-                  <Text style={styles.hint}>
-                    {plural(filteredCandidates.length - 50, 'autre', 'autres')} : tapez un nom ou un code pour les trouver.
-                  </Text>
+                {filteredCandidates.length > shownCount ? (
+                  <TertiaryButton
+                    title={`Afficher ${Math.min(20, filteredCandidates.length - shownCount)} de plus (${plural(filteredCandidates.length - shownCount, 'autre', 'autres')})`}
+                    icon="expand"
+                    onPress={() => setShownCount((n) => n + 20)}
+                  />
                 ) : null}
               </>
             ) : null}

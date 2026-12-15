@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -23,12 +23,13 @@ import {
   type PlanteurListItem,
 } from '../../src/data';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
-import { planterDisplayName } from '../../src/utils/planterSort';
+import { groupByInitial, planterDisplayName } from '../../src/utils/planterSort';
 import { haptics } from '../../src/utils/haptics';
 import { plural } from '../../src/utils/format';
 
 /**
- * Opened when a cooperative is tapped: its planters, in alphabetical order.
+ * Opened when a cooperative is tapped: its planters, in alphabetical order, cut by letter
+ * (A, B, C… stay at the top while scrolling) so a list of 100 planters or more stays easy to read.
  * The ☰ menu holds the other actions (new planter, trainings, infrastructures, mapping).
  */
 export default function CooperativePlanteursScreen() {
@@ -45,10 +46,20 @@ export default function CooperativePlanteursScreen() {
 
   const [rows, setRows] = useState<PlanteurListItem[]>([]);
   const [query, setQuery] = useState('');
+  /** The search runs 300 ms after the last letter typed, not on every key. */
+  const [search, setSearch] = useState('');
+  const [total, setTotal] = useState(0);
   const [title, setTitle] = useState('');
   const [siteName, setSiteName] = useState('');
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const sections = useMemo(() => groupByInitial(rows), [rows]);
 
   useFocusEffect(
     useCallback(() => {
@@ -56,13 +67,15 @@ export default function CooperativePlanteursScreen() {
       (async () => {
         setLoading(true);
         try {
-          const [list, site, coop] = await Promise.all([
-            listPlanteursForSite(accountId, siteId || null, query, cooperativeId),
+          const [list, all, site, coop] = await Promise.all([
+            listPlanteursForSite(accountId, siteId || null, search, cooperativeId),
+            search ? listPlanteursForSite(accountId, siteId || null, '', cooperativeId) : Promise.resolve(null),
             siteId ? getSiteById(accountId, siteId) : Promise.resolve(null),
             cooperativeId && cooperativeId !== NO_COOPERATIVE ? getSiteCooperative(cooperativeId) : Promise.resolve(null),
           ]);
           if (!alive) return;
           setRows(list);
+          setTotal(all ? all.length : list.length);
           setSiteName(site?.name ?? '');
           setTitle(cooperativeId === NO_COOPERATIVE ? 'Sans coopérative' : coop?.name ?? 'Planteurs');
         } finally {
@@ -72,7 +85,7 @@ export default function CooperativePlanteursScreen() {
       return () => {
         alive = false;
       };
-    }, [accountId, siteId, cooperativeId, query])
+    }, [accountId, siteId, cooperativeId, search])
   );
 
   const newPlanter = () => void nav.openPlanteurForm({ siteId: siteId || undefined, origin: 'terrain' });
@@ -105,7 +118,7 @@ export default function CooperativePlanteursScreen() {
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
         title={title || 'Planteurs'}
-        subtitle={siteName ? `${siteName} · ${plural(rows.length, 'planteur')}` : plural(rows.length, 'planteur')}
+        subtitle={siteName ? `${siteName} · ${plural(total, 'planteur')}` : plural(total, 'planteur')}
         onBack={() => void goBack()}
         rightActions={canAct ? <MenuButton onPress={() => setMenuOpen(true)} label="Menu de la coopérative" /> : undefined}
       />
@@ -120,22 +133,50 @@ export default function CooperativePlanteursScreen() {
             onChangeText={setQuery}
             placeholder="Rechercher un planteur (nom, code)"
             placeholderTextColor={colors.horsLigne}
+            returnKeyType="search"
           />
+          {query ? (
+            <Pressable onPress={() => setQuery('')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Effacer la recherche">
+              <SemanticIcon name="close" size={18} color={colors.texteSecondaire} />
+            </Pressable>
+          ) : null}
         </View>
+        {search ? (
+          <Text style={styles.resultCount}>
+            {rows.length === 0 ? 'Aucun résultat' : `${plural(rows.length, 'résultat')} sur ${plural(total, 'planteur')}`}
+          </Text>
+        ) : null}
         {loading && rows.length === 0 ? (
           <ActivityIndicator color={colors.vert} />
         ) : (
-          <FlatList
-            data={rows}
+          <SectionList
+            sections={sections}
             keyExtractor={(i) => i.id}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            stickySectionHeadersEnabled
+            initialNumToRender={20}
+            maxToRenderPerBatch={20}
+            windowSize={11}
+            renderSectionHeader={({ section }) => (
+              <View style={styles.letterRow}>
+                <Text style={styles.letter}>{section.title}</Text>
+                <Text style={styles.letterCount}>{section.data.length}</Text>
+              </View>
+            )}
             ListEmptyComponent={
               <EmptyState
                 semanticIcon="producer"
-                title="Aucun planteur"
-                description={canAct ? 'Ajoutez le premier planteur de cette coopérative.' : 'Aucun planteur dans cette coopérative.'}
-                actionTitle={canAct ? 'Ajouter un nouveau planteur' : undefined}
-                onAction={canAct ? newPlanter : undefined}
+                title={search ? 'Aucun planteur trouvé' : 'Aucun planteur'}
+                description={
+                  search
+                    ? `Aucun nom ni code ne contient « ${search} ».`
+                    : canAct
+                      ? 'Ajoutez le premier planteur de cette coopérative.'
+                      : 'Aucun planteur dans cette coopérative.'
+                }
+                actionTitle={canAct && !search ? 'Ajouter un nouveau planteur' : undefined}
+                onAction={canAct && !search ? newPlanter : undefined}
               />
             }
             renderItem={({ item }) => (
@@ -195,5 +236,17 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   name: { ...typography.presets.titleMedium, color: colors.texte },
+  resultCount: { ...typography.presets.bodySmall, color: colors.texteSecondaire, marginTop: -spacing.s, marginBottom: spacing.s },
+  letterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.fond,
+    paddingVertical: spacing.xxs,
+    paddingHorizontal: spacing.xxs,
+    marginBottom: spacing.xxs,
+  },
+  letter: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.vert },
+  letterCount: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
   meta: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
 });
