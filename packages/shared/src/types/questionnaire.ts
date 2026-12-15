@@ -133,6 +133,11 @@ export interface QuestionConfig {
   codeMap?: Record<string, string>;
   /** List question: as many name fields as the answer to this question (e.g. number of children). */
   countFrom?: string;
+  /**
+   * Choices shown as photo cards: option key → names of pictures bundled in the app
+   * (see apps/mobile/src/survey/surveyImages.ts). The respondent points at what they see.
+   */
+  optionImages?: Record<string, string[]>;
   /** Shows random letters or digits on the screen for the respondent to read (child learning test). */
   readingCard?: 'letters' | 'digits';
 }

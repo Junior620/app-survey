@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { ANNUAL_EXPLOITATION_VERSION, buildAnnualExploitationSnapshot } from './exploitationAgricole';
-import { PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
+import { PRACTICE_PHOTO_KEYS, PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
 import { HUNTING_QUESTION_KEYS } from './annualHunting';
 import { planAnnualVersionRows } from './annualPublishPlan';
 import {
@@ -52,7 +52,7 @@ function withTypes(codes: string[]): ResponseTree {
 
 describe('autres activités agricoles — chasse', () => {
   it('1-6 exactement quatre questions, dépendances absentes, aucune ligne', () => {
-    assert.equal(ANNUAL_EXPLOITATION_VERSION, 11);
+    assert.equal(ANNUAL_EXPLOITATION_VERSION, 12);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     assert.equal(HUNTING_QUESTION_KEYS.length, 4);
     const previous = JSON.parse(v4Raw) as { versionNumber: number; sections: typeof definition.sections };
@@ -61,7 +61,7 @@ describe('autres activités agricoles — chasse', () => {
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
     // v7 adds the worker name list, needed by the worker roster; v9 removes the plot name list;
     // v10 removes the plot price, the 12 per-crop questions and the 2 fertilizer types.
-    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + 1 - 1 - 15);
+    assert.equal(keys.length, before.length + HUNTING_QUESTION_KEYS.length + PRACTICE_PHOTO_KEYS.length + 1 - 1 - 15);
     for (const key of HUNTING_QUESTION_KEYS) assert.ok(keys.includes(key), key);
     for (const key of PRACTICE_QUESTION_KEYS) assert.ok(before.includes(key), key);
     for (const key of LIVESTOCK) assert.equal(keys.includes(key), false, key);

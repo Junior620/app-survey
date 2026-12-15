@@ -60,7 +60,8 @@ export default function ParcelleFormScreen() {
 
   const { user, profile, userRole } = useAuthStore();
   /** A saved plot's details are locked for agents; only the administrator can still change them. */
-  const locked = isEdit && (userRole || profile?.role) !== 'ADMIN';
+  const isAdmin = (userRole || profile?.role) === 'ADMIN';
+  const locked = isEdit && !isAdmin;
   const demoEnabled = useDemoModeStore((s) => s.enabled);
   const accountId = user?.id || profile?.id || 'local-account';
 
@@ -234,6 +235,8 @@ export default function ParcelleFormScreen() {
 
   const openCapture = () => {
     if (!params.parcelleId) return;
+    // A saved survey of the plot is final for the agent.
+    if (geometry && !isAdmin) return;
     if (isDirty()) {
       Alert.alert('Modifications non enregistrées', 'Enregistrez la parcelle avant le relevé GPS.');
       return;
@@ -307,6 +310,7 @@ export default function ParcelleFormScreen() {
 
   /** « Prendre ma position ici »: the agent stands in the plantation, one tap records where it is. */
   const takePosition = async () => {
+    if (mapping?.position && !isAdmin) return;
     if (!params.parcelleId || locating) return;
     setLocating(true);
     try {
@@ -460,17 +464,25 @@ export default function ParcelleFormScreen() {
                       Pas encore prise. Placez-vous dans la plantation et touchez le bouton.
                     </Text>
                   )}
-                  <PrimaryButton
-                    title={
-                      locating
-                        ? 'Recherche du GPS…'
-                        : mapping.position
-                          ? 'Récupérer à nouveau le point GPS'
-                          : 'Récupérer point GPS'
-                    }
-                    onPress={() => void takePosition()}
-                    loading={locating}
-                  />
+                  {mapping.position && !isAdmin ? (
+                    <IconNote
+                      icon="check"
+                      tone="success"
+                      text="Point GPS enregistré. Il ne peut plus être repris : seul l’administrateur peut le modifier."
+                    />
+                  ) : (
+                    <PrimaryButton
+                      title={
+                        locating
+                          ? 'Recherche du GPS…'
+                          : mapping.position
+                            ? 'Récupérer à nouveau le point GPS'
+                            : 'Récupérer point GPS'
+                      }
+                      onPress={() => void takePosition()}
+                      loading={locating}
+                    />
+                  )}
                 </View>
                 {!geometry ? (
                   <SecondaryButton title="Lancer le Mapping" onPress={openCapture} />

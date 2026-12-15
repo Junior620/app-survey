@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect, useSegments } from 'expo-router';
 import {
   AppScreen,
@@ -17,6 +18,7 @@ import {
   SecondaryButton,
   SemanticIcon,
   TrainingStatusChip,
+  ReadOnlySiteBanner,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -65,6 +67,7 @@ export default function FormationsScreen() {
   const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = siteIdParam || currentSiteId || undefined;
+  const canAct = useCanActOnSite(siteId);
   const { user, profile, userRole } = useAuthStore();
   /** Participation rates are for the administrator only. */
   const isAdmin = (userRole || profile?.role) === 'ADMIN';
@@ -90,11 +93,11 @@ export default function FormationsScreen() {
   /** Opened from the site menu « Ajouter une formation »: the new-training form is shown at once. */
   const createOpened = useRef(false);
   useEffect(() => {
-    if (createParam === '1' && !createOpened.current) {
+    if (createParam === '1' && !createOpened.current && canAct) {
       createOpened.current = true;
       setCreating(true);
     }
-  }, [createParam]);
+  }, [createParam, canAct]);
 
   const load = useCallback(async () => {
     if (!siteId) {
@@ -175,7 +178,7 @@ export default function FormationsScreen() {
         showBack={!isAgentTab}
         onBack={isAgentTab ? undefined : goBack}
         rightActions={
-          siteId && !creating ? (
+          siteId && !creating && canAct ? (
             <Pressable
               onPress={openCreate}
               style={styles.headerBtn}
@@ -188,6 +191,7 @@ export default function FormationsScreen() {
         }
       />
       <View style={styles.body}>
+        {siteId && !canAct ? <ReadOnlySiteBanner /> : null}
         {demoEnabled ? <DemoModeBanner /> : null}
         {!siteId ? (
           <Text style={styles.note}>{t('training.selectSiteHint')}</Text>

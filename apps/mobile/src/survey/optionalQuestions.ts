@@ -32,25 +32,15 @@ export const OPTIONAL_QUESTIONS = {
     'cl_missed_days',
     'cl_missed_why',
     'cl_missed_far',
-    // C11 days and hours
-    'cl_days_morning',
-    'cl_days_afternoon',
-    'cl_hours_mon',
-    'cl_hours_tue',
-    'cl_hours_wed',
-    'cl_hours_thu',
-    'cl_hours_fri',
-    'cl_hours_sat',
-    'cl_hours_sun',
+    // C11 times per week
+    'cl_work_times_week',
     // F: details
     'cl_injury_times',
     'cl_injury_conseq',
     'cl_school_affected_how',
     // G: learning (needs the stimulus cards)
     'cl_read_letters',
-    'cl_read_sentence',
     'cl_write_sentence',
-    'cl_numbers',
     'cl_addition',
     'cl_multiplication',
     'cl_division',

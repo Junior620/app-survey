@@ -4,6 +4,7 @@ import { Stack, useRouter, usePathname } from 'expo-router';
 import { colors } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { requestAutoSync, startAutoSyncPolling } from '../../src/data/autoSync';
+import { useSiteAccess } from '../../src/data/siteAccess';
 
 export default function ProtectedLayout() {
   const router = useRouter();
@@ -27,6 +28,7 @@ export default function ProtectedLayout() {
     const accountId = user?.id;
     if (!accountId) return;
 
+    void useSiteAccess.getState().load(accountId).catch(() => undefined);
     const stopPoll = startAutoSyncPolling(accountId);
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active') {

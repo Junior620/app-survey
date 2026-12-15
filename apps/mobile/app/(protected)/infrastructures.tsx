@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { AppHeader, AppScreen, EmptyState, PrimaryButton, SemanticIcon } from '../../src/components/common';
+import { AppHeader, AppScreen, EmptyState, PrimaryButton, ReadOnlySiteBanner, SemanticIcon } from '../../src/components/common';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useSiteContext } from '../../src/stores/useSiteContext';
 import { useAuthStore } from '../../src/stores/useAuthStore';
@@ -26,6 +27,7 @@ export default function InfrastructuresScreen() {
   const params = useLocalSearchParams<{ siteId?: string }>();
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = params.siteId || currentSiteId || null;
+  const canAct = useCanActOnSite(siteId);
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
 
@@ -119,7 +121,7 @@ export default function InfrastructuresScreen() {
                 ))}
               </View>
             ))}
-            <PrimaryButton title="Ajouter une infrastructure" onPress={add} />
+            {canAct ? <PrimaryButton title="Ajouter une infrastructure" onPress={add} /> : <ReadOnlySiteBanner />}
           </>
         )}
       </ScrollView>

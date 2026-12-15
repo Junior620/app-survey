@@ -120,18 +120,18 @@ export async function loadPendingWork(accountId: string): Promise<PendingRecord[
   );
   const grouped = groupOutboxRows(rows);
   const idsOf = (type: string) => grouped.filter((g) => g.entityType === type).map((g) => g.entityId);
-  const names = new Map<string, { name: string | null; status: string | null }>();
+  const names = new Map<string, { name: string | null; status: string | null; topic: string | null }>();
   const lookup = async (type: string, sql: (marks: string) => string) => {
     const ids = idsOf(type);
     for (let i = 0; i < ids.length; i += 400) {
       const chunk = ids.slice(i, i + 400);
       const found = await db
-        .getAllAsync<{ id: string; name: string | null; status: string | null }>(
+        .getAllAsync<{ id: string; name: string | null; status: string | null; topic?: string | null }>(
           sql(chunk.map(() => '?').join(',')),
           chunk
         )
         .catch(() => []);
-      for (const f of found) names.set(`${type}:${f.id}`, { name: f.name, status: f.status });
+      for (const f of found) names.set(`${type}:${f.id}`, { name: f.name, status: f.status, topic: f.topic ?? null });
     }
   };
   const planter = `TRIM(COALESCE(p.nom, '') || ' ' || COALESCE(p.prenoms, ''))`;
@@ -144,7 +144,7 @@ export async function loadPendingWork(accountId: string): Promise<PendingRecord[
   await lookup('formation', (m) => `SELECT id, title AS name, status FROM formations WHERE id IN (${m})`);
   await lookup(
     'seance',
-    (m) => `SELECT s.id, f.title AS name, s.status FROM seances s
+    (m) => `SELECT s.id, f.title AS name, s.status, f.title AS topic FROM seances s
             LEFT JOIN formations f ON f.id = s.formation_id WHERE s.id IN (${m})`
   );
   await lookup(
@@ -160,7 +160,8 @@ export async function loadPendingWork(accountId: string): Promise<PendingRecord[
     (m) => `SELECT sr.id,
               COALESCE((SELECT q.title FROM questionnaires q WHERE sr.template_key LIKE q.id || '%' LIMIT 1), 'Enquête')
                 || CASE WHEN p.id IS NULL THEN '' ELSE ' · ' || ${planter} END AS name,
-              sr.business_status AS status
+              sr.business_status AS status,
+              (SELECT q.title FROM questionnaires q WHERE sr.template_key LIKE q.id || '%' LIMIT 1) AS topic
             FROM survey_responses sr LEFT JOIN planteurs p ON p.id = sr.target_id WHERE sr.id IN (${m})`
   );
   await lookup(
@@ -179,6 +180,11 @@ export async function loadPendingWork(accountId: string): Promise<PendingRecord[
   );
   return grouped.map((g) => {
     const hit = names.get(`${g.entityType}:${g.entityId}`);
-    return { ...g, name: hit?.name ? plainTitle(hit.name) || hit.name : null, status: hit?.status ?? null };
+    return {
+      ...g,
+      name: hit?.name ? plainTitle(hit.name) || hit.name : null,
+      status: hit?.status ?? null,
+      topic: hit?.topic ? plainTitle(hit.topic) || hit.topic : null,
+    };
   });
 }

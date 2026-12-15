@@ -1,5 +1,5 @@
 /**
- * The agent's work waiting in the outbox, read as a day report (« 3 enquêtes terminées »…).
+ * The agent's work waiting in the outbox, read as a short day report (« 1 planteur créé »…).
  * Pure functions, no database: the rows come from loadPendingWork().
  */
 import { activityAction } from './activityLabels';
@@ -19,45 +19,84 @@ export type PendingRecord = {
   name: string | null;
   /** Business status when it matters (survey « submitted », session « closed »). */
   status: string | null;
+  /** Training theme of a session, questionnaire title of a survey: groups the day report. */
+  topic?: string | null;
 };
 
-export type PendingCategory = { key: string; count: number; label: string };
+/** One line of the day report: « 1 planteur créé », « 2 formations effectuées sur le thème « Taille » ». */
+export type ReportLine = { key: string; count: number; label: string };
 
-type CategoryDef = { key: string; one: string; other: string };
+type Words = { one: string; other: string };
 
-const CATEGORIES: CategoryDef[] = [
-  { key: 'survey_done', one: 'enquête terminée', other: 'enquêtes terminées' },
-  { key: 'survey_open', one: 'enquête en cours', other: 'enquêtes en cours' },
-  { key: 'formation', one: 'formation', other: 'formations' },
-  { key: 'seance', one: 'séance de formation', other: 'séances de formation' },
-  { key: 'participation', one: 'présence à une séance', other: 'présences aux séances' },
-  { key: 'planteur', one: 'planteur', other: 'planteurs' },
-  { key: 'survey_consent', one: 'consentement', other: 'consentements' },
-  { key: 'parcelle', one: 'parcelle', other: 'parcelles' },
-  { key: 'geometry_version', one: 'relevé GPS de parcelle', other: 'relevés GPS de parcelle' },
-  { key: 'map_feature', one: 'infrastructure', other: 'infrastructures' },
-  { key: 'attachment', one: 'photo ou fichier', other: 'photos ou fichiers' },
-  { key: 'other', one: 'autre élément', other: 'autres éléments' },
-];
+const W = {
+  planterNew: { one: 'planteur créé', other: 'planteurs créés' },
+  planterEdit: { one: 'planteur modifié', other: 'planteurs modifiés' },
+  parcelNew: { one: 'parcelle ajoutée', other: 'parcelles ajoutées' },
+  parcelEdit: { one: 'parcelle modifiée', other: 'parcelles modifiées' },
+  mapping: { one: 'cartographie effectuée', other: 'cartographies effectuées' },
+  trainingDone: { one: 'formation effectuée', other: 'formations effectuées' },
+  trainingOpen: { one: 'formation en cours', other: 'formations en cours' },
+  programNew: { one: 'programme de formation créé', other: 'programmes de formation créés' },
+  programEdit: { one: 'programme de formation modifié', other: 'programmes de formation modifiés' },
+  surveyDone: { one: 'enquête terminée', other: 'enquêtes terminées' },
+  surveyOpen: { one: 'enquête en cours', other: 'enquêtes en cours' },
+  infraNew: { one: 'infrastructure ajoutée', other: 'infrastructures ajoutées' },
+  infraEdit: { one: 'infrastructure modifiée', other: 'infrastructures modifiées' },
+} satisfies Record<string, Words>;
 
-export function categoryOf(record: Pick<PendingRecord, 'entityType' | 'status'>): string {
-  if (record.entityType === 'survey_response') {
-    return record.status === 'submitted' ? 'survey_done' : 'survey_open';
+type LineDef = { order: number; words: Words; topic: string | null; suffix: (topic: string) => string };
+
+const onTheme = (topic: string) => ` sur le thème « ${topic} »`;
+const named = (topic: string) => ` : ${topic}`;
+
+/**
+ * Where a record goes in the day report, or null when it is part of other work and not shown
+ * on its own (presences, consents, photos are sent with the training, survey or planter).
+ */
+function lineOf(r: PendingRecord): LineDef | null {
+  const created = r.operation === 'create';
+  const topic = r.topic?.trim() || null;
+  const none = () => '';
+  switch (r.entityType) {
+    case 'planteur':
+      return { order: 1, words: created ? W.planterNew : W.planterEdit, topic: null, suffix: none };
+    case 'parcelle':
+      return { order: 2, words: created ? W.parcelNew : W.parcelEdit, topic: null, suffix: none };
+    case 'geometry_version':
+      return { order: 3, words: W.mapping, topic: null, suffix: none };
+    case 'seance':
+      return { order: 4, words: r.status === 'closed' ? W.trainingDone : W.trainingOpen, topic, suffix: onTheme };
+    case 'formation':
+      return { order: 5, words: created ? W.programNew : W.programEdit, topic: null, suffix: none };
+    case 'survey_response':
+      return r.status === 'submitted'
+        ? { order: 6, words: W.surveyDone, topic, suffix: named }
+        : { order: 7, words: W.surveyOpen, topic: null, suffix: none };
+    case 'map_feature':
+      return { order: 8, words: created ? W.infraNew : W.infraEdit, topic: null, suffix: none };
+    default:
+      return null;
   }
-  return CATEGORIES.some((c) => c.key === record.entityType) ? record.entityType : 'other';
 }
 
-/** Counts per category, in the report order, without the empty ones. */
-export function summarizePending(records: PendingRecord[]): PendingCategory[] {
-  const counts = new Map<string, number>();
+/** The day report in a few plain lines, grouped by action (and by theme for trainings and surveys). */
+export function summarizePending(records: PendingRecord[]): ReportLine[] {
+  const lines = new Map<string, { def: LineDef; count: number }>();
   for (const r of records) {
-    const key = categoryOf(r);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const def = lineOf(r);
+    if (!def) continue;
+    const key = `${def.order}|${def.words.one}|${def.topic ?? ''}`;
+    const hit = lines.get(key);
+    if (hit) hit.count += 1;
+    else lines.set(key, { def, count: 1 });
   }
-  return CATEGORIES.filter((c) => counts.has(c.key)).map((c) => {
-    const count = counts.get(c.key)!;
-    return { key: c.key, count, label: plural(count, c.one, c.other) };
-  });
+  return [...lines.entries()]
+    .sort(([, a], [, b]) => a.def.order - b.def.order || (a.def.topic ?? '').localeCompare(b.def.topic ?? '', 'fr'))
+    .map(([key, { def, count }]) => ({
+      key,
+      count,
+      label: plural(count, def.words.one, def.words.other) + (def.topic ? def.suffix(def.topic) : ''),
+    }));
 }
 
 /** « Enquête terminée », « Planteur créé », « Séance modifiée »… */
@@ -78,8 +117,8 @@ export function groupOutboxRows(
     created_at: string;
     last_error: string | null;
   }>
-): Array<Omit<PendingRecord, 'name' | 'status'>> {
-  const byKey = new Map<string, Omit<PendingRecord, 'name' | 'status'>>();
+): Array<Omit<PendingRecord, 'name' | 'status' | 'topic'>> {
+  const byKey = new Map<string, Omit<PendingRecord, 'name' | 'status' | 'topic'>>();
   for (const row of rows) {
     const key = `${row.entity_type}:${row.entity_id}`;
     const hit = byKey.get(key);

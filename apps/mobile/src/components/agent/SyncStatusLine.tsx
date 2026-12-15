@@ -11,6 +11,7 @@ import {
 import { Icon } from 'react-native-paper';
 import { colors, radius, spacing, typography } from '../../theme';
 import { haptics } from '../../utils/haptics';
+import { plural } from '../../utils/format';
 
 export type SyncLineState = 'synced' | 'pending' | 'offline' | 'syncing' | 'error';
 
@@ -22,6 +23,11 @@ export interface SyncStatusLineProps {
   testID?: string;
 }
 
+/** « 1 élément à soumettre », « 24 éléments à soumettre ». */
+function toSubmit(count: number): string {
+  return `${plural(count, 'élément')} à soumettre`;
+}
+
 function resolveCopy(state: SyncLineState, pendingCount?: number) {
   switch (state) {
     case 'offline':
@@ -31,7 +37,7 @@ function resolveCopy(state: SyncLineState, pendingCount?: number) {
         bg: colors.surface2,
         text:
           pendingCount && pendingCount > 0
-            ? `Hors connexion · ${pendingCount} visite${pendingCount > 1 ? 's' : ''} à envoyer`
+            ? `Hors connexion · ${toSubmit(pendingCount)}`
             : 'Hors connexion',
       };
     case 'error':
@@ -53,7 +59,7 @@ function resolveCopy(state: SyncLineState, pendingCount?: number) {
         icon: 'cloud-upload-outline' as const,
         color: colors.attention,
         bg: colors.ambreClair,
-        text: `${pendingCount ?? 0} visite${(pendingCount ?? 0) > 1 ? 's' : ''} à envoyer`,
+        text: toSubmit(pendingCount ?? 0),
       };
     case 'synced':
     default:

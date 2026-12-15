@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   AppScreen,
@@ -18,6 +19,7 @@ import {
   SemanticIcon,
   TrainingStatusChip,
   SessionStatusChip,
+  ReadOnlySiteBanner,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -51,6 +53,7 @@ export default function FormationDetailScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
 
   const [formation, setFormation] = useState<FormationRow | null>(null);
+  const canAct = useCanActOnSite(siteId || formation?.site_id);
   const [seances, setSeances] = useState<SeanceRow[]>([]);
   const [lieu, setLieu] = useState('');
   /** The session's cooperative, detected from the cooperative opened on the site screen. */
@@ -122,6 +125,8 @@ export default function FormationDetailScreen() {
 
   const coopLabel = (c: SiteCooperativeListItem) => (c.code ? `${c.code} — ${c.name}` : c.name);
   const seanceCoop = cooperatives.find((c) => c.id === seanceCoopId) ?? null;
+  /** Once a training has its cooperative, it keeps it: every session gathers that cooperative's planters. */
+  const coopLocked = Boolean(formation?.site_cooperative_id) && seanceCoop?.id === formation?.site_cooperative_id;
 
   const onAddSeance = async () => {
     if (!formationId) return;
@@ -131,7 +136,7 @@ export default function FormationDetailScreen() {
     }
     try {
       // The training keeps its cooperative: older trainings get it with their first new session.
-      if (formation && seanceCoop && formation.site_cooperative_id !== seanceCoop.id) {
+      if (formation && seanceCoop && !formation.site_cooperative_id) {
         await updateFormation(accountId, formationId, {
           title: formation.title,
           theme: formation.theme,
@@ -166,7 +171,7 @@ export default function FormationDetailScreen() {
         subtitle="Programme et séances"
         onBack={goBack}
         rightActions={
-          formation && formation.status !== 'cancelled' ? (
+          formation && formation.status !== 'cancelled' && canAct ? (
             <Pressable
               onPress={() => {
                 haptics.selection();
@@ -181,6 +186,7 @@ export default function FormationDetailScreen() {
         }
       />
       <View style={styles.body}>
+        {!canAct ? <ReadOnlySiteBanner /> : null}
         {demoEnabled ? <DemoModeBanner /> : null}
         {loading ? (
           <ActivityIndicator color={colors.vert} />
@@ -252,14 +258,14 @@ export default function FormationDetailScreen() {
                 onChangeText={setLieu}
                 placeholderTextColor={colors.horsLigne}
               />
-            ) : seanceCoop && !choosingCoop ? (
+            ) : seanceCoop && (!choosingCoop || coopLocked) ? (
               <View style={styles.coopCard}>
                 <SemanticIcon name="home" size={20} color={colors.vert} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.coopKicker}>Coopérative de la formation</Text>
                   <Text style={styles.coopName}>{coopLabel(seanceCoop)}</Text>
                 </View>
-                {cooperatives.length > 1 ? (
+                {cooperatives.length > 1 && !coopLocked ? (
                   <Pressable onPress={() => setChoosingCoop(true)} hitSlop={8} accessibilityRole="button">
                     <Text style={styles.coopChange}>Changer</Text>
                   </Pressable>
@@ -285,7 +291,7 @@ export default function FormationDetailScreen() {
                 ))}
               </View>
             )}
-            <PrimaryButton title="Créer une séance" onPress={onAddSeance} />
+            {canAct ? <PrimaryButton title="Créer une séance" onPress={onAddSeance} /> : null}
 
             <Text style={[styles.section, { marginTop: spacing.l }]}>Séances</Text>
             <FlatList

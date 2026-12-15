@@ -7,7 +7,9 @@ import {
   Alert,
   ActivityIndicator,
   Pressable,
+  Image,
 } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -17,9 +19,9 @@ import {
   PrimaryButton,
   SecondaryButton,
   SemanticIcon,
-  MappingStatusChip,
   SessionStatusChip,
   TertiaryButton,
+  ReadOnlySiteBanner,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -30,6 +32,7 @@ import {
   getPlanteurById,
   getPlanteurDependencies,
   listMapFeatures,
+  listSiteMapPlots,
   listParcellesForPlanteur,
   saveMapFeature,
   type ParcelleListItem,
@@ -40,7 +43,8 @@ import { consentResumeStep } from '../../src/data/repositories/surveyConsentsRep
 import type { ConsentStep } from '../../src/survey/consentPolicy';
 import { haptics } from '../../src/utils/haptics';
 import { mappingStatusLabel } from '../../src/mapping/labels';
-import type { MapFeature } from '../../src/mapping/mapFeatures';
+import { mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
+import { ParcelMap, type MapPlot } from '../../src/components/mapping/ParcelMap';
 import { formatPlantationPosition, type PlantationPosition } from '../../src/mapping/plantationPosition';
 import { takeCurrentPosition } from '../../src/mapping/takeCurrentPosition';
 import { WeakPositionSheet } from '../../src/components/mapping/WeakPositionSheet';
@@ -56,6 +60,7 @@ import {
 import { SURVEY_HUBS } from '../../src/survey/surveyHubCategories';
 import { planterTasks, type PlanterTask, type TaskState } from '../../src/survey/planterTasks';
 import { listTrainingsForPlanteur, type PlanterTraining } from '../../src/data/repositories/formationsRepository';
+import { getPlanterPhotoUri } from '../../src/data/repositories/planterSignatureRepository';
 import { decimalFr, formatHectares, plural, statusLabel } from '../../src/utils/format';
 
 const HUB_ORDER: string[] = SURVEY_HUBS.map((h) => h.id);
@@ -80,6 +85,8 @@ export default function PlanteurDetailScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
 
   const [planteur, setPlanteur] = useState<PlanteurDetail | null>(null);
+  /** Agents read every site but act only on their own: elsewhere the page is read-only. */
+  const canAct = useCanActOnSite(planteur?.siteId);
   const [parcelles, setParcelles] = useState<ParcelleListItem[]>([]);
   const [trainings, setTrainings] = useState<PlanterTraining[]>([]);
   const [features, setFeatures] = useState<MapFeature[]>([]);
@@ -93,6 +100,11 @@ export default function PlanteurDetailScreen() {
     []
   );
 
+  /** Photo taken when the planter was registered. */
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  /** The planter's mapped plots, shown together on one map. */
+  const [mapPlots, setMapPlots] = useState<MapPlot[]>([]);
+  const [touchingMap, setTouchingMap] = useState(false);
   const load = useCallback(async () => {
     if (!planteurId) return;
     setLoading(true);
@@ -101,9 +113,16 @@ export default function PlanteurDetailScreen() {
       setPlanteur(p);
       setParcelles(await listParcellesForPlanteur(accountId, planteurId));
       setTrainings(await listTrainingsForPlanteur(planteurId).catch(() => []));
+      setPhotoUri(await getPlanterPhotoUri(planteurId).catch(() => null));
       setFeatures(await listMapFeatures({ planteurId }).catch(() => []));
       setConsentStep((await consentResumeStep(accountId, planteurId)).step);
       if (p) {
+        const sitePlots = await listSiteMapPlots(p.siteId).catch(() => []);
+        setMapPlots(
+          sitePlots
+            .filter((x) => x.planteurId === planteurId && x.feature)
+            .map((x) => ({ id: x.id, label: x.name || x.code, mappingStatus: x.mappingStatus, feature: x.feature! }))
+        );
         const [items, consents] = await Promise.all([
           loadProducerSurveys(accountId, p.siteId, planteurId).catch(() => [] as ProducerSurveyItem[]),
           listConsentRows(accountId, planteurId).catch(() => []),
@@ -203,6 +222,14 @@ export default function PlanteurDetailScreen() {
       void takeHouseholdPosition();
       return;
     }
+    if (!isAdmin) {
+      // A saved GPS point is final for the agent; only the administrator can record it again.
+      Alert.alert(
+        'Emplacement du ménage',
+        'Position déjà enregistrée. Elle ne peut plus être reprise : seul l’administrateur peut la modifier.'
+      );
+      return;
+    }
     Alert.alert('Emplacement du ménage', 'Vous êtes au ménage ? La nouvelle position remplacera l’ancienne.', [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Récupérer point GPS', onPress: () => void takeHouseholdPosition() },
@@ -265,7 +292,7 @@ export default function PlanteurDetailScreen() {
           ) : null
         }
       />
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={styles.body} scrollEnabled={!touchingMap}>
         {demoEnabled ? <DemoModeBanner /> : null}
         {loading ? (
           <ActivityIndicator color={colors.vert} />
@@ -277,7 +304,27 @@ export default function PlanteurDetailScreen() {
           />
         ) : (
           <>
+            {!canAct ? <ReadOnlySiteBanner /> : null}
             <View style={styles.card}>
+              <View style={styles.profileRow}>
+                {photoUri ? (
+                  <Image
+                    source={{ uri: photoUri }}
+                    style={styles.profilePhoto}
+                    accessibilityLabel={`Photo de ${planteur.prenoms} ${planteur.nom}`}
+                  />
+                ) : (
+                  <View style={[styles.profilePhoto, styles.profilePlaceholder]}>
+                    <SemanticIcon name="producer" size={36} color={colors.texteSecondaire} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.profileLabel}>Photo de profil</Text>
+                  <Text style={styles.meta}>
+                    {photoUri ? 'Prise à l’enregistrement du planteur' : 'Pas de photo sur ce téléphone'}
+                  </Text>
+                </View>
+              </View>
               <Text style={styles.meta}>
                 {t('producerHub.phone')} : {planteur.telephone || '—'}
               </Text>
@@ -314,6 +361,8 @@ export default function PlanteurDetailScreen() {
               });
               const openTask = (task: PlanterTask) => {
                 if (!planteur) return;
+                if (task.state === 'done' && !isAdmin) return;
+                if (!canAct) return;
                 haptics.selection();
                 if (task.kind === 'consent') {
                   router.push({
@@ -376,8 +425,13 @@ export default function PlanteurDetailScreen() {
                   </View>
                   {tasks.map((task) => {
                     const busy = task.kind === 'household' && locatingHome;
+                    // A ticked task is finished: the agent can no longer open it (the administrator still can).
                     const disabled =
-                      planteur.status !== 'active' || busy || (task.kind === 'survey' && task.state === 'declined');
+                      planteur.status !== 'active' ||
+                      busy ||
+                      (task.kind === 'survey' && task.state === 'declined') ||
+                      (task.state === 'done' && !isAdmin) ||
+                      !canAct;
                     return (
                       <Pressable
                         key={task.key}
@@ -438,43 +492,32 @@ export default function PlanteurDetailScreen() {
               );
             })()}
 
-            <View style={styles.card}>
-              <Text style={styles.section}>Parcelles et cartographie</Text>
-              {parcelles.length === 0 ? <Text style={styles.meta}>Aucune parcelle enregistrée.</Text> : null}
-              {parcelles.map((p) => (
-                <Pressable
-                  key={p.id}
-                  style={styles.listRow}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    haptics.selection();
-                    void nav.openParcelle({ planteurId: planteur.id, parcelleId: p.id, siteId: planteur.siteId });
-                  }}
-                >
-                  <SemanticIcon
-                    name="parcel"
-                    size={20}
-                    color={p.mappingStatus === 'not_started' ? colors.texteSecondaire : colors.vert}
+            {mapPlots.length > 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.section}>Carte des parcelles</Text>
+                <View style={styles.groupMap}>
+                  <ParcelMap
+                    height={240}
+                    plots={mapPlots}
+                    pois={features.map((f) => ({
+                      id: f.id,
+                      label: f.label || mapFeatureTypeInfo(f.featureType).label,
+                      color: mapFeatureTypeInfo(f.featureType).color,
+                      geometry: f.geometry,
+                    }))}
+                    onPlotPress={(id) =>
+                      void nav.openParcelle({ planteurId: planteur.id, parcelleId: id, siteId: planteur.siteId })
+                    }
+                    onTouchingChange={setTouchingMap}
+                    fitKey={mapPlots.map((m) => m.id).join(',')}
                   />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.taskTitle}>{p.name || p.code}</Text>
-                    {p.superficieDeclareeHa != null ? (
-                      <Text style={styles.meta}>{formatHectares(p.superficieDeclareeHa)}</Text>
-                    ) : null}
-                    <MappingStatusChip status={p.mappingStatus} style={styles.chip} />
-                  </View>
-                  <SemanticIcon name="next" size={18} color={colors.texteSecondaire} />
-                </Pressable>
-              ))}
-              {planteur.status === 'active' ? (
-                <TertiaryButton
-                  title="Ajouter une parcelle"
-                  icon="plus"
-                  onPress={() => void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId })}
-                  style={styles.tertiary}
-                />
-              ) : null}
-            </View>
+                  <Text style={styles.meta}>
+                    {plural(mapPlots.length, 'parcelle cartographiée', 'parcelles cartographiées')} sur{' '}
+                    {plural(parcelles.length, 'parcelle')}. Touchez une parcelle pour l’ouvrir.
+                  </Text>
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.card}>
               <Text style={styles.section}>Formations suivies</Text>
@@ -548,7 +591,12 @@ export default function PlanteurDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, marginBottom: spacing.s },
+  profilePhoto: { width: 96, height: 96, borderRadius: radius.full, backgroundColor: colors.surface2 },
+  profilePlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  profileLabel: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.texte },
   tertiary: { alignSelf: 'flex-start' },
+  groupMap: { gap: spacing.xs, marginBottom: spacing.s },
   chip: { marginTop: spacing.xs },
   listRow: {
     flexDirection: 'row',

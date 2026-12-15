@@ -15,12 +15,14 @@ import { OPTIONAL_QUESTIONS, withOptionalQuestions } from '../optionalQuestions'
  */
 export const CHILD_LABOUR_QUESTIONNAIRE_ID = 'protection-enfant-travail';
 /**
+ * Version 5: C11 is one question (« combien de fois peux-tu travailler en une semaine ? ») instead
+ * of the days and hours; G3 (read a sentence) and G5 (digits) are removed.
  * Version 4: only the longest period is asked (12 months; the 7-day and 2-week twins are gone);
  * C3 to C5, C12, C13, F1 and G2 are removed; C6 (hazardous work) and C10 (chores) are one
  * question; G1 and G5 show random letters / digits on the screen for the child to read.
  * Version 3: module E (well-being) removed; « Autre, précisez », details and module G are optional.
  */
-export const CHILD_LABOUR_VERSION = 4;
+export const CHILD_LABOUR_VERSION = 5;
 export const CHILD_LABOUR_TITLE = 'Travail des enfants';
 /** Members strictly under this age get a child block. */
 export const CHILD_MAX_AGE_EXCLUSIVE = 18;
@@ -108,16 +110,6 @@ const CHORES: Array<[string, string]> = [
   ['H', 'S’occuper d’une personne âgée ou malade'],
   ['I', 'Autres tâches ménagères'],
   ['J', 'Aucune de ces tâches'],
-];
-
-const DAYS: Array<[string, string]> = [
-  ['mon', 'Lundi'],
-  ['tue', 'Mardi'],
-  ['wed', 'Mercredi'],
-  ['thu', 'Jeudi'],
-  ['fri', 'Vendredi'],
-  ['sat', 'Samedi'],
-  ['sun', 'Dimanche'],
 ];
 
 const NO_ANSWER = 'ATTENTION : Ne pas lire les réponses à l’enfant.';
@@ -305,33 +297,21 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
       ),
     }),
     other(c, 'cl_work_12m_oth', work, 'MI', 'C6. Autres tâches ménagères. Précisez'),
-    q(c, 'cl_days_morning', 'multi_choice', 'C11. Au cours des 7 derniers jours, quels jours as-tu travaillé le MATIN ?', {
-      help: 'Enfant de moins de 10 ans : cochez les jours où l’enfant a travaillé le matin.',
-      enablement: all(worked, under10),
-      options: opts([...DAYS, ['none', 'Aucun jour le matin']], ['none']),
+    q(c, 'cl_work_times_week', 'integer', 'C11. Combien de fois peux-tu travailler en une semaine ?', {
+      help: 'Nombre de fois où l’enfant travaille dans une semaine habituelle (0 s’il ne travaille pas).',
+      enablement: worked,
+      config: { unit: 'fois par semaine' },
+      validationRules: [
+        {
+          id: 'V-times-week',
+          assertion: all(
+            { kind: 'greaterThanOrEqual', field: 'self', value: 0 },
+            { kind: 'lessThanOrEqual', field: 'self', value: 21 }
+          ),
+          message: 'ERREUR : Le nombre de fois doit être entre 0 et 21.',
+        },
+      ],
     }),
-    q(c, 'cl_days_afternoon', 'multi_choice', 'C11. Au cours des 7 derniers jours, quels jours as-tu travaillé l’APRÈS-MIDI ?', {
-      help: 'Enfant de moins de 10 ans : cochez les jours où l’enfant a travaillé l’après-midi.',
-      enablement: all(worked, under10),
-      options: opts([...DAYS, ['none', 'Aucun jour l’après-midi']], ['none']),
-    }),
-    ...DAYS.map(([code, day]) =>
-      q(c, `cl_hours_${code}`, 'integer', `C11. ${day} : combien d’heures as-tu travaillé ?`, {
-        help: 'Enfant de 10 ans ou plus : estimez le nombre d’heures travaillées ce jour-là (0 si pas de travail).',
-        enablement: all(worked, tenOrMore),
-        config: { unit: 'heures' },
-        validationRules: [
-          {
-            id: 'V-hours',
-            assertion: all(
-              { kind: 'greaterThanOrEqual', field: 'self', value: 0 },
-              { kind: 'lessThanOrEqual', field: 'self', value: 24 }
-            ),
-            message: 'ERREUR : Le nombre d’heures doit être entre 0 et 24.',
-          },
-        ],
-      })
-    ),
   ];
 
   // ── F. Blessures et douleurs ──
@@ -419,24 +399,13 @@ function buildChildLabourSnapshotBase(): QuestionnaireDefinitionSnapshot {
       config: { readingCard: 'letters' },
       options: scoreOf3('lettre(s) lue(s)'),
     }),
-    q(g, 'cl_read_sentence', 'single_choice', 'G3. Maintenant essayons une phrase, peux-tu lire ceci pour moi ?', {
-      help: `Montrez la carte PHRASE et demandez à l’enfant de la lire à haute voix. ${MINUTE}`,
-      enablement: oneOf('cl_read_letters', '1', '2', '3'),
-      options: passFail('L’enfant n’a pas pu lire la phrase', 'L’enfant a pu lire la phrase'),
-    }),
     q(g, 'cl_write_sentence', 'single_choice', 'G4. Essayons maintenant d’écrire une phrase. Peux-tu écrire la phrase suivante pour moi ?', {
       help: `Dictez une phrase simple, clairement, et répétez-la si nécessaire. Même avec des fautes d’orthographe, si l’enfant peut l’écrire, choisissez « a pu écrire ». ${MINUTE}`,
-      enablement: eq('cl_read_sentence', '1'),
+      enablement: oneOf('cl_read_letters', '1', '2', '3'),
       options: passFail('L’enfant n’a pas pu écrire la phrase', 'L’enfant a pu écrire la phrase'),
-    }),
-    q(g, 'cl_numbers', 'single_choice', 'G5. Maintenant, jouons avec des chiffres. Peux-tu me dire quels sont ces chiffres ?', {
-      help: `Montrez l’écran à l’enfant : 3 chiffres tirés au hasard s’affichent. Demandez-lui de dire chaque chiffre. ${MINUTE}`,
-      config: { readingCard: 'digits' },
-      options: scoreOf3('chiffre(s) reconnu(s)'),
     }),
     q(g, 'cl_addition', 'single_choice', 'G6. Regarde cette addition et dis-moi le résultat.', {
       help: `Montrez la carte ADDITION. ${MINUTE}`,
-      enablement: oneOf('cl_numbers', '1', '2', '3'),
       options: passFail('L’enfant n’a pas su faire l’addition', 'L’enfant a su faire l’addition'),
     }),
     q(g, 'cl_multiplication', 'single_choice', 'G7. Et maintenant, celle-là. Peux-tu me dire le résultat ?', {

@@ -19,6 +19,7 @@ import { useAuthStore } from '../../src/stores/useAuthStore';
 import {
   deleteMappingDraft,
   getMappingDraft,
+  getLatestGeometry,
   getParcelleById,
   listAttachmentsForEntity,
   listSiteMapPlots,
@@ -80,7 +81,8 @@ const MODES: Array<{ id: CaptureMode; label: string }> = [
 export default function ParcelleMappingScreen() {
   const router = useRouter();
   const { parcelleId } = useLocalSearchParams<{ parcelleId: string }>();
-  const { user, profile } = useAuthStore();
+  const { user, profile, userRole } = useAuthStore();
+  const isAdmin = (userRole || profile?.role) === 'ADMIN';
   const accountId = user?.id || profile?.id || 'local-account';
   const settings = useMappingSettings();
   const pointMinMs = settings.pointMinS * 1000;
@@ -205,6 +207,16 @@ export default function ParcelleMappingScreen() {
         try {
           const p = await getParcelleById(accountId, parcelleId);
           if (!alive) return;
+          // A plot already mapped is final for the agent: only the administrator can map it again.
+          if (p && !isAdmin && phaseRef.current === 'ready' && (await getLatestGeometry(p.id).catch(() => null))) {
+            if (!alive) return;
+            Alert.alert(
+              'Parcelle déjà cartographiée',
+              'Le relevé GPS est enregistré. Il ne peut plus être repris : seul l’administrateur peut le modifier.',
+              [{ text: 'OK', onPress: () => router.back() }]
+            );
+            return;
+          }
           setParcelle(p);
           if (p && phaseRef.current === 'ready') setMode(defaultCaptureMode(p.superficieDeclareeHa));
           if (p) {
@@ -673,7 +685,7 @@ export default function ParcelleMappingScreen() {
               pointAccuracyM: averaged?.accuracyM ?? null,
             }}
             current={livePosition}
-            crosshair={isContourMode(mode) && phase !== 'ready'}
+            crosshair={selectedVertex != null && isContourMode(mode) && phase !== 'ready'}
             onCenterChange={setCenter}
             onMapPress={onMapPress}
             selectedVertex={selectedVertex}
@@ -760,9 +772,8 @@ export default function ParcelleMappingScreen() {
               {phase === 'ready' ? (
                 <>
                   <Text style={styles.body}>
-                    Sur la carte, touchez chaque angle de la parcelle dans l’ordre, ou placez la croix
-                    au centre de la carte et touchez « Ajouter à la croix ». Le responsable de site vérifiera le
-                    tracé, qui n’a pas de précision GPS.
+                    Sur la carte, touchez chaque angle de la parcelle dans l’ordre. Le responsable de site
+                    vérifiera le tracé, qui n’a pas de précision GPS.
                   </Text>
                   <PrimaryButton title="Commencer le dessin" onPress={() => void startRecording()} />
                 </>
@@ -774,12 +785,6 @@ export default function ParcelleMappingScreen() {
                   {phase === 'recording' ? (
                     <>
                       <View style={styles.rowWrap}>
-                        <SecondaryButton
-                          title="Ajouter à la croix"
-                          onPress={() => center && addVertexAt(center)}
-                          disabled={!center}
-                          style={styles.flex}
-                        />
                         <SecondaryButton
                           title="Retirer le dernier"
                           onPress={() => {

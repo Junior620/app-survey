@@ -820,4 +820,13 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
       await tx.execAsync(`PRAGMA user_version = 17`);
     });
   }
+
+  if (version < 18) {
+    // Agents now read every site of the cooperative (and act only on their own): pull every table
+    // again from the start once, to receive the rows of the other sites.
+    await runTransaction(db, async (tx) => {
+      await tx.execAsync(`DELETE FROM meta WHERE key LIKE 'sync_cursor:%'`);
+      await tx.execAsync(`PRAGMA user_version = 18`);
+    });
+  }
 }

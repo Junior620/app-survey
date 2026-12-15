@@ -13,6 +13,8 @@ import type {
 } from './types';
 import { destinationForRole } from './roleHome';
 import { useAuthStore } from '../stores/useAuthStore';
+import { Alert } from 'react-native';
+import { canActOnSiteNow, NOT_ASSIGNED_MESSAGE } from '../data/siteAccess';
 import { hasValidAcceptedConsent } from '../data/repositories/surveyConsentsRepository';
 import { CONSENT_POLICY } from '../survey/consentPolicy';
 
@@ -69,7 +71,15 @@ export function useSmartNavigation() {
     navigateTab(listRoute);
   };
 
+  /** Agents act only on their assigned sites: elsewhere a new record is refused. */
+  const refuseOffSite = (siteId: string | null | undefined): boolean => {
+    if (canActOnSiteNow(siteId)) return false;
+    Alert.alert('Consultation seule', NOT_ASSIGNED_MESSAGE);
+    return true;
+  };
+
   const startSurvey = async (params: StartSurveyParams) => {
+    if (!params.responseId && refuseOffSite(params.siteId)) return;
     if (
       pathMatches(pathname, 'survey-run') &&
       params.responseId &&
@@ -170,6 +180,7 @@ export function useSmartNavigation() {
 
     async openPlanteurForm(params: OpenPlanteurFormParams) {
       const siteId = params.siteId ?? useSiteContext.getState().currentSiteId ?? undefined;
+      if (!params.planteurId && refuseOffSite(siteId)) return;
       await setCtx({
         kind: 'planteur',
         ids: { planteurId: params.planteurId, siteId },
@@ -195,6 +206,7 @@ export function useSmartNavigation() {
     },
 
     async openParcelle(params: OpenParcelleParams) {
+      if (!params.parcelleId && refuseOffSite(params.siteId)) return;
       await setCtx({
         kind: 'parcelle',
         ids: {

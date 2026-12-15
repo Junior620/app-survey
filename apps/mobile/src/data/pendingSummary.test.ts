@@ -15,18 +15,42 @@ const rec = (entityType: string, status: string | null = null, operation = 'crea
 });
 
 describe('rapport du travail en attente', () => {
-  it('counts each record once, by category, with French plurals', () => {
+  it('reads as a short day report, grouped by action and theme', () => {
     const report = summarizePending([
-      rec('survey_response', 'submitted'),
-      rec('survey_response', 'submitted'),
-      rec('survey_response', 'in_progress'),
-      rec('formation'),
       rec('planteur'),
+      rec('parcelle'),
+      rec('parcelle'),
+      rec('geometry_version'),
+      rec('geometry_version'),
+      rec('geometry_version'),
+      { ...rec('seance', 'closed', 'update'), topic: 'Taille' },
+      { ...rec('seance', 'closed'), topic: 'Taille' },
+      { ...rec('seance', 'closed'), topic: 'Compostage' },
+      { ...rec('survey_response', 'submitted'), topic: 'Enquête ménage' },
+      rec('survey_response', 'in_progress'),
+      rec('participation'),
+      rec('survey_consent'),
+      rec('attachment'),
       rec('unknown_thing'),
     ]);
     assert.deepEqual(
       report.map((c) => c.label),
-      ['2 enquêtes terminées', '1 enquête en cours', '1 formation', '1 planteur', '1 autre élément']
+      [
+        '1 planteur créé',
+        '2 parcelles ajoutées',
+        '3 cartographies effectuées',
+        '1 formation effectuée sur le thème « Compostage »',
+        '2 formations effectuées sur le thème « Taille »',
+        '1 enquête terminée : Enquête ménage',
+        '1 enquête en cours',
+      ]
+    );
+  });
+
+  it('tells a change apart from a creation', () => {
+    assert.deepEqual(
+      summarizePending([rec('planteur', null, 'update'), rec('map_feature')]).map((c) => c.label),
+      ['1 planteur modifié', '1 infrastructure ajoutée']
     );
   });
 

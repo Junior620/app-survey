@@ -10,6 +10,7 @@ import {
   Pressable,
   Image,
 } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -20,6 +21,7 @@ import {
   KeyboardAwareScrollView,
   SemanticIcon,
   IconNote,
+  ReadOnlySiteBanner,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -141,7 +143,9 @@ export default function SeanceDetailScreen() {
     ]);
   };
 
-  const closed = seance?.status === 'closed';
+  const canAct = useCanActOnSite(siteId);
+  /** Closed, or on a site the agent is not assigned to: attendance and photos are read-only. */
+  const closed = seance?.status === 'closed' || !canAct;
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -240,7 +244,7 @@ export default function SeanceDetailScreen() {
         subtitle="Présences et photos"
         onBack={goBack}
         rightActions={
-          seance && seance.status !== 'closed' ? (
+          seance && seance.status !== 'closed' && canAct ? (
             <Pressable
               onPress={() => {
                 haptics.selection();
@@ -288,7 +292,11 @@ export default function SeanceDetailScreen() {
                 {plural(summary.present, 'planteur présent', 'planteurs présents')} sur {summary.present + candidates.length}
               </Text>
               <Text style={styles.hint}>
-                {closed ? 'Séance clôturée.' : 'Touchez un planteur pour le marquer présent.'}
+                {seance?.status === 'closed'
+                  ? 'Séance clôturée.'
+                  : canAct
+                    ? 'Touchez un planteur pour le marquer présent.'
+                    : 'Consultation seule.'}
               </Text>
               {seance?.lieu ? <Text style={styles.hint}>Lieu : {seance.lieu}</Text> : null}
               {seance?.starts_at ? (
@@ -399,7 +407,9 @@ export default function SeanceDetailScreen() {
               </View>
             ))}
 
-            {seance?.status !== 'closed' ? (
+            {!canAct ? (
+              <ReadOnlySiteBanner />
+            ) : seance?.status !== 'closed' ? (
               <PrimaryButton title="Enregistrer la formation" onPress={onClose} />
             ) : (
               <IconNote icon="check" tone="success" text="Formation enregistrée." />

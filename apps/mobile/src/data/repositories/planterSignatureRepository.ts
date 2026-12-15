@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase } from '../db';
-import { saveAttachmentFromUri } from './attachmentsRepository';
+import { absolutePathFor, saveAttachmentFromUri } from './attachmentsRepository';
 
 /**
  * The planter signs and is photographed once, when registered. Both are attachments of the
@@ -17,6 +17,20 @@ export async function hasPlanterPhoto(planteurId: string): Promise<boolean> {
     [PLANTER_PHOTO_ENTITY, planteurId]
   );
   return (row?.n ?? 0) > 0;
+}
+
+/** The planter's photo taken at registration (latest one), as a local file URI, or null. */
+export async function getPlanterPhotoUri(planteurId: string): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ relative_path: string | null }>(
+    `SELECT relative_path FROM attachments WHERE entity_type = ? AND entity_id = ?
+     ORDER BY added_at DESC LIMIT 1`,
+    [PLANTER_PHOTO_ENTITY, planteurId]
+  );
+  if (!row?.relative_path) return null;
+  const uri = absolutePathFor(row.relative_path);
+  const info = await FileSystem.getInfoAsync(uri).catch(() => null);
+  return info?.exists ? uri : null;
 }
 
 export async function savePlanterPhoto(accountId: string, planteurId: string, uri: string): Promise<void> {

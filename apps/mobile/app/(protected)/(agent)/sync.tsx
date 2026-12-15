@@ -28,16 +28,6 @@ import {
   resolveCooperativeId,
 } from '../../../src/data/syncService';
 
-/** « 14:05 » today, « lun. 13 déc. · 16:40 » before. */
-function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const time = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const today = new Date();
-  if (d.toDateString() === today.toDateString()) return `Aujourd’hui · ${time}`;
-  return `${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${time}`;
-}
-
 export default function AgentSyncScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -48,6 +38,7 @@ export default function AgentSyncScreen() {
   const hasSession = !!user;
   const [work, setWork] = useState<PendingRecord[]>([]);
   const report = useMemo(() => summarizePending(work), [work]);
+  const refused = useMemo(() => work.filter((it) => it.lastError), [work]);
   const byHand = sendsOnlyByHand();
   const [pushing, setPushing] = useState(false);
 
@@ -103,7 +94,7 @@ export default function AgentSyncScreen() {
     }
     Alert.alert(
       'Envoyer au serveur ?',
-      `${report.map((c) => `• ${c.label}`).join('\n')}\n\nUne fois envoyé, ce travail est visible par le responsable.`,
+      `${(report.length ? report.map((c) => `• ${c.label}`) : [`• ${plural(work.length, 'élément')} à soumettre`]).join('\n')}\n\nUne fois envoyé, ce travail est visible par le responsable.`,
       [
         { text: 'Vérifier encore', style: 'cancel' },
         { text: 'Envoyer', onPress: () => void sendNow() },
@@ -182,41 +173,32 @@ export default function AgentSyncScreen() {
           />
         ) : null}
 
-        <Text style={styles.section}>Rapport du travail à envoyer</Text>
-        {report.length === 0 ? (
+        <Text style={styles.section}>Travail à envoyer</Text>
+        {work.length === 0 ? (
           <Text style={styles.empty}>Rien en attente : tout votre travail est déjà sur le serveur.</Text>
         ) : (
-          <View style={styles.reportGrid}>
-            {report.map((c) => (
-              <View key={c.key} style={styles.reportTile}>
-                <Text style={styles.reportValue}>{c.count}</Text>
-                <Text style={styles.reportLabel}>{c.label.replace(/^\d+\s/, '')}</Text>
+          <View style={styles.reportCard}>
+            {(report.length ? report : [{ key: 'all', label: plural(work.length, 'élément') + ' à soumettre' }]).map((c) => (
+              <View key={c.key} style={styles.reportLine}>
+                <SemanticIcon name="check" size={18} color={colors.vert} />
+                <Text style={styles.reportText}>{c.label}</Text>
               </View>
             ))}
           </View>
         )}
 
-        {work.length > 0 ? (
+        {refused.length > 0 ? (
           <>
-            <Text style={styles.section}>Vérifier avant l’envoi ({plural(work.length, 'élément')})</Text>
-            {work.map((it) => (
+            <Text style={styles.section}>Refusé par le serveur</Text>
+            {refused.map((it) => (
               <View key={`${it.entityType}:${it.entityId}`} style={styles.row}>
-                <SemanticIcon
-                  name={it.lastError ? 'warning' : 'pending'}
-                  size={18}
-                  color={it.lastError ? colors.erreur : colors.attention}
-                />
+                <SemanticIcon name="warning" size={18} color={colors.erreur} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{pendingTitle(it)}</Text>
-                  {it.name ? (
-                    <Text style={styles.rowName} numberOfLines={2}>
-                      {it.name}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.rowMeta}>
-                    {formatWhen(it.lastAt)}
-                    {it.lastError ? ` · Envoi refusé : ${it.lastError}` : ''}
+                  <Text style={styles.rowTitle}>
+                    {pendingTitle(it)}
+                    {it.name ? ` · ${it.name}` : ''}
                   </Text>
+                  <Text style={styles.rowMeta}>{it.lastError}</Text>
                 </View>
               </View>
             ))}
@@ -254,19 +236,16 @@ const styles = StyleSheet.create({
     color: colors.texteSecondaire,
   },
   conflictBtn: { marginBottom: spacing.m },
-  reportGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
-  reportTile: {
-    flexBasis: '47%',
-    flexGrow: 1,
+  reportCard: {
     backgroundColor: colors.blanc,
     borderRadius: radius.m,
     borderWidth: 1,
     borderColor: colors.bordure,
-    padding: spacing.sm,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.s,
   },
-  reportValue: { ...typography.presets.h2, color: colors.vert },
-  reportLabel: { ...typography.presets.bodySmall, color: colors.texte },
-  rowName: { ...typography.presets.bodySmall, color: colors.texte },
+  reportLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, paddingVertical: spacing.xs },
+  reportText: { ...typography.presets.bodyLarge, color: colors.texte, flex: 1 },
   section: {
     ...typography.presets.titleSmall,
     fontFamily: typography.fontFamily.bold,

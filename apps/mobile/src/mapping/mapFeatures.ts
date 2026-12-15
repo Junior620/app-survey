@@ -1,5 +1,5 @@
 /**
- * Infrastructures of the site (store, water point, school, health centre) and the planter's
+ * Infrastructures of the site (store, water point, school, health centre, cooperative) and the planter's
  * household, as GPS Waypoints “waypoints”. Pure functions (tested with node:test).
  */
 import type { LngLat } from './geometry';
@@ -10,6 +10,7 @@ export type MapFeatureType =
   | 'point_eau'
   | 'ecole'
   | 'centre_sante'
+  | 'cooperative'
   // No longer offered; kept so that older records still read and draw.
   | 'entree_plantation'
   | 'arbre_remarquable'
@@ -27,6 +28,7 @@ export const MAP_FEATURE_TYPES: MapFeatureTypeInfo[] = [
   { id: 'point_eau', label: 'Point d’eau', kind: 'point', color: '#2980B9' },
   { id: 'ecole', label: 'École', kind: 'point', color: '#C0392B' },
   { id: 'centre_sante', label: 'Centre de santé', kind: 'point', color: '#E91E63' },
+  { id: 'cooperative', label: 'Coopérative', kind: 'point', color: '#6D4C41' },
   { id: 'entree_plantation', label: 'Entrée de plantation', kind: 'point', color: '#16A085' },
   { id: 'arbre_remarquable', label: 'Arbre remarquable', kind: 'point', color: '#27AE60' },
   { id: 'piste', label: 'Piste ou chemin d’accès', kind: 'line', color: '#7F8C8D' },
@@ -34,7 +36,7 @@ export const MAP_FEATURE_TYPES: MapFeatureTypeInfo[] = [
 ];
 
 /** Infrastructures the agent records for the site, in the order shown. */
-export const INFRASTRUCTURE_TYPE_IDS: readonly MapFeatureType[] = ['point_eau', 'ecole', 'centre_sante', 'magasin'];
+export const INFRASTRUCTURE_TYPE_IDS: readonly MapFeatureType[] = ['point_eau', 'ecole', 'centre_sante', 'magasin', 'cooperative'];
 
 export const INFRASTRUCTURE_TYPES: MapFeatureTypeInfo[] = INFRASTRUCTURE_TYPE_IDS.map(
   (id) => MAP_FEATURE_TYPES.find((t) => t.id === id)!

@@ -223,7 +223,7 @@ export default function GeoCaptureScreen() {
             pointAccuracyM: kind === 'geopoint' ? vertices[0]?.accuracy ?? null : null,
           }}
           current={fix ? { position: [fix.longitude, fix.latitude], accuracy } : null}
-          crosshair
+          crosshair={selected != null}
           onCenterChange={setCenter}
           onMapPress={onMapPress}
           selectedVertex={selected}
@@ -247,10 +247,9 @@ export default function GeoCaptureScreen() {
             <>
               <Text style={styles.hint}>
                 Restez immobile, à découvert si possible, puis enregistrez votre position. Vous pouvez aussi
-                placer le point à la croix ou en touchant la carte.
+                placer le point en touchant la carte.
               </Text>
               <PrimaryButton title="Récupérer point GPS" onPress={addGpsVertex} disabled={!fix} />
-              <SecondaryButton title="Placer à la croix" onPress={() => addAt(center)} disabled={!center} />
             </>
           ) : (
             <>
@@ -272,10 +271,7 @@ export default function GeoCaptureScreen() {
                     : 'Enregistrer automatiquement en marchant'}
                 </Text>
               </Pressable>
-              <View style={styles.row}>
-                <SecondaryButton title="Ajouter ma position" onPress={addGpsVertex} disabled={!fix} style={styles.flex} />
-                <SecondaryButton title="Ajouter à la croix" onPress={() => addAt(center)} disabled={!center} style={styles.flex} />
-              </View>
+              <SecondaryButton title="Ajouter ma position" onPress={addGpsVertex} disabled={!fix} />
               <SecondaryButton
                 title="Retirer le dernier"
                 onPress={() => {

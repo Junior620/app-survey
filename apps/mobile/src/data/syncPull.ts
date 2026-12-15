@@ -1,4 +1,5 @@
 ﻿import { isRealSupabaseClient } from '@appsurvey/shared';
+import { saveAssignedSiteIds } from './siteAccess';
 import { parsePlantationPosition } from '../mapping/plantationPosition';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase, nowIso } from './db';
@@ -978,6 +979,16 @@ export async function pullRemoteChanges(
     downloadedAttachments: 0,
     errors: [],
   };
+
+  // Sites assigned to this account: it sees the whole cooperative but acts only on these.
+  try {
+    const { data: mine, error: mineErr } = await client.from('profile_sites').select('site_id').eq('profile_id', accountId);
+    if (!mineErr && mine) {
+      await saveAssignedSiteIds(accountId, (mine as Array<{ site_id: string }>).map((r) => String(r.site_id)));
+    }
+  } catch {
+    /* Kept from the last sync. */
+  }
 
   for (const table of PULL_MIRROR_TABLES) {
     if (!PULL_APPLIED_TABLES.has(table)) continue;

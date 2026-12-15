@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ANNUAL_EXPLOITATION_VERSION, ANNUAL_QUESTION_KEYS, buildAnnualExploitationSnapshot } from './exploitationAgricole';
 import { ANNUAL_INPUT_KEYS, ANNUAL_STRUCTURAL_KEYS } from './annualInputs';
 import { COCOA_QUESTION_KEYS } from './annualCommercialisation';
-import { PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
+import { PRACTICE_PHOTO_KEYS, PRACTICE_QUESTION_KEYS } from './annualAgriculturalPractices';
 import { HUNTING_QUESTION_KEYS } from './annualHunting';
 import { planAnnualVersionRows } from './annualPublishPlan';
 import { getInputUnitFactor } from './inputConversions';
@@ -81,7 +81,7 @@ describe('annual inputs and labour', () => {
     assert.equal(ANNUAL_INPUT_KEYS.length, 65);
     assert.equal(definition.versionNumber, ANNUAL_EXPLOITATION_VERSION);
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
-    assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + HUNTING_QUESTION_KEYS.length + ANNUAL_STRUCTURAL_KEYS.length);
+    assert.equal(keys.length, ANNUAL_QUESTION_KEYS.length + ANNUAL_INPUT_KEYS.length + COCOA_QUESTION_KEYS.length + PRACTICE_QUESTION_KEYS.length + PRACTICE_PHOTO_KEYS.length + HUNTING_QUESTION_KEYS.length + ANNUAL_STRUCTURAL_KEYS.length);
     for (const key of ANNUAL_INPUT_KEYS) assert.ok(keys.includes(key), key);
     for (const key of FORBIDDEN) assert.equal(keys.includes(key), false, key);
     assert.equal(keys.some((key) => key.startsWith('worker_days')), false);

@@ -197,6 +197,15 @@ describe('pratiques agricoles et agroforestières', () => {
     assert.equal(shown('pest_mgt_oth', tree), true);
   });
 
+  it('41 bis. photos des ravageurs et maladies (version 12)', () => {
+    const photos = findQuestion(definition, 'pests_photos');
+    assert.ok(photos);
+    assert.equal(photos!.type, 'multi_choice');
+    assert.deepEqual(photos!.options.map((o) => o.stableKey), ['SS', 'MI', 'PB', '000']);
+    assert.equal(photos!.options.find((o) => o.stableKey === '000')?.isExclusive, true);
+    assert.deepEqual(Object.keys(photos!.config.optionImages ?? {}), ['SS', 'MI', 'PB']);
+  });
+
   it('33-41 maladies, anciens 9888 et lignes distinctes', () => {
     const keys = walkQuestions(definition.sections).map((question) => question.stableKey);
     assert.equal(keys.includes('insect_count'), false);

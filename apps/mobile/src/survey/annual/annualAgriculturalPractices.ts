@@ -55,6 +55,9 @@ export const PRACTICE_QUESTION_KEYS = [
   'irrigation',
 ] as const;
 
+/** Added in version 12, after the frozen V4 snapshot: photo question on pests and diseases. */
+export const PRACTICE_PHOTO_KEYS = ['pests_photos'] as const;
+
 const UNKNOWN = 9888;
 const APPROX = 'ATTENTION : Insister pour avoir une approximation !';
 const APPROX_Z = 'ATTENTION : Insistez pour avoir une approximation !';
@@ -486,6 +489,22 @@ export function agriculturalPracticesSection(): SectionDefinition {
             ['005', 'Dieback'],
             ['999', 'Autre'],
           ]),
+        }),
+        q(farm, 'pests_photos', 'multi_choice', 'Parmi les photos suivantes, quels sont les ravageurs et maladies présents dans votre plantation ?', 41.5, {
+          help: 'Montrez les photos au planteur et cochez chaque problème qu’il reconnaît dans sa plantation.',
+          options: [
+            { stableKey: 'SS', label: 'Swollen shoot', sortOrder: 1 },
+            { stableKey: 'MI', label: 'Mirides (capsides)', sortOrder: 2 },
+            { stableKey: 'PB', label: 'Pourriture brune', sortOrder: 3 },
+            { stableKey: '000', label: 'Aucun de ces problèmes', sortOrder: 4, isExclusive: true },
+          ],
+          config: {
+            optionImages: {
+              SS: ['swollen_shoot_1', 'swollen_shoot_2'],
+              MI: ['mirides'],
+              PB: ['pourriture_brune_1', 'pourriture_brune_2'],
+            },
+          },
         }),
         q(farm, 'diseases_eff', 'single_choice', 'Le cacao a-t-il été affecté %refperiod% par des maladies de manière suffisamment grave pour en réduire sensiblement la quantité ?', 42, {
           enablement: containsAny('diseases', ['001', '002', '003', '004']),

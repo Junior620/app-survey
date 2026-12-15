@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AppHeader,
   AppScreen,
   FormTextField,
   IconNote,
+  ReadOnlySiteBanner,
   PrimaryButton,
   SecondaryButton,
 } from '../../src/components/common';
@@ -56,7 +58,9 @@ export default function MapFeatureFormScreen() {
   const isEdit = Boolean(params.featureId);
   /** Once saved, an infrastructure is locked for agents; only the administrator can change or delete it. */
   const isAdmin = (userRole || profile?.role) === 'ADMIN';
-  const locked = isEdit && !isAdmin;
+  const siteIdForAccess = params.siteId || currentSiteId || null;
+  const offSite = !useCanActOnSite(siteIdForAccess);
+  const locked = (isEdit && !isAdmin) || offSite;
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
@@ -272,7 +276,9 @@ export default function MapFeatureFormScreen() {
             )}
           </View>
 
-          {locked ? (
+          {offSite ? (
+            <ReadOnlySiteBanner />
+          ) : locked ? (
             <IconNote
               icon="check"
               tone="success"

@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActionMenu,
@@ -9,6 +10,7 @@ import {
   MenuButton,
   SemanticIcon,
   type ActionMenuItem,
+  ReadOnlySiteBanner,
 } from '../../src/components/common';
 import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
@@ -39,6 +41,7 @@ export default function CooperativePlanteursScreen() {
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const cooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const siteId = params.siteId || currentSiteId || '';
+  const canAct = useCanActOnSite(siteId);
 
   const [rows, setRows] = useState<PlanteurListItem[]>([]);
   const [query, setQuery] = useState('');
@@ -92,34 +95,9 @@ export default function CooperativePlanteursScreen() {
     {
       key: 'add-infra',
       label: 'Ajouter une infrastructure',
-      hint: 'Point d’eau, école, centre de santé, magasin…',
+      hint: 'Point d’eau, école, centre de santé, magasin, coopérative…',
       icon: 'building',
       onPress: () => router.push({ pathname: Routes.mapFeatureForm, params: { siteId } } as never),
-    },
-    {
-      key: 'mapping',
-      label: 'Parcelles et mapping',
-      icon: 'parcel',
-      onPress: () => void nav.openMapping(siteId, { origin: 'terrain' }),
-    },
-    {
-      key: 'list-training',
-      label: 'Voir les formations',
-      icon: 'calendar',
-      onPress: () =>
-        router.push({ pathname: Routes.formations, params: { siteId, ...(cooperativeId && cooperativeId !== NO_COOPERATIVE ? { cooperativeId } : {}) } } as never),
-    },
-    {
-      key: 'list-infra',
-      label: 'Voir les infrastructures',
-      icon: 'map',
-      onPress: () => router.push({ pathname: Routes.infrastructures, params: { siteId } } as never),
-    },
-    {
-      key: 'dashboard',
-      label: 'Tableau de bord du site',
-      icon: 'chart',
-      onPress: () => void nav.openSiteDashboard(siteId),
     },
   ];
 
@@ -129,10 +107,11 @@ export default function CooperativePlanteursScreen() {
         title={title || 'Planteurs'}
         subtitle={siteName ? `${siteName} · ${plural(rows.length, 'planteur')}` : plural(rows.length, 'planteur')}
         onBack={() => void goBack()}
-        rightActions={<MenuButton onPress={() => setMenuOpen(true)} label="Menu de la coopérative" />}
+        rightActions={canAct ? <MenuButton onPress={() => setMenuOpen(true)} label="Menu de la coopérative" /> : undefined}
       />
       <ActionMenu visible={menuOpen} title={title || 'Coopérative'} items={menuItems} onClose={() => setMenuOpen(false)} />
       <View style={styles.body}>
+        {!canAct ? <ReadOnlySiteBanner /> : null}
         <View style={styles.search}>
           <SemanticIcon name="search" size={18} color={colors.texteSecondaire} />
           <TextInput
@@ -154,9 +133,9 @@ export default function CooperativePlanteursScreen() {
               <EmptyState
                 semanticIcon="producer"
                 title="Aucun planteur"
-                description="Ajoutez le premier planteur de cette coopérative."
-                actionTitle="Ajouter un nouveau planteur"
-                onAction={newPlanter}
+                description={canAct ? 'Ajoutez le premier planteur de cette coopérative.' : 'Aucun planteur dans cette coopérative.'}
+                actionTitle={canAct ? 'Ajouter un nouveau planteur' : undefined}
+                onAction={canAct ? newPlanter : undefined}
               />
             }
             renderItem={({ item }) => (

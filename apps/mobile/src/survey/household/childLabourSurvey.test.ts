@@ -69,7 +69,11 @@ describe('travail des enfants', () => {
       assert.equal(findQuestion(child, key), null, key);
     }
     assert.equal(findQuestion(child, 'cl_read_letters')?.config.readingCard, 'letters');
-    assert.equal(findQuestion(child, 'cl_numbers')?.config.readingCard, 'digits');
+    // Version 5: C11 is one question; G3 and G5 are gone.
+    assert.ok(findQuestion(child, 'cl_work_times_week'));
+    for (const key of ['cl_days_morning', 'cl_days_afternoon', 'cl_hours_mon', 'cl_read_sentence', 'cl_numbers']) {
+      assert.equal(findQuestion(child, key), null, key);
+    }
     // A13 à A15 (prénom, sexe, âge) viennent du ménage : pas reposés.
     for (const key of ['age', 'sex', 'name']) assert.equal(findQuestion(child, key), null);
     const keys = new Set<string>();
@@ -139,12 +143,10 @@ describe('travail des enfants', () => {
     assert.equal(shown(tree, 'cl_noschool_why', awa, home), true);
 
     tree = applyAnswer(child, tree, awa, 'cl_work_12m', ['none']);
-    assert.equal(shown(tree, 'cl_hours_mon', awa, home), false);
+    assert.equal(shown(tree, 'cl_work_times_week', awa, home), false);
     assert.equal(shown(tree, 'cl_injury_times', awa, home), false);
     tree = applyAnswer(child, tree, awa, 'cl_work_12m', ['MA']);
-    // Awa a 12 ans : heures par jour, pas matin / après-midi.
-    assert.equal(shown(tree, 'cl_hours_mon', awa, home), true);
-    assert.equal(shown(tree, 'cl_days_morning', awa, home), false);
+    assert.equal(shown(tree, 'cl_work_times_week', awa, home), true);
     // Tâches ménagères seulement : pas de questions sur les blessures aux champs.
     assert.equal(shown(tree, 'cl_injury_times', awa, home), false);
     tree = applyAnswer(child, tree, awa, 'cl_work_12m', ['MA', 'HK']);
@@ -155,12 +157,12 @@ describe('travail des enfants', () => {
     tree = applyAnswer(child, tree, awa, 'cl_injury_times', '1');
     assert.equal(shown(tree, 'cl_injury_conseq', awa, home), true);
 
-    assert.equal(shown(tree, 'cl_read_sentence', awa, home), false);
+    assert.equal(shown(tree, 'cl_write_sentence', awa, home), false);
     tree = applyAnswer(child, tree, awa, 'cl_read_letters', '2');
-    assert.equal(shown(tree, 'cl_read_sentence', awa, home), true);
+    assert.equal(shown(tree, 'cl_write_sentence', awa, home), true);
     tree = applyAnswer(child, tree, awa, 'cl_read_letters', '0');
-    assert.equal(shown(tree, 'cl_read_sentence', awa, home), false);
-    assert.equal(shown(tree, 'cl_numbers', awa, home), true);
+    assert.equal(shown(tree, 'cl_write_sentence', awa, home), false);
+    assert.equal(shown(tree, 'cl_addition', awa, home), true);
   });
 
   it('aucune règle ne cite une question inconnue', () => {

@@ -9,6 +9,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   ActionMenu,
@@ -18,6 +19,7 @@ import {
   MenuButton,
   PrimaryButton,
   SemanticIcon,
+  ReadOnlySiteBanner,
 } from '../../src/components/common';
 import { Routes } from '../../src/navigation/routes';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -49,6 +51,7 @@ export default function SiteCooperativesScreen() {
   const setCurrentSiteId = useSiteContext((s) => s.setCurrentSiteId);
   const setCurrentCooperativeId = useSiteContext((s) => s.setCurrentCooperativeId);
   const siteId = params.siteId || currentSiteId || '';
+  const canAct = useCanActOnSite(siteId);
   const accountId = user?.id || profile?.id || 'local-account';
   const isAdmin = (userRole || profile?.role) === 'ADMIN';
 
@@ -66,7 +69,7 @@ export default function SiteCooperativesScreen() {
     {
       key: 'add-infra',
       label: 'Ajouter une infrastructure',
-      hint: 'Point d’eau, école, centre de santé, magasin…',
+      hint: 'Point d’eau, école, centre de santé, magasin, coopérative…',
       icon: 'building' as const,
       onPress: () => router.push({ pathname: Routes.mapFeatureForm, params: { siteId } } as never),
     },
@@ -242,7 +245,7 @@ export default function SiteCooperativesScreen() {
         title={siteName || 'Site'}
         subtitle="Coopératives du site"
         onBack={() => void goBack()}
-        rightActions={siteId ? <MenuButton onPress={() => setMenuOpen(true)} label="Menu du site" /> : undefined}
+        rightActions={siteId && canAct ? <MenuButton onPress={() => setMenuOpen(true)} label="Menu du site" /> : undefined}
       />
       <ActionMenu
         visible={menuOpen}
@@ -250,6 +253,11 @@ export default function SiteCooperativesScreen() {
         items={menuItems}
         onClose={() => setMenuOpen(false)}
       />
+      {!canAct ? (
+        <View style={{ paddingHorizontal: spacing.m, paddingTop: spacing.s }}>
+          <ReadOnlySiteBanner />
+        </View>
+      ) : null}
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
       ) : (

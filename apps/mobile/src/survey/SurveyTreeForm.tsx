@@ -6,8 +6,8 @@ import type {
 } from '@appsurvey/shared';
 import { resolveLocalized } from '@appsurvey/shared';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ChoiceCard, DropdownSelect, FormTextField, FormUnitField, QuestionCard } from '../components/common';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ChoiceCard, DropdownSelect, FormTextField, FormUnitField, QuestionCard, SemanticIcon } from '../components/common';
 
 /** Up to this many answers (Oui / Non) stay as buttons; longer lists open as a drop-down list. */
 const BUTTONS_UP_TO = 2;
@@ -38,6 +38,7 @@ import {
 import { PLANTER_ROW_ID, answeredInPlanterForm } from './household/planterRespondent';
 import { numberedLabel } from './questionNumbers';
 import { randomReadingItems, type ReadingCardKind } from './readingCard';
+import { SURVEY_IMAGES } from './surveyImages';
 
 type LinkedResponses = Array<{
   questionnaireId: string;
@@ -347,7 +348,16 @@ function QuestionBlock({
           onChange={(codes) => onChange(applyAnswer(definition, tree, path, question.stableKey, codes))}
         />
       ) : null}
-      {question.type === 'multi_choice' && !question.optionSource ? (
+      {question.type === 'multi_choice' && !question.optionSource && question.config?.optionImages ? (
+        <PhotoMultiSelect
+          question={question}
+          selected={Array.isArray(self) ? self.map(String) : []}
+          locale={locale}
+          readOnly={readOnly}
+          onChange={(codes) => onChange(applyAnswer(definition, tree, path, question.stableKey, codes))}
+        />
+      ) : null}
+      {question.type === 'multi_choice' && !question.optionSource && !question.config?.optionImages ? (
         <MultiSelect
           title={label}
           question={question}
@@ -630,6 +640,69 @@ function MultiSelect({
   );
 }
 
+/** Multi choice shown as photo cards: the respondent points at what they recognise. */
+function PhotoMultiSelect({
+  question,
+  selected,
+  onChange,
+  readOnly,
+  locale,
+}: {
+  question: QuestionDefinition;
+  selected: string[];
+  onChange: (codes: string[]) => void;
+  readOnly: boolean;
+  locale: 'fr' | 'en';
+}) {
+  const images = question.config?.optionImages ?? {};
+  const toggle = (code: string, exclusive: boolean) => {
+    if (readOnly) return;
+    if (selected.includes(code)) {
+      onChange(selected.filter((c) => c !== code));
+      return;
+    }
+    const exclusiveCodes = question.options.filter((o) => o.isExclusive).map((o) => o.stableKey);
+    onChange(exclusive ? [code] : [...selected.filter((c) => !exclusiveCodes.includes(c)), code]);
+  };
+  return (
+    <View style={styles.photoList}>
+      {question.options.map((option) => {
+        const code = option.stableKey;
+        const on = selected.includes(code);
+        const label = resolveLocalized(option.label, locale);
+        const pictures = (images[code] ?? []).map((name) => SURVEY_IMAGES[name]).filter(Boolean);
+        return (
+          <Pressable
+            key={code}
+            onPress={() => toggle(code, option.isExclusive === true)}
+            disabled={readOnly}
+            style={[styles.photoCard, on && styles.photoCardOn]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on, disabled: readOnly }}
+            accessibilityLabel={label}
+          >
+            {pictures.length ? (
+              <View style={styles.photoRow}>
+                {pictures.map((src, i) => (
+                  <Image key={i} source={src} style={styles.photo} resizeMode="cover" />
+                ))}
+              </View>
+            ) : null}
+            <View style={styles.photoLabelRow}>
+              <SemanticIcon
+                name={on ? 'checkboxOn' : 'checkboxOff'}
+                size={22}
+                color={on ? colors.vert : colors.texteSecondaire}
+              />
+              <Text style={[styles.photoLabel, on && styles.photoLabelOn]}>{label}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function LinkedMulti({
   question,
   definition,
@@ -861,5 +934,26 @@ const styles = StyleSheet.create({
   unknownOn: { backgroundColor: colors.vert, borderColor: colors.vert },
   unknownText: { ...typography.presets.bodyMedium, color: colors.texte, fontFamily: typography.fontFamily.bold },
   unknownTextOn: { color: colors.blanc },
+  photoList: { gap: spacing.sm },
+  photoCard: {
+    borderWidth: 2,
+    borderColor: colors.bordure,
+    borderRadius: radius.m,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  photoCardOn: { borderColor: colors.vert },
+  photoRow: { flexDirection: 'row', gap: 2 },
+  photo: { flex: 1, height: 150, backgroundColor: colors.surface2 },
+  photoLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    minHeight: 48,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.s,
+  },
+  photoLabel: { ...typography.presets.bodyLarge, color: colors.texte, flex: 1 },
+  photoLabelOn: { fontFamily: typography.fontFamily.bold, color: colors.vert },
   linkedEmpty: { ...typography.presets.bodySmall, color: colors.texteSecondaire },
 });

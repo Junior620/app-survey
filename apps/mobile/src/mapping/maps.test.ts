@@ -263,10 +263,10 @@ it('the satellite map gets roads and place names on top; the plan has no extra l
   assert.match(PLAN_BASEMAP.tiles![0]!, /World_Street_Map\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}/);
 });
 
-it('offers only water points, schools, health centres and stores as infrastructures', () => {
+it('offers water points, schools, health centres, stores and cooperatives as infrastructures', () => {
   assert.deepEqual(
     INFRASTRUCTURE_TYPES.map((t) => t.label),
-    ['Point d’eau', 'École', 'Centre de santé', 'Magasin / séchoir']
+    ['Point d’eau', 'École', 'Centre de santé', 'Magasin / séchoir', 'Coopérative']
   );
   assert.equal(isShownOnMap('maison'), true);
   assert.equal(isShownOnMap('centre_sante'), true);
