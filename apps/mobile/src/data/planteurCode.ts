@@ -40,3 +40,12 @@ export function nextParcelleIndex(existingNames: string[]): number {
   }
   return Math.max(max, existingNames.length);
 }
+
+/** 'M' / 'F' from the stored sex (« M », « Masculin », « Homme », « F », « Féminin », « Femme »…). */
+export function planterSexCode(value: unknown): 'M' | 'F' | null {
+  const v = String(value ?? '').trim().toUpperCase();
+  if (!v) return null;
+  if (v === 'M' || v.startsWith('MASC') || v.startsWith('HOM')) return 'M';
+  if (v === 'F' || v.startsWith('FEM') || v.startsWith('FÉM')) return 'F';
+  return null;
+}

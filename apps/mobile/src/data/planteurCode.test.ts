@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix } from './planteurCode';
+import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix, planterSexCode } from './planteurCode';
 
 test('the first planter of a site gets number 0001', () => {
   assert.equal(nextPlanteurCode('NKG', []), 'NKG-0001');
@@ -26,4 +26,15 @@ test('a new plot takes the next P-number of the planter', () => {
   assert.equal(parcelleName(nextParcelleIndex(['P1', 'P2'])), 'P3');
   assert.equal(parcelleName(nextParcelleIndex(['P1', 'P4'])), 'P5');
   assert.equal(parcelleName(nextParcelleIndex(['Cacao bas-fond', 'Champ route'])), 'P3');
+});
+
+test('sexe du planteur : Masculin / Féminin / Homme / Femme / M / F', () => {
+  assert.equal(planterSexCode('Masculin'), 'M');
+  assert.equal(planterSexCode('Feminin'), 'F');
+  assert.equal(planterSexCode('Féminin'), 'F');
+  assert.equal(planterSexCode('homme'), 'M');
+  assert.equal(planterSexCode('Femme'), 'F');
+  assert.equal(planterSexCode('F'), 'F');
+  assert.equal(planterSexCode(''), null);
+  assert.equal(planterSexCode(null), null);
 });

@@ -37,6 +37,7 @@ import {
   saveMapFeature,
   type ParcelleListItem,
   type PlanteurDetail,
+  planterSexLabel,
 } from '../../src/data';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { consentResumeStep } from '../../src/data/repositories/surveyConsentsRepository';
@@ -328,6 +329,7 @@ export default function PlanteurDetailScreen() {
               <Text style={styles.meta}>
                 {t('producerHub.phone')} : {planteur.telephone || '—'}
               </Text>
+              {planterSexLabel(planteur.sexe) ? <Text style={styles.meta}>Sexe : {planterSexLabel(planteur.sexe)}</Text> : null}
               {planteur.villageNom ? <Text style={styles.meta}>Village : {planteur.villageNom}</Text> : null}
               {planteur.anneeNaissance ? (
                 <Text style={styles.meta}>Année de naissance : {planteur.anneeNaissance}</Text>

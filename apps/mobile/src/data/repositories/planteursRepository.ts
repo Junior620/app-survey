@@ -24,9 +24,20 @@ export type PlanteurCreateInput = {
   anneeNaissance?: number | null;
   /** Village typed by the agent. */
   villageNom?: string | null;
+  /** Sex: 'M' (homme) or 'F' (femme). */
+  sexe?: PlanterSex | null;
   /** National identity card (CNI) number, optional. */
   idDocumentNumber?: string | null;
 };
+
+export type PlanterSex = 'M' | 'F';
+
+/** « Homme » / « Femme » shown for the stored sex code. */
+export function planterSexLabel(sexe: string | null | undefined): string | null {
+  if (sexe === 'M') return 'Homme';
+  if (sexe === 'F') return 'Femme';
+  return null;
+}
 
 export type PlanteurListItem = {
   id: string;
@@ -49,6 +60,7 @@ export type PlanteurDetail = PlanteurListItem & {
   niveauScolarite: string | null;
   anneeNaissance: number | null;
   villageNom: string | null;
+  sexe: PlanterSex | null;
   createdAt: string;
   updatedAt: string;
   revision: number;
@@ -92,6 +104,7 @@ type PlanteurDbRow = {
   niveau_scolarite?: string | null;
   annee_naissance?: number | null;
   village_nom?: string | null;
+  sexe?: string | null;
 };
 
 type ParcelleDbRow = {
@@ -136,6 +149,7 @@ function mapPlanteur(row: PlanteurDbRow): PlanteurDetail {
     niveauScolarite: row.niveau_scolarite ?? null,
     anneeNaissance: row.annee_naissance ?? null,
     villageNom: row.village_nom ?? null,
+    sexe: row.sexe === 'M' || row.sexe === 'F' ? row.sexe : null,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -271,6 +285,7 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
     niveauScolarite: input.niveauScolarite ?? null,
     anneeNaissance: input.anneeNaissance ?? null,
     villageNom: cleanText(input.villageNom),
+    sexe: input.sexe ?? null,
     idDocumentType: cleanText(input.idDocumentNumber) ? 'CNI' : null,
     idDocumentNumber: cleanText(input.idDocumentNumber),
     status: 'active' as const,
@@ -285,9 +300,9 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
           cooperative_id, site_cooperative_id, id_document_type, id_document_number,
-          id_document_availability, age, niveau_scolarite, annee_naissance, village_nom,
+          id_document_availability, age, niveau_scolarite, annee_naissance, village_nom, sexe,
           status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 1)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 1)`,
         [
           id,
           accountId,
@@ -306,6 +321,7 @@ export async function createPlanteur(accountId: string, input: PlanteurCreateInp
           payload.niveauScolarite,
           payload.anneeNaissance,
           payload.villageNom,
+          payload.sexe,
           ts,
           ts,
         ]
@@ -339,6 +355,7 @@ export async function updatePlanteur(
     niveauScolarite?: string | null;
     anneeNaissance?: number | null;
     villageNom?: string | null;
+    sexe?: PlanterSex | null;
     idDocumentNumber?: string | null;
   }
 ): Promise<PlanteurDetail> {
@@ -363,6 +380,8 @@ export async function updatePlanteur(
       const idAvail = cni ? 'provided' : input.idDocumentAvailability ?? row.id_document_availability;
       const anneeNaissance = input.anneeNaissance === undefined ? row.annee_naissance ?? null : input.anneeNaissance;
       const villageNom = input.villageNom === undefined ? row.village_nom ?? null : cleanText(input.villageNom);
+      const stored = row.sexe === 'M' || row.sexe === 'F' ? row.sexe : null;
+      const sexe = input.sexe === undefined ? stored : input.sexe;
       const siteCoop =
         input.siteCooperativeId === undefined ? row.site_cooperative_id ?? null : input.siteCooperativeId;
       const age = input.age === undefined ? row.age ?? null : input.age;
@@ -370,7 +389,7 @@ export async function updatePlanteur(
       await tx.runAsync(
         `UPDATE planteurs SET code = ?, nom = ?, prenoms = ?, telephone = ?, secteur_id = ?,
          site_cooperative_id = ?, id_document_availability = ?, age = ?, niveau_scolarite = ?,
-         id_document_type = ?, id_document_number = ?, annee_naissance = ?, village_nom = ?,
+         id_document_type = ?, id_document_number = ?, annee_naissance = ?, village_nom = ?, sexe = ?,
          updated_at = ?, revision = ?
          WHERE id = ?`,
         [
@@ -387,6 +406,7 @@ export async function updatePlanteur(
           cni,
           anneeNaissance,
           villageNom,
+          sexe,
           ts,
           revision,
           planteurId,
@@ -410,6 +430,7 @@ export async function updatePlanteur(
         niveauScolarite: niveau,
         anneeNaissance,
         villageNom,
+        sexe,
         status: 'active',
         createdAt: row.created_at,
         updatedAt: ts,

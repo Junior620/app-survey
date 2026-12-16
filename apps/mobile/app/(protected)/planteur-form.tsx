@@ -39,6 +39,8 @@ import {
   parcelleName as makeParcelleName,
   type SecteurListItem,
   type SiteCooperativeListItem,
+  planterSexLabel,
+  type PlanterSex,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
 import { PLANTER_EDUCATION_LEVELS } from '../../src/survey/household/planterRespondent';
@@ -92,6 +94,7 @@ export default function PlanteurFormScreen() {
   const [telephone, setTelephone] = useState('');
   const [cni, setCni] = useState('');
   const [birthYear, setBirthYear] = useState('');
+  const [sexe, setSexe] = useState<PlanterSex | null>(null);
   const [village, setVillage] = useState('');
   /** Asked here once; the household surveys reuse them for the planter. */
   const [age, setAge] = useState('');
@@ -130,6 +133,7 @@ export default function PlanteurFormScreen() {
       telephone,
       cni,
       birthYear,
+      sexe,
       village,
       age,
       niveau,
@@ -175,6 +179,7 @@ export default function PlanteurFormScreen() {
             setTelephone(p.telephone || '');
             setCni(p.idDocumentNumber || '');
             setBirthYear(p.anneeNaissance != null ? String(p.anneeNaissance) : '');
+            setSexe(p.sexe);
             setVillage(p.villageNom || '');
             setAge(p.age != null ? String(p.age) : '');
             setNiveau(p.niveauScolarite);
@@ -202,6 +207,7 @@ export default function PlanteurFormScreen() {
               telephone: p.telephone || '',
               cni: p.idDocumentNumber || '',
               birthYear: p.anneeNaissance != null ? String(p.anneeNaissance) : '',
+              sexe: p.sexe,
               village: p.villageNom || '',
               age: p.age != null ? String(p.age) : '',
               niveau: p.niveauScolarite,
@@ -254,6 +260,7 @@ export default function PlanteurFormScreen() {
               telephone: '',
               cni: '',
               birthYear: '',
+              sexe: null,
               village: '',
               age: '',
               niveau: null,
@@ -373,6 +380,7 @@ export default function PlanteurFormScreen() {
       idDocumentNumber: cni.trim() || null,
       anneeNaissance: parseBirthYear(birthYear),
       villageNom: village.trim() || null,
+      sexe,
     };
     setSaving(true);
     try {
@@ -505,6 +513,20 @@ export default function PlanteurFormScreen() {
               returnKeyType="next"
               autoComplete="given-name"
             />
+            <Text style={styles.label}>Sexe</Text>
+            <View style={styles.sexRow}>
+              {(['M', 'F'] as const).map((code) => (
+                <Pressable
+                  key={code}
+                  onPress={() => setSexe(code)}
+                  style={[styles.secteur, styles.sexChoice, sexe === code && styles.secteurOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: sexe === code }}
+                >
+                  <Text style={styles.secteurText}>{planterSexLabel(code)}</Text>
+                </Pressable>
+              ))}
+            </View>
             <FormTextField
               label="Année de naissance"
               value={birthYear}
@@ -701,6 +723,8 @@ const styles = StyleSheet.create({
     minHeight: 48,
     justifyContent: 'center',
   },
+  sexRow: { flexDirection: 'row', gap: spacing.s },
+  sexChoice: { flex: 1, alignItems: 'center' },
   secteurOn: {
     borderColor: colors.vert,
     backgroundColor: colors.vertClair,

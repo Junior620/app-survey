@@ -3,7 +3,7 @@ import type { AppDatabase } from './db';
 import { runTransaction } from './sqliteQueue';
 
 /** Schema migrations only — never seed sample data here. */
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 19;
 
 export async function runMigrations(db: AppDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -827,6 +827,17 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
     await runTransaction(db, async (tx) => {
       await tx.execAsync(`DELETE FROM meta WHERE key LIKE 'sync_cursor:%'`);
       await tx.execAsync(`PRAGMA user_version = 18`);
+    });
+  }
+
+  if (version < 19) {
+    // Sex of the planter (M / F), from the planter lists imported by the administrator.
+    await runTransaction(db, async (tx) => {
+      const cols = await tx.getAllAsync<{ name: string }>(`PRAGMA table_info(planteurs)`);
+      if (!cols.some((c) => c.name === 'sexe')) {
+        await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN sexe TEXT`);
+      }
+      await tx.execAsync(`PRAGMA user_version = 19`);
     });
   }
 }

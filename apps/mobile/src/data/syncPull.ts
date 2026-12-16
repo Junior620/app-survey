@@ -15,6 +15,7 @@ import {
 } from './syncConstants';
 import { getConflict, markConflictStatus, upsertOpenConflict } from './syncConflicts';
 import { parseCaptureMode, parseParcelFeature } from '../mapping/geometry';
+import { planterSexCode } from './planteurCode';
 
 /** Tables applied to local SQLite. Others keep their cursor at zero so a later version backfills them. */
 const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
@@ -36,6 +37,8 @@ const PULL_APPLIED_TABLES = new Set<PullMirrorTable>([
 ]);
 
 const PULL_PAGE_SIZE = 100;
+/** Safety limit of pages read per table and per synchronisation (100 × 100 rows). */
+const PULL_MAX_PAGES = 100;
 const START_CURSOR = '1970-01-01T00:00:00.000Z';
 
 function bind(v: unknown): string | number | null {
@@ -380,14 +383,15 @@ async function applyRemoteRow(
         `INSERT INTO planteurs (
           id, account_id, code, nom, prenoms, telephone, village_id, secteur_id, site_id,
           cooperative_id, site_cooperative_id, age, niveau_scolarite, annee_naissance, village_nom,
-          id_document_type, id_document_number, status, created_at, updated_at, revision
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          id_document_type, id_document_number, status, created_at, updated_at, revision, sexe
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           code = excluded.code,
           age = COALESCE(excluded.age, planteurs.age),
           niveau_scolarite = COALESCE(excluded.niveau_scolarite, planteurs.niveau_scolarite),
           annee_naissance = COALESCE(excluded.annee_naissance, planteurs.annee_naissance),
           village_nom = COALESCE(excluded.village_nom, planteurs.village_nom),
+          sexe = COALESCE(excluded.sexe, planteurs.sexe),
           id_document_type = COALESCE(excluded.id_document_type, planteurs.id_document_type),
           id_document_number = COALESCE(excluded.id_document_number, planteurs.id_document_number),
           telephone = COALESCE(excluded.telephone, planteurs.telephone),
@@ -421,6 +425,7 @@ async function applyRemoteRow(
           created,
           ts,
           remoteRev,
+          planterSexCode(payload.sexe ?? payload.sex ?? payload.genre),
         ]
       );
       return 'applied';
@@ -995,48 +1000,54 @@ export async function pullRemoteChanges(
     try {
       await retryPullFailures(table, accountId, result);
 
-      const cursor = await getCursor(cooperativeId, table);
-      const { data, error } = await client
-        .from(table)
-        .select('*')
-        .eq('cooperative_id', cooperativeId)
-        .or(
-          `updated_at.gt."${cursor.updatedAt}",and(updated_at.eq."${cursor.updatedAt}",id.gt."${cursor.id}")`
-        )
-        .order('updated_at', { ascending: true })
-        .order('id', { ascending: true })
-        .limit(PULL_PAGE_SIZE);
+      // Page after page until the table is read to the end, so a list imported at once
+      // (hundreds of planters) arrives in one synchronisation, not 100 rows per sync.
+      for (let page = 0; page < PULL_MAX_PAGES; page++) {
+        const cursor = await getCursor(cooperativeId, table);
+        const { data, error } = await client
+          .from(table)
+          .select('*')
+          .eq('cooperative_id', cooperativeId)
+          .or(
+            `updated_at.gt."${cursor.updatedAt}",and(updated_at.eq."${cursor.updatedAt}",id.gt."${cursor.id}")`
+          )
+          .order('updated_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(PULL_PAGE_SIZE);
 
-      if (error) {
-        // Server not migrated yet for a recent table: nothing to pull, not a sync error.
-        const missing =
-          error.code === 'PGRST205' || error.code === '42P01' || /does not exist|could not find the table/i.test(error.message);
-        if (!(missing && OPTIONAL_PULL_TABLES.has(table))) result.errors.push(`${table}: ${error.message}`);
-        continue;
-      }
-
-      const rows = (data ?? []) as Record<string, unknown>[];
-      for (const row of rows) {
-        try {
-          const outcome = await applyRemoteRow(table, row, accountId);
-          if (outcome === 'applied') result.applied += 1;
-          if (outcome === 'conflict') result.conflicts += 1;
-          if (table === 'attachments_meta' && outcome === 'applied') {
-            result.downloadedAttachments += 1;
-          }
-        } catch (rowErr) {
-          const message = rowErr instanceof Error ? rowErr.message : String(rowErr);
-          result.errors.push(`${table}: ${message}`);
-          // Kept aside and retried next sync, so one bad row does not stall the table.
-          await recordPullFailure(accountId, table, row, message);
+        if (error) {
+          // Server not migrated yet for a recent table: nothing to pull, not a sync error.
+          const missing =
+            error.code === 'PGRST205' || error.code === '42P01' || /does not exist|could not find the table/i.test(error.message);
+          if (!(missing && OPTIONAL_PULL_TABLES.has(table))) result.errors.push(`${table}: ${error.message}`);
+          break;
         }
-      }
-      const last = rows[rows.length - 1];
-      if (last) {
-        await setCursor(cooperativeId, table, {
-          updatedAt: String(last.updated_at ?? cursor.updatedAt),
-          id: String(last.id ?? ''),
-        });
+
+        const rows = (data ?? []) as Record<string, unknown>[];
+        for (const row of rows) {
+          try {
+            const outcome = await applyRemoteRow(table, row, accountId);
+            if (outcome === 'applied') result.applied += 1;
+            if (outcome === 'conflict') result.conflicts += 1;
+            if (table === 'attachments_meta' && outcome === 'applied') {
+              result.downloadedAttachments += 1;
+            }
+          } catch (rowErr) {
+            const message = rowErr instanceof Error ? rowErr.message : String(rowErr);
+            result.errors.push(`${table}: ${message}`);
+            // Kept aside and retried next sync, so one bad row does not stall the table.
+            await recordPullFailure(accountId, table, row, message);
+          }
+        }
+        const last = rows[rows.length - 1];
+        if (last) {
+          await setCursor(cooperativeId, table, {
+            updatedAt: String(last.updated_at ?? cursor.updatedAt),
+            id: String(last.id ?? ''),
+          });
+        }
+        // A short page is the end of the table.
+        if (rows.length < PULL_PAGE_SIZE) break;
       }
     } catch (e) {
       result.errors.push(
