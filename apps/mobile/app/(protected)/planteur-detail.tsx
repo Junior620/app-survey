@@ -450,6 +450,19 @@ export default function PlanteurDetailScreen() {
                       ),
                     })}
               </Text>
+              {parcelles.length === 0 && canAct ? (
+                <Pressable
+                  onPress={() => {
+                    haptics.selection();
+                    void nav.openParcelle({ planteurId: planteur.id, siteId: planteur.siteId });
+                  }}
+                  style={styles.addPhone}
+                  accessibilityRole="button"
+                >
+                  <SemanticIcon name="add" size={18} color={colors.vert} />
+                  <Text style={styles.addLink}>Ajouter une parcelle</Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {(() => {

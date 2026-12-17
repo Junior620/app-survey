@@ -420,16 +420,16 @@ export async function addParticipant(
   seanceId: string,
   planteurId: string,
   agentId: string = accountId
-): Promise<{ ok: true } | { ok: false; reason: 'duplicate' }> {
+): Promise<{ ok: true; participationId: string } | { ok: false; reason: 'duplicate'; participationId: string }> {
   const db = await getDatabase();
   const existing = await db.getFirstAsync<{ id: string; attendance: string }>(
     `SELECT id, attendance FROM participations WHERE seance_id = ? AND planteur_id = ?`,
     [seanceId, planteurId]
   );
   if (existing) {
-    if (existing.attendance === 'present') return { ok: false, reason: 'duplicate' };
+    if (existing.attendance === 'present') return { ok: false, reason: 'duplicate', participationId: existing.id };
     await setAttendance(accountId, existing.id, 'present', agentId);
-    return { ok: true };
+    return { ok: true, participationId: existing.id };
   }
 
   const id = newId();
@@ -453,7 +453,7 @@ export async function addParticipant(
     );
     await enqueueOutboxInTx(tx, accountId, 'participation', id, 'create', payload, 1);
   });
-  return { ok: true };
+  return { ok: true, participationId: id };
 }
 
 /** Undoes a selection made by mistake: the planter is no longer counted present. */

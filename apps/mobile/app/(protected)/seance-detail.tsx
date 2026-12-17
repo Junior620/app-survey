@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -34,13 +34,11 @@ import { useTranslation } from 'react-i18next';
 import {
   addParticipant,
   closeSeance,
-  getAttendanceSummary,
   getSeance,
   listParticipations,
   listPlanteursForSiteNotInSeance,
   removeParticipant,
   updateSeance,
-  type ParticipationRow,
   type SeanceRow,
 } from '../../src/data/repositories/formationsRepository';
 import {
@@ -57,6 +55,67 @@ import { plural } from '../../src/utils/format';
 /** Planters drawn at a time in the pointage list, more while scrolling. */
 const ROSTER_STEP = 40;
 
+type RosterRow = { planteurId: string; code: string; nom: string; prenoms: string };
+
+/**
+ * One planter of the pointage. Drawn again only when its own tick changes, so ticking one
+ * planter does not redraw the hundreds of others.
+ */
+const RosterItem = React.memo(function RosterItem({
+  row,
+  participationId,
+  closed,
+  onAdd,
+  onRemove,
+}: {
+  row: RosterRow;
+  participationId: string | null;
+  closed: boolean;
+  onAdd: (planteurId: string) => void;
+  onRemove: (planteurId: string, participationId: string) => void;
+}) {
+  const present = participationId != null;
+  return (
+    <View style={[styles.rosterRow, present && styles.rosterRowOn]}>
+      <Pressable
+        style={styles.rosterMain}
+        onPress={() => onAdd(row.planteurId)}
+        disabled={present || closed}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: present, disabled: closed }}
+        accessibilityLabel={`${row.prenoms} ${row.nom}, ${present ? 'présent' : 'pas encore pointé'}`}
+      >
+        <View style={[styles.tick, present && styles.tickOn]}>
+          {present ? <SemanticIcon name="check" size={18} color={colors.blanc} /> : null}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.partName} numberOfLines={2}>
+            {row.prenoms} {row.nom}
+          </Text>
+          <Text style={styles.meta}>
+            {row.code}
+            {present ? ' · Présent' : ''}
+          </Text>
+        </View>
+      </Pressable>
+      {present && !closed ? (
+        <Pressable
+          onPress={() => onRemove(row.planteurId, participationId)}
+          style={styles.undoBtn}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`Annuler la présence de ${row.prenoms} ${row.nom}`}
+        >
+          <SemanticIcon name="close" size={16} color={colors.texteSecondaire} />
+          <Text style={styles.undoText} numberOfLines={1}>
+            Annuler
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+});
+
 export default function SeanceDetailScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -71,18 +130,11 @@ export default function SeanceDetailScreen() {
   const canImportFromGallery = role === 'ADMIN';
 
   const [seance, setSeance] = useState<SeanceRow | null>(null);
-  const [participants, setParticipants] = useState<ParticipationRow[]>([]);
-  const [candidates, setCandidates] = useState<
-    { id: string; code: string; nom: string; prenoms: string }[]
-  >([]);
+  /** Every planter of the pointage, sorted once per load (not on each tick). */
+  const [roster, setRoster] = useState<RosterRow[]>([]);
+  /** Planter → their participation id when present ('pending' while it is being saved). */
+  const [presence, setPresence] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<AttachmentRow[]>([]);
-  const [summary, setSummary] = useState({
-    total: 0,
-    present: 0,
-    absent: 0,
-    excused: 0,
-    notMarked: 0,
-  });
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   /** True once the screen has been shown: later refreshes keep it on screen. */
@@ -97,19 +149,22 @@ export default function SeanceDetailScreen() {
     if (!loadedRef.current) setLoading(true);
     try {
       // Read together, then shown at once (no half-updated screen).
-      const [s, present, notYet, sum, pics] = await Promise.all([
+      const [s, present, notYet, pics] = await Promise.all([
         getSeance(accountId, seanceId),
         listParticipations(accountId, seanceId),
         listPlanteursForSiteNotInSeance(accountId, siteId, seanceId),
-        getAttendanceSummary(accountId, seanceId),
         listAttachmentsForEntity(accountId, 'seance', seanceId, role),
       ]);
       setSeance(s);
       setEditLieu(s?.lieu || '');
       setEditStartsAt(s?.starts_at || '');
-      setParticipants(sortByPlanterName(present));
-      setCandidates(sortByPlanterName(notYet));
-      setSummary(sum);
+      setRoster(
+        sortByPlanterName([
+          ...present.map((p) => ({ planteurId: p.planteur_id, code: p.code, nom: p.nom, prenoms: p.prenoms })),
+          ...notYet.map((c) => ({ planteurId: c.id, code: c.code, nom: c.nom, prenoms: c.prenoms })),
+        ])
+      );
+      setPresence(Object.fromEntries(present.map((p) => [p.planteur_id, p.id])));
       setPhotos(pics);
     } finally {
       loadedRef.current = true;
@@ -135,23 +190,21 @@ export default function SeanceDetailScreen() {
    */
   const [visibleCount, setVisibleCount] = useState(ROSTER_STEP);
   const [rosterFilter, setRosterFilter] = useState<'all' | 'present' | 'absent'>('all');
-  /** Planters being ticked or unticked: shown in their new state at once. */
-  const [pending, setPending] = useState<Record<string, 'add' | 'remove'>>({});
-  type RosterRow = { planteurId: string; code: string; nom: string; prenoms: string; participation: ParticipationRow | null };
-  const roster: RosterRow[] = sortByPlanterName([
-    ...participants.map((p) => ({ planteurId: p.planteur_id, code: p.code, nom: p.nom, prenoms: p.prenoms, participation: p })),
-    ...candidates.map((c) => ({ planteurId: c.id, code: c.code, nom: c.nom, prenoms: c.prenoms, participation: null })),
-  ]);
-  const isPresent = (row: RosterRow) =>
-    pending[row.planteurId] === 'add' ? true : pending[row.planteurId] === 'remove' ? false : row.participation != null;
+  /** Planters whose tick is being saved: a second touch waits. */
+  const busyRef = useRef<Set<string>>(new Set());
   const q = query.trim().toLowerCase();
-  const filteredRoster = roster.filter((row) => {
-    if (rosterFilter === 'present' && !isPresent(row)) return false;
-    if (rosterFilter === 'absent' && isPresent(row)) return false;
-    if (!q) return true;
-    return row.code.toLowerCase().includes(q) || row.nom.toLowerCase().includes(q) || row.prenoms.toLowerCase().includes(q);
-  });
-  const listed = closed ? filteredRoster.filter(isPresent) : filteredRoster;
+  const filteredRoster = useMemo(
+    () =>
+      roster.filter((row) => {
+        const present = presence[row.planteurId] != null;
+        if (rosterFilter === 'present' && !present) return false;
+        if (rosterFilter === 'absent' && present) return false;
+        if (!q) return true;
+        return row.code.toLowerCase().includes(q) || row.nom.toLowerCase().includes(q) || row.prenoms.toLowerCase().includes(q);
+      }),
+    [roster, presence, rosterFilter, q]
+  );
+  const listed = closed ? filteredRoster.filter((row) => presence[row.planteurId] != null) : filteredRoster;
   const rosterShown = listed.slice(0, visibleCount);
   /** Near the bottom of the screen: draw the next planters. */
   const onScrollRoster = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -160,45 +213,57 @@ export default function SeanceDetailScreen() {
       setVisibleCount((n) => n + ROSTER_STEP);
     }
   };
-  const presentCount = roster.filter(isPresent).length;
+  const presentCount = useMemo(() => roster.filter((row) => presence[row.planteurId] != null).length, [roster, presence]);
 
-  const clearPending = (planteurId: string) =>
-    setPending((prev) => {
+  const setPresent = (planteurId: string, participationId: string | null) =>
+    setPresence((prev) => {
       const next = { ...prev };
-      delete next[planteurId];
+      if (participationId) next[planteurId] = participationId;
+      else delete next[planteurId];
       return next;
     });
 
-  /** Pointage: touching a planter ticks them present. */
-  const onAdd = async (planteurId: string) => {
-    if (pending[planteurId]) return;
-    haptics.selection();
-    setPending((prev) => ({ ...prev, [planteurId]: 'add' }));
-    try {
-      await addParticipant(accountId, seanceId!, planteurId, agentId);
-      await load();
-    } catch (e: unknown) {
-      Alert.alert('Erreur', e instanceof Error ? e.message : 'Présence non enregistrée, réessayez.');
-    } finally {
-      clearPending(planteurId);
-    }
-  };
+  /**
+   * Pointage: the tick shows at once, then is saved. Only this planter changes: no reload
+   * of the whole list (that reload and re-sorting 900 names made each tick slow).
+   */
+  const onAdd = useCallback(
+    async (planteurId: string) => {
+      if (busyRef.current.has(planteurId) || !seanceId) return;
+      busyRef.current.add(planteurId);
+      haptics.selection();
+      setPresent(planteurId, 'pending');
+      try {
+        const res = await addParticipant(accountId, seanceId, planteurId, agentId);
+        setPresent(planteurId, res.participationId);
+      } catch (e: unknown) {
+        setPresent(planteurId, null);
+        Alert.alert('Erreur', e instanceof Error ? e.message : 'Présence non enregistrée, réessayez.');
+      } finally {
+        busyRef.current.delete(planteurId);
+      }
+    },
+    [accountId, agentId, seanceId]
+  );
 
   /** Takes back a tick put by mistake, without a confirmation window. */
-  const onRemove = async (row: { planteurId: string; participation: ParticipationRow | null }) => {
-    if (!row.participation || pending[row.planteurId]) return;
-    haptics.selection();
-    setPending((prev) => ({ ...prev, [row.planteurId]: 'remove' }));
-    try {
-      await removeParticipant(accountId, row.participation.id, agentId);
-      await load();
-    } catch (e: unknown) {
-      Alert.alert('Erreur', e instanceof Error ? e.message : 'Réessayez.');
-    } finally {
-      clearPending(row.planteurId);
-    }
-  };
-
+  const onRemove = useCallback(
+    async (planteurId: string, participationId: string) => {
+      if (busyRef.current.has(planteurId) || participationId === 'pending') return;
+      busyRef.current.add(planteurId);
+      haptics.selection();
+      setPresent(planteurId, null);
+      try {
+        await removeParticipant(accountId, participationId, agentId);
+      } catch (e: unknown) {
+        setPresent(planteurId, participationId);
+        Alert.alert('Erreur', e instanceof Error ? e.message : 'Réessayez.');
+      } finally {
+        busyRef.current.delete(planteurId);
+      }
+    },
+    [accountId, agentId]
+  );
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -347,7 +412,7 @@ export default function SeanceDetailScreen() {
             <View style={styles.summary}>
               <Text style={styles.summaryTitle}>Bilan</Text>
               <Text style={styles.summaryLine}>
-                {plural(summary.present, 'planteur présent', 'planteurs présents')} sur {summary.present + candidates.length}
+                {plural(presentCount, 'planteur présent', 'planteurs présents')} sur {roster.length}
               </Text>
               <Text style={styles.hint}>
                 {seance?.status === 'closed'
@@ -454,48 +519,16 @@ export default function SeanceDetailScreen() {
                 description={q ? `Aucun nom ni code ne contient « ${query.trim()} ».` : 'Touchez un planteur pour le cocher présent.'}
               />
             ) : (
-              rosterShown.map((row) => {
-                const present = isPresent(row);
-                const busy = pending[row.planteurId] != null;
-                return (
-                  <View key={row.planteurId} style={[styles.rosterRow, present && styles.rosterRowOn]}>
-                    <Pressable
-                      style={styles.rosterMain}
-                      onPress={() => (present || closed ? undefined : void onAdd(row.planteurId))}
-                      disabled={present || closed || busy}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: present, disabled: closed }}
-                      accessibilityLabel={`${row.prenoms} ${row.nom}, ${present ? 'présent' : 'pas encore pointé'}`}
-                    >
-                      <View style={[styles.tick, present && styles.tickOn]}>
-                        {present ? <SemanticIcon name="check" size={18} color={colors.blanc} /> : null}
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.partName} numberOfLines={2}>
-                          {row.prenoms} {row.nom}
-                        </Text>
-                        <Text style={styles.meta}>
-                          {row.code}
-                          {present ? ' · Présent' : ''}
-                        </Text>
-                      </View>
-                    </Pressable>
-                    {present && !closed ? (
-                      <Pressable
-                        onPress={() => void onRemove(row)}
-                        disabled={busy}
-                        style={styles.undoBtn}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Annuler la présence de ${row.prenoms} ${row.nom}`}
-                      >
-                        <SemanticIcon name="close" size={16} color={colors.texteSecondaire} />
-                        <Text style={styles.undoText}>Annuler</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                );
-              })
+              rosterShown.map((row) => (
+                <RosterItem
+                  key={row.planteurId}
+                  row={row}
+                  participationId={presence[row.planteurId] ?? null}
+                  closed={closed}
+                  onAdd={onAdd}
+                  onRemove={onRemove}
+                />
+              ))
             )}
             {listed.length > rosterShown.length ? (
               <Text style={styles.hint}>
@@ -597,6 +630,7 @@ const styles = StyleSheet.create({
   },
   tickOn: { backgroundColor: colors.vert, borderColor: colors.vert },
   undoBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xxs,
