@@ -8,7 +8,9 @@ import {
   ActivityIndicator,
   Pressable,
   Image,
+  Modal,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +18,7 @@ import {
   AppScreen,
   AppHeader,
   EmptyState,
+  FormTextField,
   PrimaryButton,
   SecondaryButton,
   SemanticIcon,
@@ -43,6 +46,7 @@ import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { consentResumeStep } from '../../src/data/repositories/surveyConsentsRepository';
 import type { ConsentStep } from '../../src/survey/consentPolicy';
 import { haptics } from '../../src/utils/haptics';
+import { planterDisplayName } from '../../src/utils/planterSort';
 import { mappingStatusLabel } from '../../src/mapping/labels';
 import { mapFeatureTypeInfo, type MapFeature } from '../../src/mapping/mapFeatures';
 import { ParcelMap, type MapPlot } from '../../src/components/mapping/ParcelMap';
@@ -61,7 +65,9 @@ import {
 import { SURVEY_HUBS } from '../../src/survey/surveyHubCategories';
 import { planterTasks, type PlanterTask, type TaskState } from '../../src/survey/planterTasks';
 import { listTrainingsForPlanteur, type PlanterTraining } from '../../src/data/repositories/formationsRepository';
-import { getPlanterPhotoUri } from '../../src/data/repositories/planterSignatureRepository';
+import { getPlanterPhotoUri, savePlanterPhoto } from '../../src/data/repositories/planterSignatureRepository';
+import { cleanPhoneNumber } from '../../src/data/planteurCode';
+import { setPlanteurTelephone } from '../../src/data/repositories/planteursRepository';
 import { decimalFr, formatHectares, plural, statusLabel } from '../../src/utils/format';
 
 const HUB_ORDER: string[] = SURVEY_HUBS.map((h) => h.id);
@@ -101,8 +107,13 @@ export default function PlanteurDetailScreen() {
     []
   );
 
-  /** Photo taken when the planter was registered. */
+  /** Photo taken when the planter was registered, or later from this page. */
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  /** « Ajouter un numéro » window: the number being typed, null when closed. */
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [savingPhone, setSavingPhone] = useState(false);
   /** The planter's mapped plots, shown together on one map. */
   const [mapPlots, setMapPlots] = useState<MapPlot[]>([]);
   const [touchingMap, setTouchingMap] = useState(false);
@@ -263,6 +274,55 @@ export default function PlanteurDetailScreen() {
     ]);
   };
 
+
+  /** Planters imported without a photo: the agent touches the empty photo and photographs them. */
+  const takeProfilePhoto = async () => {
+    if (!planteur || !canAct || savingPhoto) return;
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission refusée', 'Autorisez la caméra pour photographier le planteur.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.5 });
+    if (result.canceled || !result.assets?.[0]) return;
+    setSavingPhoto(true);
+    try {
+      await savePlanterPhoto(accountId, planteur.id, result.assets[0].uri);
+      setPhotoUri(await getPlanterPhotoUri(planteur.id).catch(() => null));
+      haptics.notificationSuccess();
+    } catch (e) {
+      Alert.alert('Photo non enregistrée', e instanceof Error ? e.message : 'Réessayez.');
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const askProfilePhoto = () =>
+    Alert.alert('Photo du planteur', `Prendre une photo de ${planteur ? planterDisplayName(planteur) : 'ce planteur'} ?`, [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Prendre une photo', onPress: () => void takeProfilePhoto() },
+    ]);
+
+  const savePhone = async () => {
+    if (!planteur || phoneDraft == null) return;
+    const phone = cleanPhoneNumber(phoneDraft);
+    if (!phone) {
+      setPhoneError('Numéro incomplet : tapez 8 à 15 chiffres, par exemple 6 77 12 34 56.');
+      return;
+    }
+    setSavingPhone(true);
+    try {
+      setPlanteur(await setPlanteurTelephone(accountId, planteur.id, phone));
+      setPhoneDraft(null);
+      setPhoneError(null);
+      haptics.notificationSuccess();
+    } catch (e) {
+      setPhoneError(e instanceof Error ? e.message : 'Numéro non enregistré, réessayez.');
+    } finally {
+      setSavingPhone(false);
+    }
+  };
+
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
       <AppHeader
@@ -314,6 +374,25 @@ export default function PlanteurDetailScreen() {
                     style={styles.profilePhoto}
                     accessibilityLabel={`Photo de ${planteur.prenoms} ${planteur.nom}`}
                   />
+                ) : canAct ? (
+                  <Pressable
+                    onPress={askProfilePhoto}
+                    disabled={savingPhoto}
+                    style={[styles.profilePhoto, styles.profilePlaceholder, styles.profilePhotoEmpty]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Prendre la photo du planteur"
+                  >
+                    {savingPhoto ? (
+                      <ActivityIndicator color={colors.vert} />
+                    ) : (
+                      <>
+                        <SemanticIcon name="producer" size={36} color={colors.texteSecondaire} />
+                        <View style={styles.cameraBadge}>
+                          <SemanticIcon name="camera" size={16} color={colors.blanc} />
+                        </View>
+                      </>
+                    )}
+                  </Pressable>
                 ) : (
                   <View style={[styles.profilePhoto, styles.profilePlaceholder]}>
                     <SemanticIcon name="producer" size={36} color={colors.texteSecondaire} />
@@ -321,14 +400,36 @@ export default function PlanteurDetailScreen() {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.profileLabel}>Photo de profil</Text>
-                  <Text style={styles.meta}>
-                    {photoUri ? 'Prise à l’enregistrement du planteur' : 'Pas de photo sur ce téléphone'}
-                  </Text>
+                  {photoUri ? (
+                    <Text style={styles.meta}>Photo du planteur</Text>
+                  ) : canAct ? (
+                    <Pressable onPress={askProfilePhoto} disabled={savingPhoto} accessibilityRole="button" hitSlop={8}>
+                      <Text style={styles.addLink}>Pas encore de photo · Touchez pour la prendre</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.meta}>Pas de photo sur ce téléphone</Text>
+                  )}
                 </View>
               </View>
-              <Text style={styles.meta}>
-                {t('producerHub.phone')} : {planteur.telephone || '—'}
-              </Text>
+              {planteur.telephone ? (
+                <Text style={styles.meta}>
+                  {t('producerHub.phone')} : {planteur.telephone}
+                </Text>
+              ) : canAct ? (
+                <Pressable
+                  onPress={() => {
+                    setPhoneError(null);
+                    setPhoneDraft('');
+                  }}
+                  style={styles.addPhone}
+                  accessibilityRole="button"
+                >
+                  <SemanticIcon name="phone" size={18} color={colors.vert} />
+                  <Text style={styles.addLink}>Ajouter un numéro de téléphone</Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.meta}>{t('producerHub.phone')} : —</Text>
+              )}
               {planterSexLabel(planteur.sexe) ? <Text style={styles.meta}>Sexe : {planterSexLabel(planteur.sexe)}</Text> : null}
               {planteur.villageNom ? <Text style={styles.meta}>Village : {planteur.villageNom}</Text> : null}
               {planteur.anneeNaissance ? (
@@ -588,6 +689,30 @@ export default function PlanteurDetailScreen() {
           void takeHouseholdPosition();
         }}
       />
+      <Modal visible={phoneDraft != null} transparent animationType="fade" onRequestClose={() => setPhoneDraft(null)}>
+        <View style={styles.phoneBackdrop}>
+          <View style={styles.phoneSheet}>
+            <Text style={styles.profileLabel}>Numéro de téléphone</Text>
+            {planteur ? <Text style={styles.meta}>{planterDisplayName(planteur)}</Text> : null}
+            <FormTextField
+              label="Téléphone"
+              value={phoneDraft ?? ''}
+              onChangeText={(text) => {
+                setPhoneDraft(text);
+                setPhoneError(null);
+              }}
+              keyboardType="phone-pad"
+              autoFocus
+              placeholder="6 77 12 34 56"
+              error={phoneError ?? undefined}
+              returnKeyType="done"
+              onSubmitEditing={() => void savePhone()}
+            />
+            <PrimaryButton title="Enregistrer le numéro" onPress={() => void savePhone()} loading={savingPhone} />
+            <TertiaryButton title="Annuler" onPress={() => setPhoneDraft(null)} />
+          </View>
+        </View>
+      </Modal>
     </AppScreen>
   );
 }
@@ -596,6 +721,19 @@ const styles = StyleSheet.create({
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, marginBottom: spacing.s },
   profilePhoto: { width: 96, height: 96, borderRadius: radius.full, backgroundColor: colors.surface2 },
   profilePlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  profilePhotoEmpty: { borderWidth: 2, borderStyle: 'dashed', borderColor: colors.vert },
+  cameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.vert,
+    borderRadius: radius.full,
+    padding: spacing.xxs + 2,
+  },
+  addLink: { ...typography.presets.bodyMedium, fontFamily: typography.fontFamily.bold, color: colors.vert },
+  addPhone: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 },
+  phoneBackdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: spacing.l },
+  phoneSheet: { backgroundColor: colors.blanc, borderRadius: radius.l, padding: spacing.l, gap: spacing.s },
   profileLabel: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.texte },
   tertiary: { alignSelf: 'flex-start' },
   groupMap: { gap: spacing.xs, marginBottom: spacing.s },

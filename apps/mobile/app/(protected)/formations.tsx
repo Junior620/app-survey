@@ -84,6 +84,8 @@ export default function FormationsScreen() {
     : 'all') as 'all' | 'in_progress' | 'submitted' | 'cancelled';
   const setFilter = (f: typeof filter) => setFilterStore('formations', f);
   const [loading, setLoading] = useState(true);
+  /** True once the screen has been shown: later refreshes keep it on screen. */
+  const loadedRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const [rates, setRates] = useState<TrainingRates | null>(null);
   const [showRates, setShowRates] = useState(false);
@@ -105,7 +107,8 @@ export default function FormationsScreen() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    // Spinner only the first time: after an action the screen stays shown while it refreshes.
+    if (!loadedRef.current) setLoading(true);
     try {
       if (demoEnabled) await ensureDemoSeed(accountId);
       const [data, r, coops] = await Promise.all([
@@ -123,6 +126,7 @@ export default function FormationsScreen() {
         prev && coops.some((c) => c.id === prev) ? prev : askCoop === '1' ? onlyOne : opened ?? onlyOne
       );
     } finally {
+      loadedRef.current = true;
       setLoading(false);
     }
   }, [accountId, demoEnabled, isAdmin, siteId, coopFilter, currentCooperativeId, askCoop]);

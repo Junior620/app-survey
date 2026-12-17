@@ -762,3 +762,20 @@ export async function setParcellePosition(
     );
   });
 }
+
+/** Adds or changes the planter's phone number only, keeping everything else (sent like any edit). */
+export async function setPlanteurTelephone(
+  accountId: string,
+  planteurId: string,
+  telephone: string | null
+): Promise<PlanteurDetail> {
+  const p = await getPlanteurById(accountId, planteurId);
+  if (!p) throw new Error('Planteur introuvable');
+  return updatePlanteur(accountId, planteurId, {
+    code: p.code,
+    nom: p.nom,
+    prenoms: p.prenoms,
+    telephone,
+    secteurId: p.secteurId,
+  });
+}

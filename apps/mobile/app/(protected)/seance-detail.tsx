@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   Pressable,
   Image,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
@@ -22,7 +24,6 @@ import {
   SemanticIcon,
   IconNote,
   ReadOnlySiteBanner,
-  Pagination,
 } from '../../src/components/common';
 import { DemoModeBanner } from '../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../src/theme';
@@ -51,8 +52,10 @@ import {
 import { useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import { sortByPlanterName } from '../../src/utils/planterSort';
-import { paginate } from '../../src/utils/pagination';
 import { plural } from '../../src/utils/format';
+
+/** Planters drawn at a time in the pointage list, more while scrolling. */
+const ROSTER_STEP = 40;
 
 export default function SeanceDetailScreen() {
   const { t } = useTranslation();
@@ -82,23 +85,34 @@ export default function SeanceDetailScreen() {
   });
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  /** True once the screen has been shown: later refreshes keep it on screen. */
+  const loadedRef = useRef(false);
   const [editingMeta, setEditingMeta] = useState(false);
   const [editLieu, setEditLieu] = useState('');
   const [editStartsAt, setEditStartsAt] = useState('');
 
   const load = useCallback(async () => {
     if (!seanceId || !siteId) return;
-    setLoading(true);
+    // Spinner only the first time: after an action the screen stays shown while it refreshes.
+    if (!loadedRef.current) setLoading(true);
     try {
-      const s = await getSeance(accountId, seanceId);
+      // Read together, then shown at once (no half-updated screen).
+      const [s, present, notYet, sum, pics] = await Promise.all([
+        getSeance(accountId, seanceId),
+        listParticipations(accountId, seanceId),
+        listPlanteursForSiteNotInSeance(accountId, siteId, seanceId),
+        getAttendanceSummary(accountId, seanceId),
+        listAttachmentsForEntity(accountId, 'seance', seanceId, role),
+      ]);
       setSeance(s);
       setEditLieu(s?.lieu || '');
       setEditStartsAt(s?.starts_at || '');
-      setParticipants(sortByPlanterName(await listParticipations(accountId, seanceId)));
-      setCandidates(sortByPlanterName(await listPlanteursForSiteNotInSeance(accountId, siteId, seanceId)));
-      setSummary(await getAttendanceSummary(accountId, seanceId));
-      setPhotos(await listAttachmentsForEntity(accountId, 'seance', seanceId, role));
+      setParticipants(sortByPlanterName(present));
+      setCandidates(sortByPlanterName(notYet));
+      setSummary(sum);
+      setPhotos(pics);
     } finally {
+      loadedRef.current = true;
       setLoading(false);
     }
   }, [accountId, role, seanceId, siteId]);
@@ -109,48 +123,82 @@ export default function SeanceDetailScreen() {
     }, [load])
   );
 
-  /** Pointage page: 20 planters per page, so « Présents » stays close. */
-  const [candidatePage, setCandidatePage] = useState(1);
-  const filteredCandidates = candidates.filter((c) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      c.code.toLowerCase().includes(q) ||
-      c.nom.toLowerCase().includes(q) ||
-      c.prenoms.toLowerCase().includes(q)
-    );
-  });
-  const candidatesPage = paginate(filteredCandidates, candidatePage);
-
-  /** Pointage: selecting a planter is enough, they are counted present. */
-  const onAdd = async (planteurId: string) => {
-    const res = await addParticipant(accountId, seanceId!, planteurId, agentId);
-    if (!res.ok) {
-      Alert.alert('Déjà pointé', 'Ce planteur est déjà marqué présent à cette séance.');
-      return;
-    }
-    haptics.selection();
-    await load();
-  };
-
-  const onRemove = (p: ParticipationRow) => {
-    Alert.alert('Retirer', `Retirer ${p.prenoms} ${p.nom} des présents ?`, [
-      { text: 'Annuler', style: 'cancel' },
-      {
-        text: 'Retirer',
-        style: 'destructive',
-        onPress: async () => {
-          await removeParticipant(accountId, p.id, agentId);
-          haptics.selection();
-          await load();
-        },
-      },
-    ]);
-  };
-
   const canAct = useCanActOnSite(siteId);
   /** Closed, or on a site the agent is not assigned to: attendance and photos are read-only. */
   const closed = seance?.status === 'closed' || !canAct;
+
+  /**
+   * One list for the pointage: every planter of the cooperative, in name order, no pages:
+   * rows are added 40 at a time while the agent scrolls down, so 900 planters stay fast.
+   * Touching a planter ticks them present on the spot (the row does not move); the small
+   * « Annuler » next to the tick takes it back after a wrong touch.
+   */
+  const [visibleCount, setVisibleCount] = useState(ROSTER_STEP);
+  const [rosterFilter, setRosterFilter] = useState<'all' | 'present' | 'absent'>('all');
+  /** Planters being ticked or unticked: shown in their new state at once. */
+  const [pending, setPending] = useState<Record<string, 'add' | 'remove'>>({});
+  type RosterRow = { planteurId: string; code: string; nom: string; prenoms: string; participation: ParticipationRow | null };
+  const roster: RosterRow[] = sortByPlanterName([
+    ...participants.map((p) => ({ planteurId: p.planteur_id, code: p.code, nom: p.nom, prenoms: p.prenoms, participation: p })),
+    ...candidates.map((c) => ({ planteurId: c.id, code: c.code, nom: c.nom, prenoms: c.prenoms, participation: null })),
+  ]);
+  const isPresent = (row: RosterRow) =>
+    pending[row.planteurId] === 'add' ? true : pending[row.planteurId] === 'remove' ? false : row.participation != null;
+  const q = query.trim().toLowerCase();
+  const filteredRoster = roster.filter((row) => {
+    if (rosterFilter === 'present' && !isPresent(row)) return false;
+    if (rosterFilter === 'absent' && isPresent(row)) return false;
+    if (!q) return true;
+    return row.code.toLowerCase().includes(q) || row.nom.toLowerCase().includes(q) || row.prenoms.toLowerCase().includes(q);
+  });
+  const listed = closed ? filteredRoster.filter(isPresent) : filteredRoster;
+  const rosterShown = listed.slice(0, visibleCount);
+  /** Near the bottom of the screen: draw the next planters. */
+  const onScrollRoster = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 800 && visibleCount < listed.length) {
+      setVisibleCount((n) => n + ROSTER_STEP);
+    }
+  };
+  const presentCount = roster.filter(isPresent).length;
+
+  const clearPending = (planteurId: string) =>
+    setPending((prev) => {
+      const next = { ...prev };
+      delete next[planteurId];
+      return next;
+    });
+
+  /** Pointage: touching a planter ticks them present. */
+  const onAdd = async (planteurId: string) => {
+    if (pending[planteurId]) return;
+    haptics.selection();
+    setPending((prev) => ({ ...prev, [planteurId]: 'add' }));
+    try {
+      await addParticipant(accountId, seanceId!, planteurId, agentId);
+      await load();
+    } catch (e: unknown) {
+      Alert.alert('Erreur', e instanceof Error ? e.message : 'Présence non enregistrée, réessayez.');
+    } finally {
+      clearPending(planteurId);
+    }
+  };
+
+  /** Takes back a tick put by mistake, without a confirmation window. */
+  const onRemove = async (row: { planteurId: string; participation: ParticipationRow | null }) => {
+    if (!row.participation || pending[row.planteurId]) return;
+    haptics.selection();
+    setPending((prev) => ({ ...prev, [row.planteurId]: 'remove' }));
+    try {
+      await removeParticipant(accountId, row.participation.id, agentId);
+      await load();
+    } catch (e: unknown) {
+      Alert.alert('Erreur', e instanceof Error ? e.message : 'Réessayez.');
+    } finally {
+      clearPending(row.planteurId);
+    }
+  };
+
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -265,7 +313,12 @@ export default function SeanceDetailScreen() {
           ) : null
         }
       />
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onScrollRoster}
+        scrollEventThrottle={200}
+      >
         {demoEnabled ? <DemoModeBanner /> : null}
         {loading ? (
           <ActivityIndicator color={colors.vert} />
@@ -300,7 +353,7 @@ export default function SeanceDetailScreen() {
                 {seance?.status === 'closed'
                   ? 'Séance clôturée.'
                   : canAct
-                    ? 'Touchez un planteur pour le marquer présent.'
+                    ? 'Touchez un planteur pour le cocher présent. « Annuler » enlève une coche mise par erreur.'
                     : 'Consultation seule.'}
               </Text>
               {seance?.lieu ? <Text style={styles.hint}>Lieu : {seance.lieu}</Text> : null}
@@ -310,71 +363,6 @@ export default function SeanceDetailScreen() {
                 </Text>
               ) : null}
             </View>
-
-            {!closed ? (
-              <>
-                <Text style={styles.section}>Pointage</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Rechercher un planteur du site"
-                  value={query}
-                  onChangeText={(text) => {
-                    setQuery(text);
-                    setCandidatePage(1);
-                  }}
-                  placeholderTextColor={colors.horsLigne}
-                />
-                <Text style={styles.hint}>
-                  {plural(candidates.length, 'planteur')} de la coopérative pas encore pointé{candidates.length > 1 ? 's' : ''}
-                  {query.trim() ? ` · ${plural(filteredCandidates.length, 'résultat')}` : ''}
-                </Text>
-                {candidatesPage.items.map((c) => (
-                  <Pressable
-                    key={c.id}
-                    style={styles.candidate}
-                    onPress={() => onAdd(c.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Marquer ${c.prenoms} ${c.nom} présent`}
-                  >
-                    <Text style={styles.candidateText}>
-                      {c.prenoms} {c.nom} ({c.code})
-                    </Text>
-                    <SemanticIcon name="add" size={18} color={colors.vert} />
-                  </Pressable>
-                ))}
-                <Pagination page={candidatesPage.page} pageCount={candidatesPage.pageCount} onChange={setCandidatePage} />
-              </>
-            ) : null}
-
-            <Text style={styles.section}>Présents ({participants.length})</Text>
-            {participants.length === 0 ? (
-              <EmptyState
-                semanticIcon="producer"
-                title="Aucun présent"
-                description="Touchez les planteurs présents dans la liste ci-dessus."
-              />
-            ) : (
-              participants.map((p) => (
-                <View key={p.id} style={[styles.partCard, styles.partRow]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.partName}>
-                      {p.prenoms} {p.nom}
-                    </Text>
-                    <Text style={styles.meta}>{p.code} · Présent</Text>
-                  </View>
-                  {!closed ? (
-                    <Pressable
-                      onPress={() => onRemove(p)}
-                      style={styles.removeBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Retirer ${p.prenoms} ${p.nom}`}
-                    >
-                      <Text style={styles.removeText}>Retirer</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))
-            )}
 
             {!closed || photos.length > 0 ? (
               <Text style={styles.section}>{closed ? 'Photos' : 'Photos (facultatif)'}</Text>
@@ -422,6 +410,99 @@ export default function SeanceDetailScreen() {
             ) : (
               <IconNote icon="check" tone="success" text="Formation enregistrée." />
             )}
+
+            <Text style={styles.section}>{closed ? `Présents (${presentCount})` : 'Pointage'}</Text>
+            {!closed ? (
+              <View style={styles.filterRow}>
+                {(
+                  [
+                    ['all', `Tous (${roster.length})`],
+                    ['present', `Présents (${presentCount})`],
+                    ['absent', `Pas encore (${roster.length - presentCount})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Pressable
+                    key={key}
+                    onPress={() => {
+                      setRosterFilter(key);
+                      setVisibleCount(ROSTER_STEP);
+                    }}
+                    style={[styles.filterChip, rosterFilter === key && styles.filterChipOn]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: rosterFilter === key }}
+                  >
+                    <Text style={[styles.filterText, rosterFilter === key && styles.filterTextOn]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            <TextInput
+              style={styles.input}
+              placeholder="Rechercher un planteur (nom, code)"
+              value={query}
+              onChangeText={(text) => {
+                setQuery(text);
+                setVisibleCount(ROSTER_STEP);
+              }}
+              placeholderTextColor={colors.horsLigne}
+            />
+            {q ? <Text style={styles.hint}>{plural(filteredRoster.length, 'résultat')}</Text> : null}
+            {rosterShown.length === 0 ? (
+              <EmptyState
+                semanticIcon="producer"
+                title={closed || rosterFilter === 'present' ? 'Aucun présent' : 'Aucun planteur'}
+                description={q ? `Aucun nom ni code ne contient « ${query.trim()} ».` : 'Touchez un planteur pour le cocher présent.'}
+              />
+            ) : (
+              rosterShown.map((row) => {
+                const present = isPresent(row);
+                const busy = pending[row.planteurId] != null;
+                return (
+                  <View key={row.planteurId} style={[styles.rosterRow, present && styles.rosterRowOn]}>
+                    <Pressable
+                      style={styles.rosterMain}
+                      onPress={() => (present || closed ? undefined : void onAdd(row.planteurId))}
+                      disabled={present || closed || busy}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: present, disabled: closed }}
+                      accessibilityLabel={`${row.prenoms} ${row.nom}, ${present ? 'présent' : 'pas encore pointé'}`}
+                    >
+                      <View style={[styles.tick, present && styles.tickOn]}>
+                        {present ? <SemanticIcon name="check" size={18} color={colors.blanc} /> : null}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.partName} numberOfLines={2}>
+                          {row.prenoms} {row.nom}
+                        </Text>
+                        <Text style={styles.meta}>
+                          {row.code}
+                          {present ? ' · Présent' : ''}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    {present && !closed ? (
+                      <Pressable
+                        onPress={() => void onRemove(row)}
+                        disabled={busy}
+                        style={styles.undoBtn}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Annuler la présence de ${row.prenoms} ${row.nom}`}
+                      >
+                        <SemanticIcon name="close" size={16} color={colors.texteSecondaire} />
+                        <Text style={styles.undoText}>Annuler</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                );
+              })
+            )}
+            {listed.length > rosterShown.length ? (
+              <Text style={styles.hint}>
+                Faites défiler pour voir la suite ({plural(listed.length - rosterShown.length, 'autre planteur', 'autres planteurs')}).
+              </Text>
+            ) : null}
+
           </>
         )}
       </KeyboardAwareScrollView>
@@ -470,31 +551,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.s,
     color: colors.texte,
   },
-  candidate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.s,
-    backgroundColor: colors.blanc,
-    borderRadius: radius.s,
-    borderWidth: 1,
-    borderColor: colors.bordure,
-    marginBottom: spacing.xs,
-    minHeight: 48,
-  },
-  candidateText: {
-    ...typography.presets.labelMedium,
-    color: colors.texte,
-    flex: 1,
-  },
-  partCard: {
-    backgroundColor: colors.blanc,
-    borderRadius: radius.m,
-    borderWidth: 1,
-    borderColor: colors.bordure,
-    padding: spacing.m,
-    marginBottom: spacing.s,
-  },
   partName: {
     ...typography.presets.labelLarge,
     fontFamily: typography.fontFamily.bold,
@@ -504,13 +560,51 @@ const styles = StyleSheet.create({
     ...typography.presets.bodySmall,
     color: colors.texteSecondaire,
   },
-  partRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-  removeBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: spacing.s },
-  removeText: {
-    ...typography.presets.labelLarge,
-    color: colors.erreur,
-    fontFamily: typography.fontFamily.bold,
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.s },
+  filterChip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.m,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    backgroundColor: colors.blanc,
   },
+  filterChipOn: { backgroundColor: colors.vert, borderColor: colors.vert },
+  filterText: { ...typography.presets.labelLarge, color: colors.texte },
+  filterTextOn: { color: colors.blanc, fontFamily: typography.fontFamily.bold },
+  rosterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.blanc,
+    borderRadius: radius.m,
+    borderWidth: 1,
+    borderColor: colors.bordure,
+    marginBottom: spacing.xs,
+    minHeight: 60,
+  },
+  rosterRowOn: { borderColor: colors.vert, backgroundColor: colors.vertClair },
+  rosterMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.s, padding: spacing.s },
+  tick: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: colors.bordure,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.blanc,
+  },
+  tickOn: { backgroundColor: colors.vert, borderColor: colors.vert },
+  undoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    minHeight: 44,
+    paddingHorizontal: spacing.s,
+    marginRight: spacing.xs,
+  },
+  undoText: { ...typography.presets.labelMedium, color: colors.texteSecondaire },
   photoActions: { flexDirection: 'row', gap: spacing.s, marginBottom: spacing.s },
   half: { flex: 1 },
   full: { flex: 1, alignSelf: 'stretch' },

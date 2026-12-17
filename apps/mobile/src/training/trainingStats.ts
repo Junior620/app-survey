@@ -4,14 +4,17 @@
  * at least one session of a training that was not cancelled.
  */
 export const TRAINING_THEMES = [
-  'Bonnes pratiques agricoles',
-  'Taille et entretien',
-  'Fermentation et séchage',
-  'Agroforesterie',
-  'Santé et sécurité',
-  'Traçabilité',
-  'Prévention du travail des enfants',
-  'Gestion de l’exploitation',
+  'Bonnes pratiques de récolte',
+  'Bonnes pratiques d’entretien',
+  'Lutte intégrée contre les ravageurs',
+  'Sensibilisation sur RDUE',
+  'Gestion des déchets',
+  'Bonnes pratiques environnementales',
+  'Bonnes pratiques sociales',
+  'Sensibilisation sur le travail des enfants',
+  'Sensibilisation sur la discrimination et l’égalité des genres',
+  'Santé et sécurité au travail',
+  'Farmer Business School (FBS)',
 ] as const;
 
 export type RatePlanteur = { id: string; cooperativeId: string | null };

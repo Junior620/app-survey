@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix, planterSexCode } from './planteurCode';
+import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix, planterSexCode, cleanPhoneNumber } from './planteurCode';
 
 test('the first planter of a site gets number 0001', () => {
   assert.equal(nextPlanteurCode('NKG', []), 'NKG-0001');
@@ -37,4 +37,12 @@ test('sexe du planteur : Masculin / Féminin / Homme / Femme / M / F', () => {
   assert.equal(planterSexCode('F'), 'F');
   assert.equal(planterSexCode(''), null);
   assert.equal(planterSexCode(null), null);
+});
+
+test('numéro de téléphone : espaces retirés, + gardé, trop court refusé', () => {
+  assert.equal(cleanPhoneNumber('6 77 12 34 56'), '677123456');
+  assert.equal(cleanPhoneNumber('+237 677-12-34-56'), '+237677123456');
+  assert.equal(cleanPhoneNumber('00237 677 12 34 56'), '+237677123456');
+  assert.equal(cleanPhoneNumber('1234'), null);
+  assert.equal(cleanPhoneNumber(''), null);
 });

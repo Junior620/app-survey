@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -67,10 +67,13 @@ export default function FormationDetailScreen() {
   const [editLieu, setEditLieu] = useState('');
   const [editObjectives, setEditObjectives] = useState('');
   const [loading, setLoading] = useState(true);
+  /** True once the screen has been shown: later refreshes keep it on screen. */
+  const loadedRef = useRef(false);
 
   const load = useCallback(async () => {
     if (!formationId) return;
-    setLoading(true);
+    // Spinner only the first time: after an action the screen stays shown while it refreshes.
+    if (!loadedRef.current) setLoading(true);
     try {
       const f = await getFormation(accountId, formationId);
       setFormation(f);
@@ -93,6 +96,7 @@ export default function FormationDetailScreen() {
       setSeanceCoopId(detected);
       setChoosingCoop(false);
     } finally {
+      loadedRef.current = true;
       setLoading(false);
     }
   }, [accountId, formationId, siteId, currentCooperativeId, askCoop]);

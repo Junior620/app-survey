@@ -49,3 +49,15 @@ export function planterSexCode(value: unknown): 'M' | 'F' | null {
   if (v === 'F' || v.startsWith('FEM') || v.startsWith('FÉM')) return 'F';
   return null;
 }
+
+/**
+ * Phone number typed by the agent, cleaned (spaces, dots and dashes removed, « + » kept in
+ * front), or null when it does not look like a phone number (8 to 15 digits).
+ */
+export function cleanPhoneNumber(value: string): string | null {
+  const trimmed = value.trim();
+  const plus = trimmed.startsWith('+') || trimmed.startsWith('00');
+  const digits = trimmed.replace(/^00/, '').replace(/[^0-9]/g, '');
+  if (digits.length < 8 || digits.length > 15) return null;
+  return plus ? `+${digits}` : digits;
+}

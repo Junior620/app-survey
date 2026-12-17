@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -8,7 +8,6 @@ import {
   AppScreen,
   EmptyState,
   MenuButton,
-  Pagination,
   SemanticIcon,
   type ActionMenuItem,
   ReadOnlySiteBanner,
@@ -25,13 +24,12 @@ import {
 } from '../../src/data';
 import { Routes, useSmartBack, useSmartNavigation } from '../../src/navigation';
 import { planterDisplayName, sortByPlanterName } from '../../src/utils/planterSort';
-import { paginate } from '../../src/utils/pagination';
 import { haptics } from '../../src/utils/haptics';
 import { plural } from '../../src/utils/format';
 
 /**
- * Opened when a cooperative is tapped: its planters, in alphabetical order, 20 per page
- * (« Précédent · Page 2 / 5 · Suivant ») so a list of 100 planters or more stays easy to read.
+ * Opened when a cooperative is tapped: all its planters, in alphabetical order, in one list
+ * the agent scrolls (only the rows on screen are drawn), with the search on top.
  * The ☰ menu holds the other actions (new planter, trainings, infrastructures, mapping).
  */
 export default function CooperativePlanteursScreen() {
@@ -61,16 +59,8 @@ export default function CooperativePlanteursScreen() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const [page, setPage] = useState(1);
-  const list = useRef<FlatList<PlanteurListItem>>(null);
-  const shown = useMemo(() => paginate(sortByPlanterName(rows), page), [rows, page]);
-  /** A new search starts again on page 1. */
-  useEffect(() => setPage(1), [search]);
-  const goToPage = (next: number) => {
-    haptics.selection();
-    setPage(next);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  };
+  /** The whole list, in name order; the list only draws the rows on screen, so it stays fast. */
+  const sorted = useMemo(() => sortByPlanterName(rows), [rows]);
 
   useFocusEffect(
     useCallback(() => {
@@ -155,19 +145,19 @@ export default function CooperativePlanteursScreen() {
         {rows.length > 0 ? (
           <Text style={styles.resultCount}>
             {search ? `${plural(rows.length, 'résultat')} sur ${plural(total, 'planteur')}` : plural(rows.length, 'planteur')}
-            {shown.pageCount > 1 ? ` · ${shown.from}–${shown.to} affichés` : ''}
           </Text>
         ) : null}
         {loading && rows.length === 0 ? (
           <ActivityIndicator color={colors.vert} />
         ) : (
           <FlatList
-            ref={list}
-            data={shown.items}
+            data={sorted}
             keyExtractor={(i) => i.id}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            ListFooterComponent={<Pagination page={shown.page} pageCount={shown.pageCount} onChange={goToPage} />}
+            initialNumToRender={20}
+            maxToRenderPerBatch={30}
+            windowSize={11}
             ListEmptyComponent={
               <EmptyState
                 semanticIcon="producer"
