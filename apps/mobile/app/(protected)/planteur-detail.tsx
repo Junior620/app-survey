@@ -425,7 +425,7 @@ export default function PlanteurDetailScreen() {
                   accessibilityRole="button"
                 >
                   <SemanticIcon name="phone" size={18} color={colors.vert} />
-                  <Text style={styles.addLink}>Ajouter un numéro de téléphone</Text>
+                  <Text style={[styles.addLink, styles.addRowLabel]}>Ajouter un numéro de téléphone</Text>
                 </Pressable>
               ) : (
                 <Text style={styles.meta}>{t('producerHub.phone')} : —</Text>
@@ -460,7 +460,7 @@ export default function PlanteurDetailScreen() {
                   accessibilityRole="button"
                 >
                   <SemanticIcon name="add" size={18} color={colors.vert} />
-                  <Text style={styles.addLink}>Ajouter une parcelle</Text>
+                  <Text style={[styles.addLink, styles.addRowLabel]}>Ajouter une parcelle</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -668,14 +668,6 @@ export default function PlanteurDetailScreen() {
               ))}
             </View>
 
-            <TertiaryButton
-              title="Voir les enquêtes par catégorie"
-              icon="clipboard-text-outline"
-              accessibilityLabel={t('producerHub.seeSurveys')}
-              onPress={() => void nav.openProducerSurveys(planteur.id, planteur.siteId)}
-              style={styles.tertiary}
-            />
-
             {isAdmin && planteur.status === 'active' ? (
               <View style={styles.archiveBlock}>
                 <SecondaryButton title="Archiver le planteur" onPress={onArchive} />
@@ -745,10 +737,11 @@ const styles = StyleSheet.create({
   },
   addLink: { ...typography.presets.bodyMedium, fontFamily: typography.fontFamily.bold, color: colors.vert },
   addPhone: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 },
+  // Takes the rest of the row: Android measured the label too narrow and hid its last word.
+  addRowLabel: { flex: 1 },
   phoneBackdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: spacing.l },
   phoneSheet: { backgroundColor: colors.blanc, borderRadius: radius.l, padding: spacing.l, gap: spacing.s },
   profileLabel: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.texte },
-  tertiary: { alignSelf: 'flex-start' },
   groupMap: { gap: spacing.xs, marginBottom: spacing.s },
   chip: { marginTop: spacing.xs },
   listRow: {
