@@ -4,6 +4,7 @@ import { useScope } from '../../app/Shell';
 import { Dialog } from '../../components/Dialog';
 import { clearCache, useAsync, usePortal } from '../../data/portal';
 import { siteInputError, type AdminSite, type AssignedAgent } from '../../domain/field';
+import { CODE_PREFIX, nextSequentialCode } from '@appsurvey/shared/src/codes/codeSequence';
 import { formatNumber } from '../../lib/format';
 
 /** A confirmation; without `run` it only explains why the action is not possible. */
@@ -187,6 +188,10 @@ export function SitesPage() {
       {editing && (
         <SiteDialog
           site={editing === 'new' ? null : editing}
+          nextCode={nextSequentialCode(
+            CODE_PREFIX.site,
+            all.map((s) => s.code)
+          )}
           onClose={() => setEditing(null)}
           onSaved={(text) => {
             setEditing(null);
@@ -256,7 +261,21 @@ function SiteDetailPanel({
             <div className="sub-head">
               <h3>Coopératives du site</h3>
               {!archived && (
-                <button type="button" className="button ghost small" onClick={() => setEditing({ kind: 'coop', id: null, code: '', name: '' })}>
+                <button
+                  type="button"
+                  className="button ghost small"
+                  onClick={() =>
+                    setEditing({
+                      kind: 'coop',
+                      id: null,
+                      code: nextSequentialCode(
+                        CODE_PREFIX.cooperative,
+                        detail.data!.cooperatives.map((c) => c.code)
+                      ),
+                      name: '',
+                    })
+                  }
+                >
                   <Plus className="icon" aria-hidden="true" /> Ajouter
                 </button>
               )}
@@ -328,7 +347,21 @@ function SiteDetailPanel({
             <div className="sub-head">
               <h3>Secteurs</h3>
               {!archived && (
-                <button type="button" className="button ghost small" onClick={() => setEditing({ kind: 'sector', id: null, code: '', name: '' })}>
+                <button
+                  type="button"
+                  className="button ghost small"
+                  onClick={() =>
+                    setEditing({
+                      kind: 'sector',
+                      id: null,
+                      code: nextSequentialCode(
+                        CODE_PREFIX.secteur,
+                        detail.data!.sectors.map((s) => s.code)
+                      ),
+                      name: '',
+                    })
+                  }
+                >
                   <Plus className="icon" aria-hidden="true" /> Ajouter
                 </button>
               )}
@@ -411,9 +444,20 @@ function SiteDetailPanel({
   );
 }
 
-function SiteDialog({ site, onClose, onSaved }: { site: AdminSite | null; onClose: () => void; onSaved: (text: string) => void }) {
+function SiteDialog({
+  site,
+  nextCode,
+  onClose,
+  onSaved,
+}: {
+  site: AdminSite | null;
+  /** Code of a new site, given automatically (SITE1, SITE2…). */
+  nextCode: string;
+  onClose: () => void;
+  onSaved: (text: string) => void;
+}) {
   const { source } = usePortal();
-  const [code, setCode] = useState(site?.code ?? '');
+  const [code, setCode] = useState(site?.code ?? nextCode);
   const [name, setName] = useState(site?.name ?? '');
   const [locality, setLocality] = useState(site?.locality ?? '');
   const [busy, setBusy] = useState(false);
@@ -445,7 +489,21 @@ function SiteDialog({ site, onClose, onSaved }: { site: AdminSite | null; onClos
         <div className="field-row">
           <div className="field">
             <label htmlFor={ids.code}>Code</label>
-            <input id={ids.code} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" maxLength={12} required />
+            <input
+              id={ids.code}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              readOnly={!site}
+              aria-describedby={site ? undefined : `${ids.code}-auto`}
+              autoComplete="off"
+              maxLength={12}
+              required
+            />
+            {!site && (
+              <p id={`${ids.code}-auto`} className="help">
+                Donné automatiquement.
+              </p>
+            )}
           </div>
           <div className="field">
             <label htmlFor={ids.name}>Nom</label>
@@ -510,8 +568,21 @@ function NameCodeDialog({ value, onClose, onSave }: { value: NameCode; onClose: 
           <input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required />
         </div>
         <div className="field">
-          <label htmlFor={ids.code}>Code (facultatif)</label>
-          <input id={ids.code} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" maxLength={12} />
+          <label htmlFor={ids.code}>{value.id ? 'Code (facultatif)' : 'Code'}</label>
+          <input
+            id={ids.code}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            readOnly={!value.id}
+            aria-describedby={value.id ? undefined : `${ids.code}-auto`}
+            autoComplete="off"
+            maxLength={12}
+          />
+          {!value.id && (
+            <p id={`${ids.code}-auto`} className="help">
+              Donné automatiquement.
+            </p>
+          )}
         </div>
         {error && (
           <p className="form-error" role="alert">

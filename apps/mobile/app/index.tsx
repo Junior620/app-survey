@@ -8,6 +8,9 @@ import { AppLogo } from '../src/components/common/AppLogo';
 import { colors, spacing, typography } from '../src/theme';
 import { useAuthStore } from '../src/stores/useAuthStore';
 
+/** Secure storage may take up to 6 s, then the server up to 6 s when nothing is saved. */
+const EMERGENCY_REDIRECT_MS = 14000;
+
 export default function S00SplashScreen() {
   const router = useRouter();
   const { onboardingCompleted, user, initialize } = useAuthStore();
@@ -41,12 +44,14 @@ export default function S00SplashScreen() {
     }
   }, [router]);
 
-  // Redirect only after init — keep splash visible at least ~1.2s for branding
+  // Redirect only after init — keep splash visible at least ~1.2s for branding. Redirecting before
+  // the session is read would show the login page to someone who is signed in: the emergency
+  // redirect only covers a phone whose secure storage never answers.
   useEffect(() => {
     const emergencyTimer = setTimeout(() => {
-      console.warn('[SplashScreen] Emergency redirect (1800ms) triggered');
+      console.warn(`[SplashScreen] Emergency redirect (${EMERGENCY_REDIRECT_MS}ms) triggered`);
       doRedirect();
-    }, 1800);
+    }, EMERGENCY_REDIRECT_MS);
 
     return () => clearTimeout(emergencyTimer);
   }, [doRedirect]);
@@ -70,10 +75,10 @@ export default function S00SplashScreen() {
 
     const safetyTimer = setTimeout(() => {
       if (isMounted) {
-        console.warn('[SplashScreen] Safety fallback timer (2500ms max) triggered');
+        console.warn(`[SplashScreen] Safety fallback timer (${EMERGENCY_REDIRECT_MS}ms max) triggered`);
         setInitFinished(true);
       }
-    }, 2500);
+    }, EMERGENCY_REDIRECT_MS);
 
     const runInit = async () => {
       try {

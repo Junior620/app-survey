@@ -28,7 +28,11 @@ export function Dialog({
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (dialog && !dialog.open) dialog.showModal();
     // Start on the first field, or on the button marked data-autofocus (« Annuler » for a confirmation).
-    dialog?.querySelector<HTMLElement>('[data-autofocus], form input:not([type=hidden]), form select')?.focus();
+    // A read-only field (a code given automatically) is skipped.
+    (
+      dialog?.querySelector<HTMLElement>('[data-autofocus]') ??
+      dialog?.querySelector<HTMLElement>('form input:not([type=hidden]):not([readonly]), form select')
+    )?.focus();
     return () => {
       dialog?.close();
       // React removes the element before this runs, so the browser cannot give the focus back itself.

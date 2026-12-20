@@ -31,6 +31,7 @@ import {
   updateSite,
 } from '../../src/data';
 import { resolveCooperativeId } from '../../src/data/syncService';
+import { nextSiteCode } from '../../src/data/repositories/codesRepository';
 import { haptics } from '../../src/utils/haptics';
 import { useSmartBack } from '../../src/navigation';
 import { plural } from '../../src/utils/format';
@@ -53,15 +54,25 @@ export default function SiteFormScreen() {
   const [locality, setLocality] = useState('');
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
-  const [errors, setErrors] = useState<{ code?: string; name?: string; locality?: string }>({});
+  const [errors, setErrors] = useState<{ code?: string; name?: string }>({});
 
   useFocusEffect(
     useCallback(() => {
-      if (!isEdit || !siteId) {
-        setLoading(false);
-        return;
-      }
       let alive = true;
+      if (!isEdit || !siteId) {
+        // A new site gets the next number (SITE1, SITE2…): nobody types it.
+        void nextSiteCode()
+          .then((next) => {
+            if (alive) setCode(next);
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (alive) setLoading(false);
+          });
+        return () => {
+          alive = false;
+        };
+      }
       (async () => {
         setLoading(true);
         try {
@@ -84,7 +95,6 @@ export default function SiteFormScreen() {
     const next: typeof errors = {};
     if (!code.trim()) next.code = 'Indiquez un code.';
     if (!name.trim()) next.name = 'Indiquez un nom.';
-    if (!locality.trim()) next.locality = 'Indiquez une localité.';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -105,7 +115,7 @@ export default function SiteFormScreen() {
           [{ text: 'OK', onPress: () => void goBack() }]
         );
       } else {
-        const site = await createSite(accountId, { code, name, locality, cooperativeId });
+        const site = await createSite(accountId, { code: await nextSiteCode(), name, locality, cooperativeId });
         await setCurrentSiteId(site.id);
         haptics.notificationSuccess();
         Alert.alert('Site créé', 'Sauvegardé en local. Envoi automatique dès que le réseau est disponible.', [
@@ -196,10 +206,12 @@ export default function SiteFormScreen() {
                 setCode(t);
                 if (errors.code) setErrors((e) => ({ ...e, code: undefined }));
               }}
-              required
+              required={isEdit}
               error={errors.code}
-              placeholder="ex. SITE-SOU"
+              placeholder={isEdit ? 'ex. SITE1' : undefined}
               autoCapitalize="characters"
+              editable={isEdit}
+              helperText={isEdit ? undefined : 'Donné automatiquement : le numéro suivant.'}
             />
             <FormTextField
               label="Nom"
@@ -213,14 +225,9 @@ export default function SiteFormScreen() {
               placeholder="ex. Station Soubré"
             />
             <FormTextField
-              label="Localité"
+              label="Localité (facultatif)"
               value={locality}
-              onChangeText={(t) => {
-                setLocality(t);
-                if (errors.locality) setErrors((e) => ({ ...e, locality: undefined }));
-              }}
-              required
-              error={errors.locality}
+              onChangeText={setLocality}
               placeholder="ex. Soubré"
             />
 

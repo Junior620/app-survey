@@ -8,6 +8,12 @@ const ONBOARDING_KEY = 'afrexia_onboarding_completed_v1';
 // In-memory fallback for platforms where SecureStore might not be available or fails
 const memoryStorage = new Map<string, string>();
 
+/**
+ * The Android keystore can be slow right after the phone starts. Giving up too early would read
+ * « no session » and send the user back to the login page, so this waits several seconds.
+ */
+const SECURE_STORE_TIMEOUT_MS = 6000;
+
 const withTimeout = <T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> => {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -33,20 +39,20 @@ export const getSecureItem = async (key: string): Promise<string | null> => {
     return memoryStorage.get(key) || null;
   }
   const memValue = memoryStorage.get(key) || null;
-  return withTimeout(SecureStore.getItemAsync(key), 1500, memValue);
+  return withTimeout(SecureStore.getItemAsync(key), SECURE_STORE_TIMEOUT_MS, memValue);
 };
 
 export const setSecureItem = async (key: string, value: string): Promise<void> => {
   memoryStorage.set(key, value);
   if (Platform.OS !== 'web') {
-    await withTimeout(SecureStore.setItemAsync(key, value), 1500, undefined);
+    await withTimeout(SecureStore.setItemAsync(key, value), SECURE_STORE_TIMEOUT_MS, undefined);
   }
 };
 
 export const removeSecureItem = async (key: string): Promise<void> => {
   memoryStorage.delete(key);
   if (Platform.OS !== 'web') {
-    await withTimeout(SecureStore.deleteItemAsync(key), 1500, undefined);
+    await withTimeout(SecureStore.deleteItemAsync(key), SECURE_STORE_TIMEOUT_MS, undefined);
   }
 };
 

@@ -28,6 +28,7 @@ import { useSiteAccess } from '../../src/data/siteAccess';
 import { fetchFieldTeam } from '../../src/data/adminUsers';
 import { agentNames, agentsOfSector } from '../../src/data/fieldTeamView';
 import { useSmartBack } from '../../src/navigation';
+import { nextSecteurCode } from '../../src/data/repositories/codesRepository';
 import { plural, statusLabel } from '../../src/utils/format';
 
 export default function SecteursScreen() {
@@ -40,6 +41,8 @@ export default function SecteursScreen() {
 
   const [rows, setRows] = useState<SecteurListItem[]>([]);
   const [code, setCode] = useState('');
+  /** Code of the next new sector (S1, S2…): given automatically, never typed. */
+  const [nextCode, setNextCode] = useState('');
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +55,7 @@ export default function SecteursScreen() {
     try {
       if (demoEnabled) await ensureDemoSeed(accountId);
       setRows(await listSecteursForSite(accountId, siteId));
+      setNextCode(await nextSecteurCode(siteId).catch(() => ''));
     } finally {
       setLoading(false);
     }
@@ -78,8 +82,8 @@ export default function SecteursScreen() {
   };
 
   const onSubmit = async () => {
-    if (!siteId || !code.trim() || !name.trim()) {
-      Alert.alert('Champs requis', 'Indiquez un code et un nom.');
+    if (!siteId || !name.trim() || (editingId && !code.trim())) {
+      Alert.alert('Champs requis', editingId ? 'Indiquez un code et un nom.' : 'Indiquez le nom du secteur.');
       return;
     }
     try {
@@ -88,7 +92,7 @@ export default function SecteursScreen() {
         haptics.notificationSuccess();
         resetForm();
       } else {
-        await createSecteur(accountId, siteId, { code, name });
+        await createSecteur(accountId, siteId, { code: await nextSecteurCode(siteId), name });
         haptics.notificationSuccess();
         setCode('');
         setName('');
@@ -108,13 +112,21 @@ export default function SecteursScreen() {
         <Text style={styles.section}>
           {editingId ? 'Modifier le secteur' : 'Nouveau secteur'}
         </Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Code"
-          value={code}
-          onChangeText={setCode}
-          placeholderTextColor={colors.horsLigne}
-        />
+        {editingId ? (
+          <TextInput
+            style={styles.input}
+            placeholder="Code"
+            value={code}
+            onChangeText={setCode}
+            autoCapitalize="characters"
+            placeholderTextColor={colors.horsLigne}
+          />
+        ) : (
+          <>
+            <TextInput style={[styles.input, styles.inputLocked]} value={nextCode} editable={false} accessibilityLabel="Code" />
+            <Text style={styles.autoCode}>Code donné automatiquement.</Text>
+          </>
+        )}
         <TextInput
           style={styles.input}
           placeholder="Nom"
@@ -218,6 +230,8 @@ const styles = StyleSheet.create({
     ...typography.presets.bodyMedium,
     color: colors.texte,
   },
+  inputLocked: { backgroundColor: colors.fond, color: colors.texteSecondaire },
+  autoCode: { ...typography.presets.bodySmall, color: colors.texteSecondaire, marginTop: -spacing.xs, marginBottom: spacing.s },
   cancelEdit: {
     minHeight: 44,
     alignItems: 'center',

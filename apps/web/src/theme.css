@@ -453,7 +453,7 @@ th[aria-sort] .sort, th[aria-sort] .sort svg { color: var(--ink); }
 .form-error { color: var(--error); font-weight: 600; }
 .form-ok { color: var(--ok); font-weight: 600; }
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.field input:disabled, .field select:disabled { background-color: var(--wash); color: var(--ink-2); }
+.field input:disabled, .field input[readonly], .field select:disabled { background-color: var(--wash); color: var(--ink-2); }
 .checks { border: 0; padding: 0; margin: 0; min-width: 0; }
 .checks legend { font-size: 0.875rem; font-weight: 600; padding: 0; margin-bottom: 2px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; cursor: pointer; }

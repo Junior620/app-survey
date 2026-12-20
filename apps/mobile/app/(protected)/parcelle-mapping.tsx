@@ -41,11 +41,9 @@ import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
 import { haptics } from '../../src/utils/haptics';
 import {
   DEFAULT_VERTEX_SPACING_M,
-  EUDR_POLYGON_THRESHOLD_HA,
   MIN_POLYGON_VERTICES,
   averageFixes,
   cleanContour,
-  defaultCaptureMode,
   ellipsoidalAreaHa,
   evaluateCapture,
   isContourMode,
@@ -72,10 +70,6 @@ const SPACINGS = [3, DEFAULT_VERTEX_SPACING_M, 10, 20];
 const INTERVALS_S = [5, 10, 20, 30];
 const DEFAULT_INTERVAL_S = 10;
 type AutoKind = AutoVertexRule['kind'];
-const MODES: Array<{ id: CaptureMode; label: string }> = [
-  { id: 'point', label: 'Point moyenné' },
-  { id: 'walked_contour', label: 'Contour marché' },
-];
 
 
 export default function ParcelleMappingScreen() {
@@ -89,7 +83,8 @@ export default function ParcelleMappingScreen() {
 
   const [parcelle, setParcelle] = useState<ParcelleListItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<CaptureMode>('point');
+  // Only the walked contour is offered: the averaged point is no longer used.
+  const [mode, setMode] = useState<CaptureMode>('walked_contour');
   const [phase, setPhase] = useState<Phase>('ready');
   const [saving, setSaving] = useState(false);
 
@@ -111,8 +106,11 @@ export default function ParcelleMappingScreen() {
   /** A weak fix waiting for the agent's reason (manual vertex), or the averaged point. */
   const [weakPrompt, setWeakPrompt] = useState<{ fix: GpsFix } | { point: true } | null>(null);
   const [photoCount, setPhotoCount] = useState(0);
-  /** GPS kept with the screen locked (foreground service), chosen by the agent. */
-  const [lockedGps, setLockedGps] = useState(false);
+  /**
+   * GPS kept while the app is in the background or the screen is locked (foreground service with a
+   * notification). Always on for a walked contour; off only if the phone refuses it.
+   */
+  const [lockedGps, setLockedGps] = useState(true);
   const [lockedGpsAvailable, setLockedGpsAvailable] = useState(false);
 
   // Map
@@ -177,22 +175,18 @@ export default function ParcelleMappingScreen() {
       if (cancelled || res === 'started') return;
       setLockedGps(false);
       Alert.alert(
-        'GPS écran verrouillé indisponible',
+        'GPS en arrière-plan indisponible',
         res === 'denied'
-          ? 'Choisissez « Toujours autoriser » pour la position de SCPB Survey, puis réessayez.'
+          ? 'Le parcours continue seulement tant que l’application reste à l’écran. Pour qu’il continue aussi en arrière-plan, autorisez la position de SCPB Survey « Toujours », puis relancez le parcours.'
           : res === 'unavailable'
             ? 'Cette version de l’application ne le permet pas encore : installez la dernière version.'
             : 'Le service GPS n’a pas pu démarrer.'
       );
     });
-    // Back in front: the screen's own GPS stream restarts by itself.
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void gps.start();
-    });
+    // Back in front, the screen's own GPS stream restarts by itself (useGpsStream).
     return () => {
       cancelled = true;
       unsubscribe();
-      sub.remove();
       void stopBackgroundWalk();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +212,7 @@ export default function ParcelleMappingScreen() {
             return;
           }
           setParcelle(p);
-          if (p && phaseRef.current === 'ready') setMode(defaultCaptureMode(p.superficieDeclareeHa));
+          if (p && phaseRef.current === 'ready') setMode('walked_contour');
           if (p) {
             // The other mapped plots of the site, to avoid drawing over a neighbour.
             const plots = await listSiteMapPlots(p.siteId).catch(() => []);
@@ -633,7 +627,7 @@ export default function ParcelleMappingScreen() {
             accuracyOk={accuracyOk}
             limitM={settings.accuracyAcceptableM}
             mocked={gps.lastFix?.mocked === true && !settings.allowExternalGnss}
-            interrupted={gps.interrupted}
+            interrupted={gps.interrupted && !lockedGpsRunning}
             error={gps.error}
             onRetry={() => void gps.start()}
           />
@@ -646,31 +640,12 @@ export default function ParcelleMappingScreen() {
             </View>
           ) : null}
 
-          {/* Mode */}
+          {/* Mode: the walked contour only */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Mode de relevé</Text>
-            <View style={styles.segment}>
-              {MODES.map(({ id: m, label }) => (
-                <Pressable
-                  key={m}
-                  disabled={phase !== 'ready'}
-                  onPress={() => {
-                    haptics.selection();
-                    setMode(m);
-                  }}
-                  style={[styles.segmentItem, mode === m && styles.segmentItemActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: mode === m, disabled: phase !== 'ready' }}
-                >
-                  <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Text style={styles.cardTitle}>Contour marché</Text>
             <Text style={styles.hint}>
-              Surface estimée : {formatHa(declared)}. Règle EUDR : un point suffit sous{' '}
-              {EUDR_POLYGON_THRESHOLD_HA} ha, le contour est obligatoire à partir de{' '}
-              {EUDR_POLYGON_THRESHOLD_HA} ha.
-              {declared == null ? ' Surface inconnue : contour proposé par défaut.' : ''}
+              Surface estimée : {formatHa(declared)}. Faites le tour de la parcelle : le GPS continue même si
+              l’application passe en arrière-plan ou si l’écran se verrouille.
             </Text>
           </View>
 
@@ -852,20 +827,11 @@ export default function ParcelleMappingScreen() {
                   <Text style={styles.hint}>
                     De retour au point de départ, l’application propose de relier les points pour créer le polygone.
                   </Text>
-                  {lockedGpsAvailable ? (
-                    <>
-                      <Text style={styles.label}>Écran verrouillé</Text>
-                      <View style={styles.rowWrap}>
-                        <Toggle label="GPS seulement écran allumé" active={!lockedGps} onPress={() => setLockedGps(false)} />
-                        <Toggle label="Continuer écran verrouillé" active={lockedGps} onPress={() => setLockedGps(true)} />
-                      </View>
-                      {lockedGps ? (
-                        <Text style={styles.hint}>
-                          Une notification « Relevé de parcelle en cours » reste affichée. Le téléphone demande
-                          d’autoriser la position « tout le temps ».
-                        </Text>
-                      ) : null}
-                    </>
+                  {lockedGpsAvailable && lockedGps ? (
+                    <Text style={styles.hint}>
+                      Pendant le parcours, une notification « Relevé de parcelle en cours » reste affichée et le GPS
+                      continue en arrière-plan. La première fois, autorisez la position « Toujours ».
+                    </Text>
                   ) : null}
                   <PrimaryButton title="Démarrer le parcours" onPress={() => void startRecording()} />
                 </>

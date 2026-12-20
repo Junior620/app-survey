@@ -6,4 +6,5 @@ export * from './types/permissions';
 export * from './types/questionnaire';
 export * from './types/ruleAst';
 export * from './i18n/localizedString';
+export * from './codes/codeSequence';
 export * from './supabase/client';
