@@ -13,6 +13,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect, useSegments } from 'ex
 import {
   AppScreen,
   AppHeader,
+  DropdownSelect,
   EmptyState,
   PrimaryButton,
   SecondaryButton,
@@ -82,9 +83,10 @@ export default function FormationsScreen() {
 
   const [rows, setRows] = useState<FormationRow[]>([]);
   const [theme, setTheme] = useState<string>(THEMES[0]);
-  const filter = (['all', 'in_progress', 'submitted', 'cancelled'].includes(listUi.filter || '')
+  // « Annulées » is no longer a filter: a choice remembered from before falls back to « Tous ».
+  const filter = (['all', 'in_progress', 'submitted'].includes(listUi.filter || '')
     ? listUi.filter
-    : 'all') as 'all' | 'in_progress' | 'submitted' | 'cancelled';
+    : 'all') as 'all' | 'in_progress' | 'submitted';
   const setFilter = (f: typeof filter) => setFilterStore('formations', f);
   const [loading, setLoading] = useState(true);
   /** True once the screen has been shown: later refreshes keep it on screen. */
@@ -211,40 +213,26 @@ export default function FormationsScreen() {
           <View style={styles.createPanel}>
             <Text style={styles.createTitle}>{t('training.create')}</Text>
             <Text style={styles.label}>{t('training.theme')}</Text>
-            <View style={styles.themeWrap}>
-              {THEMES.map((th) => (
-                <Pressable
-                  key={th}
-                  onPress={() => setTheme(th)}
-                  style={[styles.themeChip, theme === th && styles.themeChipOn]}
-                >
-                  <Text style={[styles.themeChipText, theme === th && styles.themeChipTextOn]}>
-                    {th}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <DropdownSelect
+              title={t('training.theme')}
+              placeholder="Choisir le thème"
+              value={theme}
+              onSelect={setTheme}
+              options={THEMES.map((th) => ({ value: th, label: th }))}
+            />
             {cooperatives.length > 0 && coopChoices.length === 0 ? (
               <Text style={styles.note}>Aucune coopérative de ce site ne vous est affectée : demandez à l’administrateur.</Text>
             ) : null}
             {coopChoices.length > 0 ? (
               <>
                 <Text style={styles.label}>Coopérative *</Text>
-                <View style={styles.themeWrap}>
-                  {coopChoices.map((c) => (
-                    <Pressable
-                      key={c.id}
-                      onPress={() => setNewCoopId(c.id)}
-                      style={[styles.themeChip, newCoopId === c.id && styles.themeChipOn]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: newCoopId === c.id }}
-                    >
-                      <Text style={[styles.themeChipText, newCoopId === c.id && styles.themeChipTextOn]}>
-                        {c.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <DropdownSelect
+                  title="Coopérative"
+                  placeholder="Choisir la coopérative"
+                  value={newCoopId}
+                  onSelect={setNewCoopId}
+                  options={coopChoices.map((c) => ({ value: c.id, label: c.name }))}
+                />
               </>
             ) : null}
             <PrimaryButton
@@ -308,7 +296,6 @@ export default function FormationsScreen() {
                   ['all', t('training.filterAll')],
                   ['in_progress', 'En cours'],
                   ['submitted', 'Soumises'],
-                  ['cancelled', t('training.filterCancelled')],
                 ] as const
               ).map(([k, label]) => (
                 <Pressable

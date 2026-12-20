@@ -14,6 +14,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   AppScreen,
   AppHeader,
+  DropdownSelect,
   EmptyState,
   PrimaryButton,
   SemanticIcon,
@@ -211,21 +212,13 @@ export default function FormationDetailScreen() {
               <View style={styles.card}>
                 <Text style={styles.section}>Métadonnées</Text>
                 <Text style={styles.meta}>Thème (c’est aussi le titre)</Text>
-                <View style={styles.themeWrap}>
-                  {TRAINING_THEMES.map((th) => (
-                    <Pressable
-                      key={th}
-                      onPress={() => setEditTheme(th)}
-                      style={[styles.themeChip, editTheme === th && styles.themeChipOn]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: editTheme === th }}
-                    >
-                      <Text style={[styles.themeChipText, editTheme === th && styles.themeChipTextOn]}>
-                        {th}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <DropdownSelect
+                  title="Thème"
+                  placeholder="Choisir le thème"
+                  value={editTheme}
+                  onSelect={setEditTheme}
+                  options={TRAINING_THEMES.map((th) => ({ value: th, label: th }))}
+                />
                 <TextInput
                   style={styles.input}
                   placeholder="Formateur"

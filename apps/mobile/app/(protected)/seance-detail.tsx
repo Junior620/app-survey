@@ -542,6 +542,14 @@ export default function SeanceDetailScreen() {
               </Text>
             ) : null}
 
+            {/* Same action as above the list, so that nobody scrolls back up after the last name. */}
+            {canAct && !closed && roster.length > 0 ? (
+              <View style={styles.bottomSave}>
+                <Text style={styles.hint}>{plural(presentCount, 'présent')} sur {roster.length}.</Text>
+                <PrimaryButton title="Enregistrer la formation" onPress={onClose} />
+              </View>
+            ) : null}
+
           </>
         )}
       </KeyboardAwareScrollView>
@@ -551,6 +559,7 @@ export default function SeanceDetailScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: spacing.m, paddingBottom: spacing.xxl },
+  bottomSave: { marginTop: spacing.l, gap: spacing.xs },
   summary: {
     backgroundColor: colors.vertClair,
     borderRadius: radius.m,
