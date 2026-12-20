@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useAccessChecker, useCanActOnSite, useMyAssignment, useSiteAccess } from '../../src/data/siteAccess';
 import { fetchFieldTeam } from '../../src/data/adminUsers';
+import { nextSiteCooperativeCode } from '../../src/data/repositories/codesRepository';
 import { agentNames, agentsOfCooperative } from '../../src/data/fieldTeamView';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
@@ -75,6 +76,8 @@ export default function SiteCooperativesScreen() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  /** Code of the next new cooperative (COOP1, COOP2…): given automatically, never typed. */
+  const [nextCode, setNextCode] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -155,6 +158,7 @@ export default function SiteCooperativesScreen() {
       setSiteName(site?.name ?? '');
       setRows(list);
       setWithoutCoop(orphans);
+      setNextCode(await nextSiteCooperativeCode(siteId).catch(() => ''));
     } catch (e: unknown) {
       Alert.alert('Erreur', e instanceof Error ? e.message : 'Chargement impossible.');
     } finally {
@@ -195,7 +199,12 @@ export default function SiteCooperativesScreen() {
     }
     setSaving(true);
     try {
-      await saveSiteCooperative(accountId, { id: editingId, siteId, name, code });
+      await saveSiteCooperative(accountId, {
+        id: editingId,
+        siteId,
+        name,
+        code: editingId ? code : await nextSiteCooperativeCode(siteId),
+      });
       haptics.notificationSuccess();
       resetForm();
       await load();
@@ -240,14 +249,21 @@ export default function SiteCooperativesScreen() {
             onChangeText={setName}
             placeholderTextColor={colors.horsLigne}
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Code (optionnel)"
-            value={code}
-            onChangeText={setCode}
-            autoCapitalize="characters"
-            placeholderTextColor={colors.horsLigne}
-          />
+          {editingId ? (
+            <TextInput
+              style={styles.input}
+              placeholder="Code (optionnel)"
+              value={code}
+              onChangeText={setCode}
+              autoCapitalize="characters"
+              placeholderTextColor={colors.horsLigne}
+            />
+          ) : (
+            <>
+              <TextInput style={[styles.input, styles.inputLocked]} value={nextCode} editable={false} accessibilityLabel="Code" />
+              <Text style={styles.autoCode}>Code donné automatiquement.</Text>
+            </>
+          )}
           <PrimaryButton
             title={editingId ? 'Enregistrer' : 'Ajouter la coopérative'}
             onPress={() => void onSubmit()}
@@ -397,6 +413,8 @@ const styles = StyleSheet.create({
     ...typography.presets.bodyMedium,
     color: colors.texte,
   },
+  inputLocked: { backgroundColor: colors.fond, color: colors.texteSecondaire },
+  autoCode: { ...typography.presets.bodySmall, color: colors.texteSecondaire, marginTop: -spacing.xs, marginBottom: spacing.s },
   cancelEdit: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   cancelText: {
     ...typography.presets.labelLarge,

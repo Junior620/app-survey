@@ -137,7 +137,7 @@ export default function QuestionnaireAssignScreen() {
                 style={[styles.siteRow, on && styles.siteRowOn]}
               >
                 <Text style={[styles.siteName, on && styles.siteNameOn]}>{s.name}</Text>
-                <Text style={styles.siteMeta}>{s.locality}</Text>
+                {s.locality?.trim() ? <Text style={styles.siteMeta}>{s.locality}</Text> : null}
               </Pressable>
             );
           })}

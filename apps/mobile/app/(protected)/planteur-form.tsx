@@ -46,6 +46,7 @@ import {
 import { haptics } from '../../src/utils/haptics';
 import { PLANTER_EDUCATION_LEVELS } from '../../src/survey/household/planterRespondent';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
+import { nextSecteurCode } from '../../src/data/repositories/codesRepository';
 import { plural } from '../../src/utils/format';
 
 /** Age in whole years, or null when empty or out of range. */
@@ -402,7 +403,7 @@ export default function PlanteurFormScreen() {
     if (!siteId) return;
     // The agent no longer picks a sector: the site's first one, created if the site has none.
     const secteurId =
-      secteurIdState ?? (await createSecteur(accountId, siteId, { code: 'S1', name: 'Secteur principal' })).id;
+      secteurIdState ?? (await createSecteur(accountId, siteId, { code: await nextSecteurCode(siteId), name: 'Secteur principal' })).id;
     setSecteurId(secteurId);
     const extra = {
       idDocumentNumber: cni.trim() || null,

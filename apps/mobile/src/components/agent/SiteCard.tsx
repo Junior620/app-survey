@@ -16,7 +16,7 @@ export const SiteCard: React.FC<SiteCardProps> = ({ site, onPress, style }) => {
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed, style]}
       accessibilityRole="button"
-      accessibilityLabel={`Site ${site.name}, ${site.locality}`}
+      accessibilityLabel={site.locality?.trim() ? `Site ${site.name}, ${site.locality}` : `Site ${site.name}`}
     >
       <View style={styles.header}>
         <View style={styles.iconWrap}>
@@ -26,9 +26,11 @@ export const SiteCard: React.FC<SiteCardProps> = ({ site, onPress, style }) => {
           <Text style={styles.name} numberOfLines={2}>
             {site.name}
           </Text>
-          <Text style={styles.locality} numberOfLines={1}>
-            {site.locality}
-          </Text>
+          {site.locality?.trim() ? (
+            <Text style={styles.locality} numberOfLines={1}>
+              {site.locality}
+            </Text>
+          ) : null}
         </View>
         <SemanticIcon name="next" size={20} color={colors.texteSecondaire} />
       </View>
