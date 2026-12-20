@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert, Pressable } from 'react-native';
+import { Text, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { SiteListItem, UserRole } from '@appsurvey/shared';
 import {
@@ -18,6 +18,7 @@ import {
   EMPTY_ASSIGNMENT,
   type AssignmentDraft,
 } from '../../../../src/components/admin/AgentAssignmentPicker';
+import { DropdownSelect } from '../../../../src/components/common/DropdownSelect';
 import { listSitesForAccount } from '../../../../src/data/repositories/sitesRepository';
 import { useAuthStore } from '../../../../src/stores/useAuthStore';
 import { formatRoleLabel } from '../../../../src/utils/roleLabels';
@@ -177,27 +178,13 @@ export default function AdminUserCreateScreen() {
         />
 
         <Text style={styles.roleTitle}>Rôle</Text>
-        <View style={styles.roles}>
-          {ADMIN_MANAGED_ROLES.map((r) => {
-            const on = r === role;
-            return (
-              <Pressable
-                key={r}
-                style={[styles.roleChip, on && styles.roleChipOn]}
-                onPress={() => {
-                  haptics.selection();
-                  setRole(r);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-              >
-                <Text style={[styles.roleText, on && styles.roleTextOn]}>
-                  {formatRoleLabel(r)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <DropdownSelect
+          title="Rôle"
+          placeholder="Choisir le rôle"
+          value={role}
+          onSelect={(r) => setRole(r as UserRole)}
+          options={ADMIN_MANAGED_ROLES.map((r) => ({ value: r, label: formatRoleLabel(r) }))}
+        />
 
         {isFieldAgent ? (
           <AgentAssignmentPicker sites={sites} value={assignment} onChange={setAssignment} error={errors.sites} />
@@ -205,38 +192,21 @@ export default function AdminUserCreateScreen() {
           <>
             <Text style={styles.roleTitle}>Site de l’agent</Text>
             <Text style={styles.hint}>
-              L’agent ne pourra travailler que sur les sites cochés : il verra et enregistrera seulement leurs planteurs, parcelles et enquêtes.
+              L’agent ne pourra travailler que sur les sites choisis : il verra et enregistrera seulement leurs planteurs, parcelles et enquêtes.
             </Text>
-            <View style={styles.roles}>
-              {sites.length === 0 ? (
-                <Text style={styles.hint}>Aucun site sur cet appareil. Créez un site ou synchronisez d’abord.</Text>
-              ) : (
-                sites.map((site) => {
-                  const on = siteIds.has(site.id);
-                  return (
-                    <Pressable
-                      key={site.id}
-                      style={[styles.roleChip, on && styles.roleChipOn]}
-                      onPress={() => {
-                        haptics.selection();
-                        setSiteIds((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(site.id)) next.delete(site.id);
-                          else next.add(site.id);
-                          return next;
-                        });
-                      }}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                    >
-                      <Text style={[styles.roleText, on && styles.roleTextOn]}>
-                        {site.code} — {site.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })
-              )}
-            </View>
+            {sites.length === 0 ? (
+              <Text style={styles.hint}>Aucun site sur cet appareil. Créez un site ou synchronisez d’abord.</Text>
+            ) : (
+              <DropdownSelect
+                multiple
+                title="Sites de l’agent"
+                placeholder="Choisir un ou plusieurs sites"
+                selected={[...siteIds]}
+                onChangeMulti={(ids) => setSiteIds(new Set(ids))}
+                counterText={(n) => (n === 0 ? 'Choisissez un ou plusieurs sites' : n === 1 ? '1 site choisi' : `${n} sites choisis`)}
+                options={sites.map((site) => ({ value: site.id, label: `${site.code} — ${site.name}` }))}
+              />
+            )}
             {errors.sites ? <Text style={styles.error}>{errors.sites}</Text> : null}
           </>
         ) : null}
@@ -271,29 +241,5 @@ const styles = StyleSheet.create({
     color: colors.texte,
     fontFamily: typography.fontFamily.bold,
     marginTop: spacing.s,
-  },
-  roles: {
-    gap: spacing.xs,
-  },
-  roleChip: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.m,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.bordure,
-    backgroundColor: colors.blanc,
-  },
-  roleChipOn: {
-    borderColor: colors.vert,
-    backgroundColor: colors.vertClair,
-  },
-  roleText: {
-    ...typography.presets.bodyMedium,
-    color: colors.texte,
-  },
-  roleTextOn: {
-    color: colors.vertFonce,
-    fontFamily: typography.fontFamily.bold,
   },
 });

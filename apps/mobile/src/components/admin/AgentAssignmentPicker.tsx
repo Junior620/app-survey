@@ -6,6 +6,7 @@ import { haptics } from '../../utils/haptics';
 import { listSecteursForSite, type SecteurListItem } from '../../data/repositories/secteursRepository';
 import { listSiteCooperatives, type SiteCooperativeListItem } from '../../data/repositories/siteCooperativesRepository';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { DropdownSelect } from '../common/DropdownSelect';
 
 /** What the administrator chooses for a field agent: one site, one sector, chef or cooperatives. */
 export type AssignmentDraft = {
@@ -21,7 +22,7 @@ export const EMPTY_ASSIGNMENT: AssignmentDraft = { siteId: null, secteurId: null
 export function assignmentDraftError(draft: AssignmentDraft): string | null {
   if (!draft.siteId) return 'Choisissez le site de l’agent.';
   if (!draft.secteurId) return 'Choisissez le secteur de l’agent.';
-  if (!draft.isChef && draft.coopIds.length === 0) return 'Cochez au moins une coopérative, ou choisissez « Agent chef ».';
+  if (!draft.isChef && draft.coopIds.length === 0) return 'Choisissez au moins une coopérative, ou « Agent chef ».';
   return null;
 }
 
@@ -69,7 +70,7 @@ export function AgentAssignmentPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId, value.siteId]);
 
-  const chip = (key: string, label: string, on: boolean, onPress: () => void, role: 'radio' | 'checkbox' = 'radio', sub?: string) => (
+  const chip = (key: string, label: string, on: boolean, onPress: () => void, sub?: string) => (
     <Pressable
       key={key}
       style={[styles.chip, on && styles.chipOn]}
@@ -77,8 +78,8 @@ export function AgentAssignmentPicker({
         haptics.selection();
         onPress();
       }}
-      accessibilityRole={role}
-      accessibilityState={role === 'radio' ? { selected: on } : { checked: on }}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: on }}
     >
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
       {sub ? <Text style={styles.chipSub}>{sub}</Text> : null}
@@ -91,11 +92,15 @@ export function AgentAssignmentPicker({
       {sites.length === 0 ? (
         <Text style={styles.hint}>Aucun site sur cet appareil. Créez un site ou synchronisez d’abord.</Text>
       ) : (
-        sites.map((site) =>
-          chip(site.id, `${site.code} — ${site.name}`, value.siteId === site.id, () =>
-            onChange({ siteId: site.id, secteurId: null, isChef: value.isChef, coopIds: [] })
-          )
-        )
+        <DropdownSelect
+          title="Site de l’agent"
+          placeholder="Choisir le site"
+          value={value.siteId}
+          onSelect={(siteId) => {
+            if (siteId !== value.siteId) onChange({ siteId, secteurId: null, isChef: value.isChef, coopIds: [] });
+          }}
+          options={sites.map((site) => ({ value: site.id, label: `${site.code} — ${site.name}` }))}
+        />
       )}
 
       {value.siteId ? (
@@ -104,9 +109,13 @@ export function AgentAssignmentPicker({
           {sectors.length === 0 ? (
             <Text style={styles.hint}>Ce site n’a pas encore de secteur : ajoutez-en un dans « Secteurs » du site.</Text>
           ) : (
-            sectors.map((s) =>
-              chip(s.id, s.code ? `${s.code} — ${s.name}` : s.name, value.secteurId === s.id, () => onChange({ ...value, secteurId: s.id }))
-            )
+            <DropdownSelect
+              title="Secteur de l’agent"
+              placeholder="Choisir le secteur"
+              value={value.secteurId}
+              onSelect={(secteurId) => onChange({ ...value, secteurId })}
+              options={sectors.map((s) => ({ value: s.id, label: s.code ? `${s.code} — ${s.name}` : s.name }))}
+            />
           )}
         </>
       ) : null}
@@ -119,7 +128,6 @@ export function AgentAssignmentPicker({
             'Agent chef',
             value.isChef,
             () => onChange({ ...value, isChef: true, coopIds: [] }),
-            'radio',
             'Toutes les coopératives du site, même celles ajoutées plus tard, et le suivi des agents du secteur.'
           )}
           {chip(
@@ -127,8 +135,7 @@ export function AgentAssignmentPicker({
             'Agent',
             !value.isChef,
             () => onChange({ ...value, isChef: false }),
-            'radio',
-            'Seulement les coopératives cochées ci-dessous ; les autres en consultation.'
+            'Seulement les coopératives choisies ci-dessous ; les autres en consultation.'
           )}
           {!value.isChef ? (
             <>
@@ -136,20 +143,17 @@ export function AgentAssignmentPicker({
               {coops.length === 0 ? (
                 <Text style={styles.hint}>Aucune coopérative sur ce site : ajoutez-les d’abord.</Text>
               ) : (
-                coops.map((c) => {
-                  const on = value.coopIds.includes(c.id);
-                  return chip(
-                    c.id,
-                    c.code ? `${c.code} — ${c.name}` : c.name,
-                    on,
-                    () =>
-                      onChange({
-                        ...value,
-                        coopIds: on ? value.coopIds.filter((id) => id !== c.id) : [...value.coopIds, c.id],
-                      }),
-                    'checkbox'
-                  );
-                })
+                <DropdownSelect
+                  multiple
+                  title="Coopératives de l’agent"
+                  placeholder="Choisir une ou plusieurs coopératives"
+                  selected={value.coopIds}
+                  onChangeMulti={(coopIds) => onChange({ ...value, coopIds })}
+                  counterText={(n) =>
+                    n === 0 ? 'Cochez une ou plusieurs coopératives' : n === 1 ? '1 coopérative choisie' : `${n} coopératives choisies`
+                  }
+                  options={coops.map((c) => ({ value: c.id, label: c.code ? `${c.code} — ${c.name}` : c.name }))}
+                />
               )}
             </>
           ) : null}

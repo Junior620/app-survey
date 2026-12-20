@@ -30,6 +30,8 @@ export function DropdownSelect(props: {
   title?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Multiple choice: the line above the list, for how many are chosen (default speaks of « réponses »). */
+  counterText?: (count: number) => string;
 }) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -111,7 +113,11 @@ export function DropdownSelect(props: {
             </View>
             {multiple ? (
               <Text style={styles.counter}>
-                {selected.length === 0 ? 'Plusieurs réponses possibles' : `${selected.length} réponse(s) choisie(s)`}
+                {props.counterText
+                  ? props.counterText(selected.length)
+                  : selected.length === 0
+                    ? 'Plusieurs réponses possibles'
+                    : `${selected.length} réponse(s) choisie(s)`}
               </Text>
             ) : null}
             {props.options.length > SEARCH_FROM ? (
