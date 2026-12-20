@@ -11,7 +11,13 @@ import {
   KeyboardAwareScrollView,
 } from '../../../../src/components/common';
 import { colors, spacing, typography } from '../../../../src/theme';
-import { ADMIN_MANAGED_ROLES, createUserAccount, setUserSites } from '../../../../src/data/adminUsers';
+import { ADMIN_MANAGED_ROLES, createUserAccount, fetchFieldTeam, saveAgentAssignment, setUserSites } from '../../../../src/data/adminUsers';
+import {
+  AgentAssignmentPicker,
+  assignmentDraftError,
+  EMPTY_ASSIGNMENT,
+  type AssignmentDraft,
+} from '../../../../src/components/admin/AgentAssignmentPicker';
 import { listSitesForAccount } from '../../../../src/data/repositories/sitesRepository';
 import { useAuthStore } from '../../../../src/stores/useAuthStore';
 import { formatRoleLabel } from '../../../../src/utils/roleLabels';
@@ -39,9 +45,19 @@ export default function AdminUserCreateScreen() {
   const [siteIds, setSiteIds] = useState<Set<string>>(new Set());
   /** Field agents and site managers only work on the sites chosen here. */
   const siteScoped = role === 'AGENT_TERRAIN' || role === 'RESPONSABLE_SITE';
+  /** Does the server know sectors and cooperatives of agents (migration 025)? Else: sites only. */
+  const [assignmentSupported, setAssignmentSupported] = useState(true);
+  /** A field agent gets one site, one sector, and either « Agent chef » or his cooperatives. */
+  const isFieldAgent = role === 'AGENT_TERRAIN' && assignmentSupported;
+  const [assignment, setAssignment] = useState<AssignmentDraft>(EMPTY_ASSIGNMENT);
 
   useEffect(() => {
     let alive = true;
+    void fetchFieldTeam()
+      .then((team) => {
+        if (alive) setAssignmentSupported(team !== null);
+      })
+      .catch(() => undefined);
     listSitesForAccount(me?.id || myProfile?.id || 'local-account')
       .then((list) => {
         if (alive) setSites(list);
@@ -60,7 +76,10 @@ export default function AdminUserCreateScreen() {
     const resolved = resolveLoginEmail(login);
     if (!resolved.ok) next.login = resolved.message;
     if (password.length < 8) next.password = '8 caractères minimum.';
-    if (siteScoped && siteIds.size === 0) next.sites = 'Choisissez au moins un site pour cet agent.';
+    if (isFieldAgent) {
+      const problem = assignmentDraftError(assignment);
+      if (problem) next.sites = problem;
+    } else if (siteScoped && siteIds.size === 0) next.sites = 'Choisissez au moins un site pour cet agent.';
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -77,12 +96,19 @@ export default function AdminUserCreateScreen() {
         const coop = created.cooperativeId ?? myProfile?.cooperativeId;
         try {
           if (!coop) throw new Error('Coopérative inconnue.');
-          await setUserSites(created.id, coop, [...siteIds]);
+          await setUserSites(created.id, coop, isFieldAgent && assignment.siteId ? [assignment.siteId] : [...siteIds]);
+          if (isFieldAgent && assignment.secteurId) {
+            await saveAgentAssignment(created.id, {
+              secteurId: assignment.secteurId,
+              isChef: assignment.isChef,
+              siteCooperativeIds: assignment.coopIds,
+            });
+          }
         } catch (siteError: unknown) {
           haptics.notificationError();
           Alert.alert(
-            'Compte créé, site non affecté',
-            `${siteError instanceof Error ? siteError.message : 'Erreur inconnue.'} Ouvrez la fiche de l’agent pour cocher son site.`,
+            'Compte créé, affectation incomplète',
+            `${siteError instanceof Error ? siteError.message : 'Erreur inconnue.'} Ouvrez la fiche de l’agent pour reprendre son affectation.`,
             [{ text: 'OK', onPress: () => router.replace(`/(protected)/(admin)/users/${created.id}` as never) }]
           );
           return;
@@ -173,7 +199,9 @@ export default function AdminUserCreateScreen() {
           })}
         </View>
 
-        {siteScoped ? (
+        {isFieldAgent ? (
+          <AgentAssignmentPicker sites={sites} value={assignment} onChange={setAssignment} error={errors.sites} />
+        ) : siteScoped ? (
           <>
             <Text style={styles.roleTitle}>Site de l’agent</Text>
             <Text style={styles.hint}>

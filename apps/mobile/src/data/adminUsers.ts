@@ -8,6 +8,8 @@ import {
   isSupabaseConfigured,
 } from '../services/supabaseConfig';
 import { DEFAULT_COOPERATIVE_ID } from './syncConstants';
+import { parseFieldTeam, saveFieldTeam } from './siteAccess';
+import type { FieldAssignment } from './siteAccessRules';
 import { isLoginIdEmail, resolveLoginEmail } from '../services/loginIdentifier';
 
 export const ADMIN_MANAGED_ROLES: UserRole[] = [
@@ -309,4 +311,58 @@ export async function setUserSites(userId: string, cooperativeId: string, siteId
       .insert(added.map((siteId) => ({ profile_id: userId, site_id: siteId, cooperative_id: cooperativeId })));
     if (error) throw new Error(error.message || 'Affectation des sites impossible.');
   }
+}
+
+/** Sector and cooperatives of a field agent; null removes the assignment (migration 025). */
+export type AgentAssignmentInput = { secteurId: string; isChef: boolean; siteCooperativeIds: string[] } | null;
+
+/** The server's message without its code, or a plain one when the server is not updated yet. */
+export function assignmentErrorMessage(error: { message?: string; code?: string } | null | undefined): string {
+  const message = error?.message ?? '';
+  if (error?.code === 'PGRST202' || /agent_assignment_save|could not find the function/i.test(message)) {
+    return 'Le serveur n’est pas encore à jour pour les secteurs : l’affectation sera possible après sa mise à jour.';
+  }
+  if (/web_forbidden/.test(message)) return 'Réservé à l’administrateur de la coopérative.';
+  if (/Secteur inconnu/.test(message)) return 'Secteur inconnu du serveur : synchronisez d’abord, puis réessayez.';
+  return message.replace(/^web_invalid:\s*/, '') || 'Affectation impossible.';
+}
+
+/**
+ * Saves the agent's sector, chef flag and cooperatives through agent_assignment_save (the server
+ * also sets his site). The team kept on this phone is refreshed right after.
+ */
+export async function saveAgentAssignment(userId: string, assignment: AgentAssignmentInput): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.rpc('agent_assignment_save', {
+    p_profile: userId,
+    p_secteur: assignment?.secteurId ?? null,
+    p_chef: assignment?.isChef ?? false,
+    p_site_coops: assignment?.isChef ? [] : assignment?.siteCooperativeIds ?? [],
+  });
+  if (error) throw new Error(assignmentErrorMessage(error));
+  try {
+    const { data: auth } = await client.auth.getUser();
+    const { data: team, error: teamErr } = await client.rpc('field_team');
+    if (auth?.user && !teamErr) await saveFieldTeam(auth.user.id, parseFieldTeam(team));
+  } catch {
+    /* Refreshed at the next synchronisation. */
+  }
+}
+
+/**
+ * Assigned field agents of the cooperative, fresh from the server (also kept on this phone).
+ * null when the server does not know assignments yet (migration 025 not applied).
+ */
+export async function fetchFieldTeam(): Promise<FieldAssignment[] | null> {
+  const client = requireClient();
+  const { data, error } = await client.rpc('field_team');
+  if (error) return null;
+  const team = parseFieldTeam(data);
+  try {
+    const { data: auth } = await client.auth.getUser();
+    if (auth?.user) await saveFieldTeam(auth.user.id, team);
+  } catch {
+    /* Kept from the last synchronisation. */
+  }
+  return team;
 }

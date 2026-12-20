@@ -3,7 +3,7 @@ import { Archive, MapPinPlus, Pencil, Plus } from 'lucide-react';
 import { useScope } from '../../app/Shell';
 import { Dialog } from '../../components/Dialog';
 import { clearCache, useAsync, usePortal } from '../../data/portal';
-import { siteInputError, type AdminSite } from '../../domain/field';
+import { siteInputError, type AdminSite, type AssignedAgent } from '../../domain/field';
 import { formatNumber } from '../../lib/format';
 
 /** A confirmation; without `run` it only explains why the action is not possible. */
@@ -273,6 +273,7 @@ function SiteDetailPanel({
                   <span className="mini-main">
                     <b>{c.name}</b> {c.code && <span className="tag">{c.code}</span>}
                     <span className="muted">{c.status === 'archived' ? 'Retirée' : `${formatNumber(c.planters)} planteur${c.planters > 1 ? 's' : ''}`}</span>
+                    {c.status !== 'archived' && c.agents && <AgentsLine agents={c.agents} empty="Aucun agent affecté" />}
                   </span>
                   {!archived && c.status !== 'archived' && (
                     <span className="mini-actions">
@@ -338,6 +339,12 @@ function SiteDetailPanel({
                   <span className="mini-main">
                     <b>{x.name}</b> {x.code && <span className="tag">{x.code}</span>}
                     {x.status === 'archived' && <span className="muted">Archivé</span>}
+                    {x.status !== 'archived' && x.planters != null && (
+                      <span className="muted">
+                        {formatNumber(x.planters)} planteur{x.planters > 1 ? 's' : ''}
+                      </span>
+                    )}
+                    {x.status !== 'archived' && x.agents && <AgentsLine agents={x.agents} empty="Aucun agent affecté" />}
                   </span>
                   {!archived && x.status !== 'archived' && (
                     <span className="mini-actions">
@@ -554,5 +561,20 @@ function ConfirmDialog({ confirm, onClose, onError }: { confirm: Confirm; onClos
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** Who records there (migration 025): the agent chef first, then the agents; set in « Comptes ». */
+function AgentsLine({ agents, empty }: { agents: AssignedAgent[]; empty: string }) {
+  if (agents.length === 0) return <span className="agents-line none">{empty}</span>;
+  return (
+    <span className="agents-line">
+      {agents.map((a) => (
+        <span key={a.id} className={a.isChef ? 'badge olive' : 'badge'}>
+          {a.fullName}
+          {a.isChef ? ' (chef)' : ''}
+        </span>
+      ))}
+    </span>
   );
 }

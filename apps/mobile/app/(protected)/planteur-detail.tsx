@@ -11,7 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { useCanActOnSite } from '../../src/data/siteAccess';
+import { useAccessReason } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -92,8 +92,14 @@ export default function PlanteurDetailScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
 
   const [planteur, setPlanteur] = useState<PlanteurDetail | null>(null);
-  /** Agents read every site but act only on their own: elsewhere the page is read-only. */
-  const canAct = useCanActOnSite(planteur?.siteId);
+  /**
+   * Agents read every planter but act only on those of their site, sector and cooperatives:
+   * elsewhere the page is read-only (same rule as the server, migration 025).
+   */
+  const accessReason = useAccessReason(
+    planteur ? { siteId: planteur.siteId, secteurId: planteur.secteurId, siteCooperativeId: planteur.siteCooperativeId } : null
+  );
+  const canAct = accessReason === 'ok';
   const [parcelles, setParcelles] = useState<ParcelleListItem[]>([]);
   const [trainings, setTrainings] = useState<PlanterTraining[]>([]);
   const [features, setFeatures] = useState<MapFeature[]>([]);
@@ -365,7 +371,7 @@ export default function PlanteurDetailScreen() {
           />
         ) : (
           <>
-            {!canAct ? <ReadOnlySiteBanner /> : null}
+            {!canAct ? <ReadOnlySiteBanner reason={accessReason} /> : null}
             <View style={styles.card}>
               <View style={styles.profileRow}>
                 {photoUri ? (
@@ -425,7 +431,7 @@ export default function PlanteurDetailScreen() {
                   accessibilityRole="button"
                 >
                   <SemanticIcon name="phone" size={18} color={colors.vert} />
-                  <Text style={styles.addLink}>Ajouter un numéro de téléphone</Text>
+                  <Text style={[styles.addLink, styles.addRowLabel]}>Ajouter un numéro de téléphone</Text>
                 </Pressable>
               ) : (
                 <Text style={styles.meta}>{t('producerHub.phone')} : —</Text>
@@ -460,7 +466,7 @@ export default function PlanteurDetailScreen() {
                   accessibilityRole="button"
                 >
                   <SemanticIcon name="add" size={18} color={colors.vert} />
-                  <Text style={styles.addLink}>Ajouter une parcelle</Text>
+                  <Text style={[styles.addLink, styles.addRowLabel]}>Ajouter une parcelle</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -668,14 +674,6 @@ export default function PlanteurDetailScreen() {
               ))}
             </View>
 
-            <TertiaryButton
-              title="Voir les enquêtes par catégorie"
-              icon="clipboard-text-outline"
-              accessibilityLabel={t('producerHub.seeSurveys')}
-              onPress={() => void nav.openProducerSurveys(planteur.id, planteur.siteId)}
-              style={styles.tertiary}
-            />
-
             {isAdmin && planteur.status === 'active' ? (
               <View style={styles.archiveBlock}>
                 <SecondaryButton title="Archiver le planteur" onPress={onArchive} />
@@ -745,10 +743,11 @@ const styles = StyleSheet.create({
   },
   addLink: { ...typography.presets.bodyMedium, fontFamily: typography.fontFamily.bold, color: colors.vert },
   addPhone: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 },
+  // Takes the rest of the row: Android measured the label too narrow and hid its last word.
+  addRowLabel: { flex: 1 },
   phoneBackdrop: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: spacing.l },
   phoneSheet: { backgroundColor: colors.blanc, borderRadius: radius.l, padding: spacing.l, gap: spacing.s },
   profileLabel: { ...typography.presets.titleSmall, fontFamily: typography.fontFamily.bold, color: colors.texte },
-  tertiary: { alignSelf: 'flex-start' },
   groupMap: { gap: spacing.xs, marginBottom: spacing.s },
   chip: { marginTop: spacing.xs },
   listRow: {

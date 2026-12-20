@@ -12,7 +12,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { useCanActOnSite } from '../../src/data/siteAccess';
+import { useTrainingAccess } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next';
 import {
   addParticipant,
   closeSeance,
+  getFormation,
   getSeance,
   listParticipations,
   listPlanteursForSiteNotInSeance,
@@ -130,6 +131,8 @@ export default function SeanceDetailScreen() {
   const canImportFromGallery = role === 'ADMIN';
 
   const [seance, setSeance] = useState<SeanceRow | null>(null);
+  /** Cooperative of the session's training: only its agents mark attendance (migration 025). */
+  const [trainingCoopId, setTrainingCoopId] = useState<string | null>(null);
   /** Every planter of the pointage, sorted once per load (not on each tick). */
   const [roster, setRoster] = useState<RosterRow[]>([]);
   /** Planter → their participation id when present ('pending' while it is being saved). */
@@ -156,6 +159,8 @@ export default function SeanceDetailScreen() {
         listAttachmentsForEntity(accountId, 'seance', seanceId, role),
       ]);
       setSeance(s);
+      const training = s ? await getFormation(accountId, s.formation_id).catch(() => null) : null;
+      setTrainingCoopId(training?.site_cooperative_id ?? null);
       setEditLieu(s?.lieu || '');
       setEditStartsAt(s?.starts_at || '');
       setRoster(
@@ -178,7 +183,8 @@ export default function SeanceDetailScreen() {
     }, [load])
   );
 
-  const canAct = useCanActOnSite(siteId);
+  const accessReason = useTrainingAccess(siteId, trainingCoopId);
+  const canAct = accessReason === 'ok';
   /** Closed, or on a site the agent is not assigned to: attendance and photos are read-only. */
   const closed = seance?.status === 'closed' || !canAct;
 
@@ -469,7 +475,7 @@ export default function SeanceDetailScreen() {
             ))}
 
             {!canAct ? (
-              <ReadOnlySiteBanner />
+              <ReadOnlySiteBanner reason={accessReason} />
             ) : seance?.status !== 'closed' ? (
               <PrimaryButton title="Enregistrer la formation" onPress={onClose} />
             ) : (

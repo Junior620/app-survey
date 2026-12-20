@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useCanActOnSite } from '../../src/data/siteAccess';
+import { useAccessReason } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActionMenu,
@@ -42,7 +42,12 @@ export default function CooperativePlanteursScreen() {
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const cooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const siteId = params.siteId || currentSiteId || '';
-  const canAct = useCanActOnSite(siteId);
+  // Only the agents of this cooperative (or the chef of the sector) record here; others read.
+  const reason = useAccessReason({
+    siteId,
+    siteCooperativeId: cooperativeId && cooperativeId !== NO_COOPERATIVE ? cooperativeId : null,
+  });
+  const canAct = reason === 'ok';
 
   const [rows, setRows] = useState<PlanteurListItem[]>([]);
   const [query, setQuery] = useState('');
@@ -125,7 +130,7 @@ export default function CooperativePlanteursScreen() {
       />
       <ActionMenu visible={menuOpen} title={title || 'Coopérative'} items={menuItems} onClose={() => setMenuOpen(false)} />
       <View style={styles.body}>
-        {!canAct ? <ReadOnlySiteBanner /> : null}
+        {!canAct ? <ReadOnlySiteBanner reason={reason} /> : null}
         <View style={styles.search}>
           <SemanticIcon name="search" size={18} color={colors.texteSecondaire} />
           <TextInput

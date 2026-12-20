@@ -2,6 +2,8 @@
  * Phones on which the app runs (migration 023): what the portal shows and how it sorts them.
  * Pure functions, tested in devices.test.ts.
  */
+import { displayLogin } from './admin';
+
 export type DeviceRow = {
   installationId: string;
   accountId: string | null;
@@ -18,7 +20,25 @@ export type DeviceRow = {
   firstSeenAt: string;
   lastSeenAt: string;
   lastSyncAt: string | null;
+  /** Login identifier of the account, joined in the portal from the accounts list (not sent by web_devices). */
+  login?: string | null;
 };
+
+/**
+ * Adds each phone's login identifier. The server keeps the last account signed in on a phone,
+ * so a phone belongs to one identifier, and an identifier can have several phones.
+ */
+export function attachLogins(rows: DeviceRow[], users: Array<{ id: string; email: string }>): DeviceRow[] {
+  const logins = new Map(users.map((u) => [u.id, displayLogin(u.email)]));
+  return rows.map((r) => ({ ...r, login: r.accountId ? (logins.get(r.accountId) ?? null) : null }));
+}
+
+/** Number of phones per account id, for the accounts list. */
+export function countByAccount(rows: DeviceRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const r of rows) if (r.accountId) counts.set(r.accountId, (counts.get(r.accountId) ?? 0) + 1);
+  return counts;
+}
 
 /** A phone not seen online for this many days is flagged: lost, broken, or the agent stopped. */
 export const SILENT_DAYS = 7;
@@ -103,5 +123,5 @@ export function summarize(rows: DeviceRow[], now: Date): DeviceSummary {
 export function matchesDevice(row: DeviceRow, search: string): boolean {
   const q = search.trim().toLocaleLowerCase('fr');
   if (!q) return true;
-  return [row.fullName, deviceName(row), row.appVersion, ...row.siteNames].some((v) => (v ?? '').toLocaleLowerCase('fr').includes(q));
+  return [row.fullName, row.login, deviceName(row), row.appVersion, ...row.siteNames].some((v) => (v ?? '').toLocaleLowerCase('fr').includes(q));
 }

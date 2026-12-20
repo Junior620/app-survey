@@ -20,14 +20,27 @@ export type AdminSite = {
   trainings: number;
 };
 
+/** A field agent working on a sector or a cooperative (migration 025). */
+export type AssignedAgent = { id: string; fullName: string; isChef: boolean };
+
 export type SiteCooperative = {
   id: string;
   code: string;
   name: string;
   status: string;
   planters: number;
+  /** Agents who record for it: the chef of the sector and its own agents (025; absent before). */
+  agents?: AssignedAgent[];
 };
-export type Sector = { id: string; code: string; name: string; status: string };
+export type Sector = {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+  /** Planters of the sector and its agents (025; absent before). */
+  planters?: number;
+  agents?: AssignedAgent[];
+};
 export type SiteDetail = {
   cooperatives: SiteCooperative[];
   sectors: Sector[];

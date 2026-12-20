@@ -376,8 +376,9 @@ details[open] > summary::before { transform: rotate(90deg); }
 .search.filled input:hover { border-color: var(--rule); }
 .search.filled input:focus { background: var(--paper); border-color: var(--rule-strong); }
 .field.inline { display: flex; align-items: center; gap: 8px; }
-.field.inline label { font-weight: 500; color: var(--ink-2); white-space: nowrap; }
-.field.inline select { min-height: 44px; }
+.field.inline { min-width: 0; max-width: 100%; }
+.field.inline label { flex: none; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.field.inline select { min-height: 44px; min-width: 0; max-width: 100%; }
 
 .bulkbar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
@@ -622,6 +623,8 @@ td .dd-sub { display: block; color: var(--ink-2); font-size: 0.875rem; }
   .faces { display: none; }
   .panel-tabs, .panel-tools, .bulkbar, .panel-foot { padding-inline: 16px; }
   .search.filled { flex-basis: 100%; }
+  .field.inline { flex-basis: 100%; }
+  .field.inline select { flex: 1; }
   .panel-tools .spacer { display: none; }
   .filters .search input { width: 100%; }
   .bulk, .savebar-actions { width: 100%; }
@@ -701,3 +704,11 @@ td .dd-sub { display: block; color: var(--ink-2); font-size: 0.875rem; }
   .figures-grid .figure .value { font-size: 1.5rem; margin-top: 2px; }
   .figures-grid .figure .hint { font-size: 0.8125rem; }
 }
+
+/* Accounts: sector and cooperatives of a field agent (migration 025). */
+.assignment { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.help.block { display: block; font-weight: 400; }
+.agents-line { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+.agents-line.none { color: #4a2a00; font-size: 0.875rem; }
+.check.top { align-items: flex-start; padding: 6px 0; }
+.check.top input, .field .check.top input { margin-top: 1px; flex: none; min-height: 0; height: 20px; padding: 0; }

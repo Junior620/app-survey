@@ -4,6 +4,8 @@ import {
   activeCampaign,
   activityAction,
   activityByDay,
+  assignmentInputError,
+  assignmentLabel,
   campaignInputError,
   displayLogin,
   matchesUser,
@@ -136,5 +138,24 @@ describe('Source de démonstration : administration', () => {
     const report = await demo.report();
     assert.equal(report.sitesActive, 2);
     assert.equal(report.agents, 2);
+  });
+});
+
+describe('affectation des agents de terrain (secteur et coopératives)', () => {
+  const base = { siteId: 'site-nord', secteurId: 'sec-n-1', isChef: false, siteCooperativeIds: ['sc-nord-a'] };
+  it('demande le site, le secteur, puis une coopérative sauf pour un chef', () => {
+    assert.equal(assignmentInputError({ ...base, siteId: '' }), 'Choisissez le site de l’agent.');
+    assert.equal(assignmentInputError({ ...base, secteurId: '' }), 'Choisissez le secteur de l’agent.');
+    assert.match(assignmentInputError({ ...base, siteCooperativeIds: [] }) ?? '', /au moins une coopérative/);
+    assert.equal(assignmentInputError({ ...base, isChef: true, siteCooperativeIds: [] }), null);
+    assert.equal(assignmentInputError(base), null);
+  });
+  it('résume l’affectation et la retrouve dans la recherche', () => {
+    const assignment = { siteId: 'site-nord', siteName: 'Nord', secteurId: 'sec-n-1', secteurName: 'Secteur 1', isChef: false, cooperatives: [{ id: 'a', name: 'Coop A' }] };
+    assert.equal(assignmentLabel(assignment), 'Secteur 1 · Coop A');
+    assert.equal(assignmentLabel({ ...assignment, isChef: true }), 'Secteur 1 · Agent chef');
+    const user = { id: 'u', email: 'x@agent.scpb.invalid', fullName: 'Agent X', role: 'AGENT_TERRAIN', region: null, siteIds: ['site-nord'], assignment, createdAt: '' };
+    assert.equal(matchesUser(user, 'coop a'), true);
+    assert.equal(matchesUser(user, 'secteur 1'), true);
   });
 });

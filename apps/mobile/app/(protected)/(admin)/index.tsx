@@ -43,6 +43,8 @@ import { confirmLogout } from '../../../src/utils/confirmLogout';
 import { getActiveCampaign } from '../../../src/data/repositories/campaignsRepository';
 import type { Campaign } from '../../../src/survey/campaigns';
 import { displayLogin } from '../../../src/services/loginIdentifier';
+import { fetchFieldTeam, listUsers } from '../../../src/data/adminUsers';
+import { unassignedAgents } from '../../../src/data/fieldTeamView';
 
 function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -118,6 +120,8 @@ export default function AdminHomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(null);
+  /** Field agents without a sector yet (online and server with migration 025 only). */
+  const [agentsWithoutSector, setAgentsWithoutSector] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -139,6 +143,12 @@ export default function AdminHomeScreen() {
             setData(dash);
             setActiveCampaign(campaign);
           }
+          // Not blocking: offline, or before the server update, the reminder simply stays hidden.
+          void Promise.all([listUsers(), fetchFieldTeam()])
+            .then(([users, team]) => {
+              if (!cancelled) setAgentsWithoutSector(unassignedAgents(users, team) ?? 0);
+            })
+            .catch(() => undefined);
         } catch (e: unknown) {
           if (!cancelled) {
             setError(e instanceof Error ? e.message : t('admin.loadError'));
@@ -293,10 +303,23 @@ export default function AdminHomeScreen() {
               <ActivityIndicator color={colors.vert} style={{ marginVertical: spacing.l }} />
             ) : null}
 
-            {data && data.todos.length > 0 ? (
+            {data && (data.todos.length > 0 || agentsWithoutSector > 0) ? (
               <View style={styles.sectionBlock}>
                 <Text style={styles.sectionTitle}>{t('admin.todos')}</Text>
                 <View style={styles.todoCard}>
+                  {agentsWithoutSector > 0 ? (
+                    <AdminTodoRow
+                      problem={
+                        agentsWithoutSector > 1
+                          ? `${agentsWithoutSector} agents de terrain sans secteur ni coopérative`
+                          : '1 agent de terrain sans secteur ni coopérative'
+                      }
+                      actionLabel="Affecter"
+                      tone="attention"
+                      icon="profile"
+                      onPress={() => router.push('/(protected)/(admin)/users' as never)}
+                    />
+                  ) : null}
                   {data.todos.map((todoItem) => (
                     <AdminTodoRow
                       key={todoItem.id}

@@ -55,9 +55,12 @@ export function PlantersPage() {
 
   const chosenSites = useMemo(() => (scope.siteId ? sites.filter((s) => s.id === scope.siteId) : sites), [sites, scope.siteId]);
   const data = useAsync(async () => {
-    if (!scope.campaignId || chosenSites.length === 0) return [];
+    if (chosenSites.length === 0) return [];
+    // Without a campaign every planter is still listed, none of them targeted (the server
+    // finds no target for an empty campaign id), with its annual surveys of every campaign.
+    const campaignId = scope.campaignId ?? '';
     const [lists, responses] = await Promise.all([
-      Promise.all(chosenSites.map(async (s) => ({ siteId: s.id, siteName: s.name, candidates: await source.targetCandidates(scope.campaignId!, s.id) }))),
+      Promise.all(chosenSites.map(async (s) => ({ siteId: s.id, siteName: s.name, candidates: await source.targetCandidates(campaignId, s.id) }))),
       source.exportResponses(scope, { status: 'toutes', questionnaire: ANNUAL_TEMPLATE_KEY, olderThanDays: null }),
     ]);
     return buildPlanterRows(lists, responses);
@@ -146,8 +149,8 @@ export function PlantersPage() {
   const campaignName = campaigns.find((c) => c.id === scope.campaignId)?.name ?? '';
   const many = !scope.siteId && chosenSites.length > 1;
   const selectedRows = all.filter((r) => selected.has(r.id));
-  const canAdd = selectedRows.some((r) => !r.targeted);
-  const canRemove = selectedRows.some((r) => r.targeted);
+  const canAdd = scope.campaignId != null && selectedRows.some((r) => !r.targeted);
+  const canRemove = scope.campaignId != null && selectedRows.some((r) => r.targeted);
 
   const kpis: Array<{ label: string; value: number; hint: string; icon: ComponentType<{ className?: string }>; to: string; tone?: string; faces: PlanterRow[]; active: boolean }> = [
     { label: 'Planteurs', value: summary.total, hint: many ? 'sur vos sites' : 'inscrits sur le site', icon: Users, to: tabQuery('tous'), faces: all, active: tab === 'tous' && !annualFilter },
@@ -189,8 +192,14 @@ export function PlantersPage() {
           <div>
             <h1>Planteurs</h1>
             <p className="sub">
-              {siteLabel}, {campaignName}. Où en est l'enquête annuelle de chaque planteur.
+              {campaignName ? `${siteLabel}, ${campaignName}.` : `${siteLabel}.`} Où en est l'enquête annuelle de chaque planteur.
             </p>
+            {!scope.campaignId ? (
+              <p className="sub">
+                Aucune campagne pour l'instant : la liste est complète, mais personne n'est ciblé.{' '}
+                <Link to={`/campagnes${scopeQuery(scope)}`}>Créer une campagne</Link> pour choisir la cible.
+              </p>
+            ) : null}
           </div>
           <Link className="button" to={`/cibles${scopeQuery(scope)}`}>
             <Target className="icon" aria-hidden="true" />

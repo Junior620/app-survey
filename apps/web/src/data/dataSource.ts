@@ -11,7 +11,7 @@ import type {
   SiteRef,
   TargetCandidate,
 } from '../domain/types';
-import type { ActivityLine, AdminUser, CooperativeReport, NewUserInput, UserInput } from '../domain/admin';
+import type { ActivityLine, AdminUser, AssignmentInput, CooperativeReport, NewUserInput, UserInput } from '../domain/admin';
 import type { AdminSite, MappingQualityReport, SiteDetail, TrainingData } from '../domain/field';
 import type { DeviceRow } from '../domain/devices';
 import type {
@@ -51,6 +51,8 @@ export interface PortalDataSource {
   createUser(input: NewUserInput): Promise<AdminUser>;
   saveUser(id: string, input: UserInput): Promise<AdminUser>;
   setUserPassword(id: string, password: string): Promise<void>;
+  /** Field agent's sector, chef flag and cooperatives (migration 025); null removes it. */
+  saveAssignment(userId: string, input: AssignmentInput | null): Promise<void>;
   createCampaign(input: { name: string; startsOn: string; endsOn: string }): Promise<CampaignRef>;
   closeCampaign(id: string): Promise<CampaignRef>;
   activity(accountId: string | null, limit: number): Promise<ActivityLine[]>;

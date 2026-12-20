@@ -35,8 +35,39 @@ export type AdminUser = {
   role: string;
   region: string | null;
   siteIds: string[];
+  /** Field agents (migration 025): sector, chef or cooperatives; null when not assigned yet. */
+  assignment?: UserAssignment | null;
   createdAt: string;
 };
+
+// --- Field agents: sector and cooperatives (migration 025) ---------------------------------
+
+export type UserAssignment = {
+  siteId: string;
+  siteName: string | null;
+  secteurId: string;
+  secteurName: string | null;
+  /** Agent chef: every cooperative of the site (also those added later) and the team follow-up. */
+  isChef: boolean;
+  /** Cooperatives he works on (all active ones of the site for a chef). */
+  cooperatives: Array<{ id: string; name: string }>;
+};
+
+export type AssignmentInput = { secteurId: string; isChef: boolean; siteCooperativeIds: string[] };
+
+/** Same checks as agent_assignment_save, in the order of the form. */
+export function assignmentInputError(input: { siteId: string; secteurId: string; isChef: boolean; siteCooperativeIds: string[] }): string | null {
+  if (!input.siteId) return 'Choisissez le site de l’agent.';
+  if (!input.secteurId) return 'Choisissez le secteur de l’agent.';
+  if (!input.isChef && input.siteCooperativeIds.length === 0) return 'Cochez au moins une coopérative, ou choisissez « Agent chef ».';
+  return null;
+}
+
+/** « Secteur 1 · Agent chef » or « Secteur 1 · Coop A, Coop B ». */
+export function assignmentLabel(a: UserAssignment): string {
+  const who = a.isChef ? 'Agent chef' : a.cooperatives.map((c) => c.name).join(', ') || 'Aucune coopérative';
+  return `${a.secteurName || 'Secteur'} · ${who}`;
+}
 
 export type UserInput = { fullName: string; role: string; region: string; siteIds: string[] };
 export type NewUserInput = UserInput & { login: string; password: string };
@@ -107,7 +138,8 @@ export function matchesUser(user: AdminUser, search: string): boolean {
   const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const q = fold(search.trim());
   if (!q) return true;
-  return fold(`${user.fullName} ${displayLogin(user.email)} ${user.region ?? ''}`).includes(q);
+  const assignment = user.assignment ? `${user.assignment.secteurName ?? ''} ${user.assignment.cooperatives.map((c) => c.name).join(' ')}` : '';
+  return fold(`${user.fullName} ${displayLogin(user.email)} ${user.region ?? ''} ${assignment}`).includes(q);
 }
 
 // --- Campaigns ----------------------------------------------------------------------------

@@ -14,7 +14,7 @@ import type {
 import { destinationForRole } from './roleHome';
 import { useAuthStore } from '../stores/useAuthStore';
 import { Alert } from 'react-native';
-import { canActOnSiteNow, NOT_ASSIGNED_MESSAGE } from '../data/siteAccess';
+import { accessReasonForPlanterNow, canActOnSiteNow, NOT_ASSIGNED_MESSAGE, readOnlyMessage } from '../data/siteAccess';
 import { hasValidAcceptedConsent } from '../data/repositories/surveyConsentsRepository';
 import { CONSENT_POLICY } from '../survey/consentPolicy';
 
@@ -78,8 +78,16 @@ export function useSmartNavigation() {
     return true;
   };
 
+  /** Same for a planter: his site, and for an assigned agent his sector and cooperative (025). */
+  const refuseForPlanter = async (planteurId: string | null | undefined, siteId: string | null | undefined): Promise<boolean> => {
+    const reason = await accessReasonForPlanterNow(planteurId, siteId);
+    if (reason === 'ok') return false;
+    Alert.alert('Consultation seule', readOnlyMessage(reason));
+    return true;
+  };
+
   const startSurvey = async (params: StartSurveyParams) => {
-    if (!params.responseId && refuseOffSite(params.siteId)) return;
+    if (!params.responseId && (await refuseForPlanter(params.planteurId, params.siteId))) return;
     if (
       pathMatches(pathname, 'survey-run') &&
       params.responseId &&
@@ -206,7 +214,7 @@ export function useSmartNavigation() {
     },
 
     async openParcelle(params: OpenParcelleParams) {
-      if (!params.parcelleId && refuseOffSite(params.siteId)) return;
+      if (!params.parcelleId && (await refuseForPlanter(params.planteurId, params.siteId))) return;
       await setCtx({
         kind: 'parcelle',
         ids: {
