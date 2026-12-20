@@ -23,8 +23,9 @@ export function toFix(loc: Location.LocationObject): GpsFix {
 }
 
 /**
- * Foreground GPS stream (one fix per second, best accuracy). No background mode: the stream
- * stops when the app leaves the foreground and `interrupted` tells the screen so.
+ * Foreground GPS stream (one fix per second, best accuracy). It stops when the app leaves the
+ * foreground (`interrupted` tells the screen so) and starts again by itself when the app is back.
+ * Positions in the background come from the walk service (backgroundWalk.ts).
  */
 export function useGpsStream(onFix?: (fix: GpsFix) => void) {
   const [state, setState] = useState<GpsState>('idle');
@@ -32,6 +33,8 @@ export function useGpsStream(onFix?: (fix: GpsFix) => void) {
   const [error, setError] = useState<string | null>(null);
   const [interrupted, setInterrupted] = useState(false);
   const subRef = useRef<Location.LocationSubscription | null>(null);
+  /** A start in progress: a second call waits for it instead of opening a second stream. */
+  const startingRef = useRef<Promise<boolean> | null>(null);
   const onFixRef = useRef(onFix);
   onFixRef.current = onFix;
 
@@ -41,7 +44,7 @@ export function useGpsStream(onFix?: (fix: GpsFix) => void) {
     setState((s) => (s === 'watching' ? 'idle' : s));
   }, []);
 
-  const start = useCallback(async () => {
+  const openStream = useCallback(async () => {
     if (subRef.current) return true;
     setError(null);
     setInterrupted(false);
@@ -88,13 +91,29 @@ export function useGpsStream(onFix?: (fix: GpsFix) => void) {
     }
   }, []);
 
+  const start = useCallback((): Promise<boolean> => {
+    if (subRef.current) return Promise.resolve(true);
+    if (!startingRef.current) {
+      startingRef.current = openStream().finally(() => {
+        startingRef.current = null;
+      });
+    }
+    return startingRef.current;
+  }, [openStream]);
+
   useEffect(() => {
+    /** The stream was running when the app left the foreground: restart it on return. */
+    let resumeOnReturn = false;
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'active' && subRef.current) {
         subRef.current.remove();
         subRef.current = null;
+        resumeOnReturn = true;
         setInterrupted(true);
         setState('idle');
+      } else if (next === 'active' && resumeOnReturn) {
+        resumeOnReturn = false;
+        void start();
       }
     });
     return () => {
@@ -102,7 +121,7 @@ export function useGpsStream(onFix?: (fix: GpsFix) => void) {
       subRef.current?.remove();
       subRef.current = null;
     };
-  }, []);
+  }, [start]);
 
   return { state, lastFix, error, interrupted, start, stop };
 }
