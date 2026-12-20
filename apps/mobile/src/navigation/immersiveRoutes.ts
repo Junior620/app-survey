@@ -24,8 +24,6 @@ const IMMERSIVE_SEGMENTS = [
   's71-post-recolte',
   's72-mouvements',
   's73-observation',
-  's75-pourquoi-ce-signal',
-  's76-remediation',
 ] as const;
 
 export function isImmersivePath(pathname: string | null | undefined): boolean {

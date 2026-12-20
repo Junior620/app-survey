@@ -3,6 +3,7 @@ import { isRealSupabaseClient } from '@appsurvey/shared';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase, nowIso } from './db';
 import { supabaseClient } from '../services/authService';
+import { retryPendingProtection } from '../protection/protectionRepository';
 import { getSupabaseAnonKey, getSupabaseUrl, isSupabaseConfigured } from '../services/supabaseConfig';
 import { getStoredSession } from '../services/secureStore';
 import { absolutePathFor } from './repositories/attachmentsRepository';
@@ -16,6 +17,7 @@ import { listUnresolvedConflicts, upsertOpenConflict } from './syncConflicts';
 import { isOutboxRowDue } from './outboxBackoff';
 import { withoutConsentPhones } from '../survey/consentPolicy';
 import { activitySummary, type ActivityContext } from './activityLabels';
+import { reportDevice } from './deviceReport';
 
 const PUSH_BATCH_SIZE = 50;
 /** Supabase's own session, which also exists when "remember me" is off. */
@@ -441,6 +443,16 @@ async function pushOne(
     return;
   }
 
+  if (entityType === 'child_protection') {
+    // Protected RPC (migration 024): checks account, site and response, idempotent on the key.
+    const { error } = await requireClient().rpc('protection_submit', {
+      p_key: entityId,
+      p_payload: payload,
+    });
+    if (error) throw new Error(error.message);
+    return;
+  }
+
   if (entityType === 'campaign') {
     await upsertMirror('campaigns', {
       ...base,
@@ -626,6 +638,8 @@ export async function pushPendingOutbox(
   const coop = resolveCooperativeId(cooperativeId ?? session?.profile?.cooperativeId);
 
   const db = await getDatabase();
+  // Evaluations the engine could not finish at « Terminer » are computed again first.
+  await retryPendingProtection(accountId).catch(() => 0);
   // Pushes are serialized (runFullSync), so a row still "sending" was cut off by an app kill.
   await db.runAsync(
     `UPDATE sync_outbox SET transfer_status = 'pending', updated_at = ?
@@ -638,7 +652,7 @@ export async function pushPendingOutbox(
             attempt_count, last_error, updated_at, created_at
      FROM sync_outbox
      WHERE account_id = ? AND transfer_status = 'pending'
-     ORDER BY created_at ASC
+     ORDER BY created_at ASC, CASE WHEN entity_type = 'child_protection' THEN 1 ELSE 0 END
      LIMIT 500`,
     [accountId]
   );
@@ -656,7 +670,8 @@ export async function pushPendingOutbox(
       await pushOne(row, accountId, coop);
       await markOutbox(row.id, 'acked', null, attempts);
       result.acked += 1;
-      await logActivity(row, accountId, coop, agentName);
+      // Child protection never goes to the general activity log.
+      if (row.entity_type !== 'child_protection') await logActivity(row, accountId, coop, agentName);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       try {
@@ -735,6 +750,8 @@ export function runManualSync(accountId: string, cooperativeId?: string | null):
     }
     const pull = await pullRemoteChanges(accountId, coop);
     const conflicts = await listUnresolvedConflicts(accountId);
+    // Tells the portal which phone synced and what is still waiting (migration 023).
+    await reportDevice(accountId, { synced: true });
     return { push, pull, conflictCount: conflicts.length };
   });
 }

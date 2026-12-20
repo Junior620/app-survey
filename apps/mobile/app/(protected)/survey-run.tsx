@@ -46,8 +46,9 @@ import {
   pruneHiddenAnswers,
   validateAnswers,
 } from '../../src/survey/surveyEngine';
-import { submitSurveyWithClmrs, labelRule } from '../../src/clmrs';
-import { DETECTION_STATUS_LABELS, SEVERITY_LABELS } from '../../src/clmrs/labels';
+import { submitSurveyWithClmrs } from '../../src/clmrs';
+import { NEUTRAL_ACK } from '../../src/protection/protectionSubmission';
+import { ProtectionProcedureButton } from '../../src/components/protection/ProtectionProcedureButton';
 import { promptUnsavedExit, Routes, useSmartBack } from '../../src/navigation';
 import { CONSENT_POLICY } from '../../src/survey/consentPolicy';
 import { hasValidAcceptedConsent } from '../../src/data/repositories/surveyConsentsRepository';
@@ -414,7 +415,7 @@ export default function SurveyRunScreen() {
     return () => clearTimeout(handle);
   }, [answers]);
 
-  const runSubmit = async (consistencyConfirmed: boolean) => {
+  const runSubmit = async () => {
     if (!definition) return;
     setSaveState('saving');
     const hierarchical = definition.answerRetention === 'inactive_branch' && tree;
@@ -440,32 +441,7 @@ export default function SurveyRunScreen() {
                 ...submittedTree.meta,
               }
             : undefined,
-        actorId: accountId,
-        actorRole: userRole ?? null,
-        consistencyConfirmed,
-        skipChildDetection: definition.childDetection === 'skip',
       });
-
-      if (!result.ok) {
-        setSaveState('idle');
-        const flagText = result.flags
-          .map((f) => `• ${labelRule(f.messageKey)}`)
-          .join('\n');
-        Alert.alert(
-          t('surveys.consistencyTitle'),
-          t('surveys.consistencyBody', { flags: flagText }),
-          [
-            { text: t('surveys.fix'), style: 'cancel' },
-            {
-              text: t('surveys.confirmSubmit'),
-              onPress: () => {
-                void runSubmit(true);
-              },
-            },
-          ]
-        );
-        return;
-      }
 
       submittedRef.current = true;
       unsavedRef.current = false;
@@ -473,53 +449,8 @@ export default function SurveyRunScreen() {
       setSaveState('saved');
       setSavedAt(timeLabel());
 
-      const top = result.evaluation.children[0];
-      const statusLabel = top ? DETECTION_STATUS_LABELS[top.primaryStatus] : '';
-      const sevLabel = top ? SEVERITY_LABELS[top.severity] : '';
-
-      if (result.criticalAlert) {
-        Alert.alert(
-          t('surveys.criticalTitle'),
-          t('surveys.criticalBody', { status: statusLabel, severity: sevLabel }),
-          [
-            {
-              text: t('surveys.viewSignal'),
-              onPress: () => {
-                const caseId = result.caseIds[0];
-                router.push(
-                  (`/(protected)/s75-pourquoi-ce-signal?caseId=${caseId ?? ''}` as never)
-                );
-              },
-            },
-            {
-              text: t('surveys.remediation'),
-              onPress: () => {
-                const caseId = result.caseIds[0];
-                router.push(
-                  (`/(protected)/s76-remediation?caseId=${caseId ?? ''}` as never)
-                );
-              },
-            },
-            { text: 'OK', onPress: () => router.back() },
-          ]
-        );
-        return;
-      }
-
-      if (result.detectionPending) {
-        Alert.alert(t('surveys.pendingTitle'), t('surveys.pendingBody'), [
-          { text: 'OK', onPress: () => router.back() },
-        ]);
-        return;
-      }
-
-      Alert.alert(
-        t('surveys.savedTitle'),
-        top
-          ? t('surveys.savedBodyWithResult', { status: statusLabel, severity: sevLabel })
-          : t('surveys.savedBody'),
-        [{ text: 'OK', onPress: () => router.back() }]
-      );
+      // Same acknowledgement for every survey: the child-protection result is for the portal only.
+      Alert.alert(NEUTRAL_ACK.title, NEUTRAL_ACK.body, [{ text: 'OK', onPress: () => router.back() }]);
     } catch (e) {
       setSaveState('error');
       Alert.alert(
@@ -565,6 +496,9 @@ export default function SurveyRunScreen() {
                 style={styles.btn}
               />
             </>
+          ) : null}
+          {params.questionnaireId === CHILD_LABOUR_QUESTIONNAIRE_ID ? (
+            <ProtectionProcedureButton style={styles.btn} />
           ) : null}
           {definition.instructions ? (
             <Text style={styles.instructions}>
@@ -650,7 +584,7 @@ export default function SurveyRunScreen() {
               }
               setSubmitting(true);
               try {
-                await runSubmit(false);
+                await runSubmit();
               } finally {
                 setSubmitting(false);
               }

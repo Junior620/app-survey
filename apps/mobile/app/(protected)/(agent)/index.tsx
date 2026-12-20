@@ -31,7 +31,6 @@ import { useSiteContext } from '../../../src/stores/useSiteContext';
 import { ensureDemoSeed, listSitesForAccount, requestAutoSync } from '../../../src/data';
 import { refreshUiCounts } from '../../../src/data/autoSync';
 import { pullRemoteChanges, resolveCooperativeId } from '../../../src/data/syncService';
-import { listRemediationCases } from '../../../src/clmrs';
 import { DEFAULT_COOPERATIVE_ID } from '../../../src/data/syncConstants';
 import {
   resolveResumeActivity,
@@ -42,7 +41,6 @@ import { haptics } from '../../../src/utils/haptics';
 import { confirmLogout } from '../../../src/utils/confirmLogout';
 
 /** Avoid re-alerting the same returned cases every Sites focus. */
-const alertedReturnedCaseIds = new Set<string>();
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -160,25 +158,6 @@ export default function SitesListScreen() {
           } catch {
             setResumeActivity(null);
           }
-          if (demoEnabled || role !== 'AGENT_TERRAIN') return;
-          const returned = (await listRemediationCases(accountId, { openOnly: true })).filter(
-            (c) => c.status === 'RENVOYE_ENQUETEUR' && !alertedReturnedCaseIds.has(c.id)
-          );
-          if (returned.length === 0) return;
-          returned.forEach((c) => alertedReturnedCaseIds.add(c.id));
-          const first = returned[0];
-          Alert.alert(
-            t('sites.remediationReturnedTitle'),
-            t('sites.remediationReturnedBody', { count: returned.length }),
-            [
-              {
-                text: t('common.open'),
-                onPress: () =>
-                  router.push(`/(protected)/s75-pourquoi-ce-signal?caseId=${first.id}` as never),
-              },
-              { text: t('common.later'), style: 'cancel' },
-            ]
-          );
         } catch {
           /* A locked database must not reject this startup read. */
         }

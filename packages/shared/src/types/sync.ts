@@ -33,6 +33,8 @@ export type OutboxEntityType =
   | 'detection_result'
   | 'critical_case'
   | 'remediation_case'
+  /** Individual child-protection evaluation of one visit (CM-PE), sent to protection_submit. */
+  | 'child_protection'
   | 'campaign'
   | 'map_feature'
   | 'mapping_settings'

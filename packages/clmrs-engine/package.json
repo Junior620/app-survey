@@ -4,7 +4,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "test": "npx tsx --test src/engine/clmrsEngine.test.ts src/engine/workflow.test.ts"
+    "test": "npx tsx --test src/engine/clmrsEngine.test.ts src/engine/workflow.test.ts src/individual/individual.test.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
