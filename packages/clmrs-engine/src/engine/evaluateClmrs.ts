@@ -134,38 +134,10 @@ export function evaluateClmrs(
   }
 
   const consistency = evaluateConsistency(facts, pack);
-  const children =
-    facts.children.length > 0
-      ? facts.children.map((c) => evaluateChild(c, facts, pack, consistency.flags))
-      : [
-          evaluateChild(
-            {
-              childId: 'unknown-child',
-              birthDate: null,
-              ageYears: null,
-              inSchool: null,
-              absenceDays: null,
-              schoolDaysInPeriod: null,
-              economicActivity: null,
-              agriculturalActivity: null,
-              activities: [],
-              hoursWorkedWeekly: null,
-              workDuringSchool: null,
-              absenceCausedByWork: null,
-              pesticideExposure: null,
-              threatOrCoercion: null,
-              debtBondage: null,
-              traffickingSuspected: null,
-              injury: null,
-              priorChildLabour: null,
-            },
-            facts,
-            pack,
-            consistency.flags
-          ),
-        ];
+  // No synthetic « unknown child »: an instrument without children yields no child evaluation.
+  const children = facts.children.map((c) => evaluateChild(c, facts, pack, consistency.flags));
 
-  let maxSev = children[0]!.severity;
+  let maxSev: HouseholdEvaluation['maxSeverity'] = 'INFO';
   for (const c of children) maxSev = maxSeverity(maxSev, c.severity);
 
   return {

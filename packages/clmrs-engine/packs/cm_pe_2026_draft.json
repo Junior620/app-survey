@@ -1,0 +1,130 @@
+{
+  "id": "CM-PE",
+  "version": "CM-PE/2026.0-draft",
+  "pays": "CM",
+  "statut": "DRAFT",
+  "dateEffet": "2026-12-20",
+  "ageMinimumEmploi": 14,
+  "ageMajorite": 18,
+  "limites": {
+    "heuresSemaineParAge": null,
+    "chargeKgParAgeEtSexe": null
+  },
+  "references": [
+    "Code du travail du Cameroun (loi n° 92/007 du 14 août 1992), article 86 : âge minimum d'admission à l'emploi en entreprise (14 ans) et dérogations par arrêté — champ d'application à valider pour le travail familial agricole.",
+    "Arrêté n° 001993 A/MINTSS du 11 novembre 2025 (articles 1 à 5 et 9) cité par la demande : non vérifié sur le document original, voir docs/protection-enfant/REFERENTIEL.md.",
+    "ICI, critères de base pour les SSRTE et manuel SSRTE (identification, suivi individuel, consentement, orientation d'urgence) : guide de procédure, non une norme juridique."
+  ],
+  "regles": [
+    {
+      "code": "PE01",
+      "titre": "Danger grave en cours",
+      "urgence": "IMMEDIATE",
+      "source": "Manuel SSRTE d'ICI (orientation d'urgence) ; protocole de protection SCPB à approuver",
+      "champ": "Toute personne mineure à la date du constat",
+      "conditions": "L'agent constate lui-même un danger grave actuel (pulvérisation dangereuse en cours, blessure grave apparente, menace immédiate).",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE02",
+      "titre": "Tâche ou exposition dangereuse d'une personne mineure",
+      "urgence": "ELEVEE",
+      "source": "Liste des travaux dangereux (arrêté MINTSS à vérifier) ; options H de la question C6 (liste ICI)",
+      "champ": "Personne mineure (moins de 18 ans) à la date des faits",
+      "conditions": "Tâche dangereuse réalisée, ou exposition dangereuse constatée ou déclarée, ou blessure lors d'un travail agricole, à moins de 18 ans pendant toute la période.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE03",
+      "titre": "Contrainte, menace ou dette liée au travail",
+      "urgence": "ELEVEE",
+      "source": "Manuel SSRTE d'ICI ; protocole d'orientation spécialisée à approuver",
+      "champ": "Personne mineure à la date des faits",
+      "conditions": "Contrainte, menace ou dette explicitement liée au travail. Si le danger est immédiat, PE01 prévaut.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE04",
+      "titre": "Activité économique caractérisée avant 14 ans",
+      "urgence": "ELEVEE",
+      "source": "Code du travail, article 86",
+      "champ": "À valider : l'article vise l'emploi en entreprise ; application au travail familial agricole et dérogations à confirmer",
+      "conditions": "Tâche réalisée d'une activité économique (champ, commerce, activité rémunérée) à moins de 14 ans pendant toute la période. La simple présence ne suffit pas. Âge possiblement inférieur : motif incertain.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE05",
+      "titre": "Activité ayant empêché l'école ou le repos",
+      "urgence": "ELEVEE",
+      "source": "Critères SSRTE d'ICI (scolarité) ; Code du travail (travaux compatibles avec la scolarité)",
+      "champ": "Personne mineure à la date des faits",
+      "conditions": "Lien explicite déclaré entre une activité et une absence, des devoirs, un examen ou un repos manqués. L'absence scolaire seule ne suffit pas.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE06",
+      "titre": "Dépassement d'une limite d'horaires, de charges ou de conditions",
+      "urgence": "ELEVEE",
+      "source": "Arrêté MINTSS (tableaux d'horaires et de charges) à vérifier sur le document original",
+      "champ": "Personne mineure à la date des faits",
+      "conditions": "Dépassement d'une limite validée, avec des données comparables. Sans limite validée : contrôle non résolu, jamais « non ».",
+      "dateEffet": "2026-12-20",
+      "etat": "EN_ATTENTE",
+      "parametresManquants": ["limites.heuresSemaineParAge", "limites.chargeKgParAgeEtSexe"]
+    },
+    {
+      "code": "PE07",
+      "titre": "Besoin de soutien scolaire",
+      "urgence": "SOUTIEN_SCOLAIRE",
+      "source": "Critères SSRTE d'ICI (suivi scolaire)",
+      "champ": "Personne mineure",
+      "conditions": "Absence ou déscolarisation sans lien établi avec une activité. Hors statistiques du travail des enfants.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE08",
+      "titre": "Présence seule",
+      "urgence": "AUCUNE",
+      "source": "Proposition interne",
+      "champ": "Personne mineure",
+      "conditions": "Présence sur le lieu d'activité sans tâche : aucun signal de travail par ce seul motif ; l'exposition éventuelle est évaluée à part (PE02).",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE09",
+      "titre": "Tâche ou exposition dangereuse, âge à vérifier",
+      "urgence": "ELEVEE",
+      "source": "Proposition interne (prudence en cas d'âge incertain)",
+      "champ": "Personne possiblement mineure à la date des faits",
+      "conditions": "Tâche ou exposition dangereuse alors que l'âge aux faits est inconnu ou peut être inférieur à 18 ans.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    },
+    {
+      "code": "PE10",
+      "titre": "Aucun indice relevé sur cette visite",
+      "urgence": "AUCUNE",
+      "source": "Proposition interne",
+      "champ": "Personne mineure",
+      "conditions": "Contrôles applicables tous résolus, sans signal individuel de travail ou de danger, sans contradiction. Ne garantit pas l'absence de travail et ne clôture aucun dossier.",
+      "dateEffet": "2026-12-20",
+      "etat": "ACTIVABLE",
+      "parametresManquants": []
+    }
+  ]
+}

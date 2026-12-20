@@ -12,6 +12,7 @@ import {
 } from './syncService';
 import { listUnresolvedConflicts } from './syncConflicts';
 import { setOutboxSyncListener } from './syncSignal';
+import { reportDevice } from './deviceReport';
 
 /**
  * Agents send their work only with the « Synchroniser » button, after reviewing it on the Synchro
@@ -149,6 +150,7 @@ async function flushAutoSync(): Promise<void> {
       // Receive only, quietly: the Synchro page keeps showing the work waiting to be sent.
       await runPullOnly(accountId, coop);
       await refreshUiCounts(accountId);
+      await reportDevice(accountId);
       return;
     }
 
@@ -160,6 +162,7 @@ async function flushAutoSync(): Promise<void> {
     if (result.push.acked > 0 || result.pull.applied > 0) {
       useAuthStore.setState({ lastSyncAt: new Date().toISOString() });
     }
+    await reportDevice(accountId, { synced: result.push.failed === 0 && result.pull.errors.length === 0 });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     useSyncStatusStore.getState().markError(msg);

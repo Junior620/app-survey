@@ -1,0 +1,97 @@
+import type {
+  CampaignRef,
+  DashboardData,
+  RemainingPlanter,
+  ResponseDetail,
+  ResponseFilters,
+  ResponsePage,
+  ResponseRow,
+  Scope,
+  Session,
+  SiteRef,
+  TargetCandidate,
+} from '../domain/types';
+import type { ActivityLine, AdminUser, CooperativeReport, NewUserInput, UserInput } from '../domain/admin';
+import type { AdminSite, MappingQualityReport, SiteDetail, TrainingData } from '../domain/field';
+import type { DeviceRow } from '../domain/devices';
+import type {
+  CaseStatus,
+  FollowupKind,
+  IdentityCheck,
+  ProtectionCaseDetail,
+  ProtectionCaseRow,
+  ProtectionCounters,
+  ProtectionFilters,
+  StaffMember,
+} from '../domain/protection';
+
+/**
+ * What the screens need. Two implementations:
+ * - supabaseSource: the RPC functions of migration 020 (rights and masking applied by the server);
+ * - demoSource: fictional data in memory (VITE_DEMO=1 in development only).
+ */
+export interface PortalDataSource {
+  readonly kind: 'supabase' | 'demo';
+  currentSession(): Promise<Session | null>;
+  signIn(email: string, password: string): Promise<Session>;
+  signOut(): Promise<void>;
+  listSites(): Promise<SiteRef[]>;
+  listCampaigns(): Promise<CampaignRef[]>;
+  dashboard(scope: Scope): Promise<DashboardData>;
+  /** page starts at 0. */
+  responses(scope: Scope, filters: ResponseFilters, page: number, pageSize: number): Promise<ResponsePage>;
+  responseDetail(id: string): Promise<ResponseDetail>;
+  exportResponses(scope: Scope, filters: ResponseFilters): Promise<ResponseRow[]>;
+  remainingPlanters(scope: Scope): Promise<RemainingPlanter[]>;
+  targetCandidates(campaignId: string, siteId: string): Promise<TargetCandidate[]>;
+  setTargets(campaignId: string, siteId: string, planteurIds: string[]): Promise<void>;
+
+  // Administration (migration 021 + the admin-users server function). Administrator only.
+  listUsers(): Promise<AdminUser[]>;
+  createUser(input: NewUserInput): Promise<AdminUser>;
+  saveUser(id: string, input: UserInput): Promise<AdminUser>;
+  setUserPassword(id: string, password: string): Promise<void>;
+  createCampaign(input: { name: string; startsOn: string; endsOn: string }): Promise<CampaignRef>;
+  closeCampaign(id: string): Promise<CampaignRef>;
+  activity(accountId: string | null, limit: number): Promise<ActivityLine[]>;
+  report(): Promise<CooperativeReport>;
+
+  // Administration, lot 2 (migration 022; GPS checks: migration 015). Administrator only.
+  adminSites(): Promise<AdminSite[]>;
+  saveSite(id: string | null, input: { code: string; name: string; locality: string }): Promise<void>;
+  archiveSite(id: string): Promise<void>;
+  siteDetail(siteId: string): Promise<SiteDetail>;
+  saveSiteCooperative(id: string | null, siteId: string, input: { code: string; name: string }): Promise<void>;
+  archiveSiteCooperative(id: string): Promise<void>;
+  saveSector(id: string | null, siteId: string, input: { code: string; name: string }): Promise<void>;
+  archiveSector(id: string): Promise<void>;
+  /** Raw stored settings ({} when never saved): read them with resolveMappingSettings. */
+  mappingSettings(): Promise<Record<string, unknown>>;
+  saveMappingSettings(settings: Record<string, unknown>): Promise<void>;
+  mappingQualityReport(): Promise<MappingQualityReport>;
+  trainings(siteId: string): Promise<TrainingData>;
+  createTraining(siteId: string, theme: string, siteCooperativeId: string | null): Promise<void>;
+  cancelTraining(id: string): Promise<void>;
+
+  // Phones (migration 023, administrator only).
+  devices(): Promise<DeviceRow[]>;
+  forgetDevice(installationId: string): Promise<void>;
+
+  // Child protection (migration 024): ADMIN, RESPONSABLE_DURABILITE, REFERENT_PROTECTION.
+  protectionQueue(filters: ProtectionFilters): Promise<ProtectionCaseRow[]>;
+  protectionCounters(siteId: string | null): Promise<ProtectionCounters>;
+  protectionCase(id: string): Promise<ProtectionCaseDetail>;
+  protectionQualify(id: string, status: CaseStatus, reason: string): Promise<ProtectionCaseDetail>;
+  protectionAssign(id: string, assigneeId: string | null, dueOn: string | null): Promise<ProtectionCaseDetail>;
+  protectionAddFollowup(id: string, input: { kind: FollowupKind; plannedOn: string | null; doneOn: string | null; note: string }): Promise<ProtectionCaseDetail>;
+  protectionStaff(): Promise<StaffMember[]>;
+  protectionIdentities(): Promise<IdentityCheck[]>;
+  protectionResolveIdentity(id: string, note: string): Promise<void>;
+}
+
+export class AccessDeniedError extends Error {
+  constructor(message = 'Accès refusé pour votre profil.') {
+    super(message);
+    this.name = 'AccessDeniedError';
+  }
+}

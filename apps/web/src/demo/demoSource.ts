@@ -1,0 +1,500 @@
+import { AccessDeniedError, type PortalDataSource } from '../data/dataSource';
+import { buildDashboard, scopeResponses } from '../domain/indicators';
+import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf, type ResponseFilters, type ResponseRow, type Scope, type Session, type SiteRef } from '../domain/types';
+import { maskPayload } from '../security/masking';
+import { mayEditTargets, mayExport, mayProtect, mayReadPlanterName, protectionOnly, sensitiveKeyList } from '../security/sensitiveKeys';
+import { createProtectionDemo } from './protectionDemo';
+import { builtInSnapshots } from '../survey/versionRegistry';
+import {
+  campaignInputError,
+  newUserInputError,
+  passwordError,
+  resolveLoginEmail,
+  userInputError,
+  type AdminUser,
+  type UserInput,
+} from '../domain/admin';
+import {
+  ACTIVITY,
+  CAMPAIGNS,
+  DEMO_NOW,
+  DEVICES,
+  PLANTER_SITE_COOP,
+  PLANTERS,
+  PROFILE_REGIONS,
+  PROFILES,
+  QUALITY_REPORT,
+  RESPONSES,
+  SECTORS,
+  SITE_COOPS,
+  SITE_LOCALITIES,
+  SITES,
+  TARGETS,
+  TRAININGS,
+  type FixtureProfile,
+} from './fixtures';
+import { parseMappingQualityReport, siteInputError } from '../domain/field';
+
+/**
+ * Demonstration source: fictional data in memory, same rules as the server functions
+ * (scope, masking, rights). Only reachable when VITE_DEMO=1 in development.
+ * Sign-in: any fictional address of fixtures.ts, no password check.
+ */
+export function createDemoSource(): PortalDataSource {
+  let me: FixtureProfile | null = null;
+  const targets = TARGETS.map((t) => ({ ...t }));
+  // Mutable copies: the administration pages change them (lost on reload, like the session).
+  type DemoProfile = FixtureProfile & { region: string | null; createdAt: string };
+  const profiles: DemoProfile[] = PROFILES.map((p) => ({ ...p, sites: [...p.sites], region: PROFILE_REGIONS[p.id] ?? null, createdAt: '2026-09-15T08:00:00Z' }));
+  const campaigns = CAMPAIGNS.map((c) => ({ ...c }));
+  const sites = SITES.map((x) => ({ ...x, locality: SITE_LOCALITIES[x.id] ?? '', status: 'active' as 'active' | 'archived' }));
+  const devices = DEVICES.map((d) => ({ ...d }));
+  const siteCoops = SITE_COOPS.map((c) => ({ ...c }));
+  const sectors = SECTORS.map((x) => ({ ...x }));
+  const trainings = TRAININGS.map((t) => ({ ...t, presentIds: [...t.presentIds] }));
+  let mapping: Record<string, unknown> = {};
+  let nextId = 100;
+  const sensitive = new Map(sensitiveKeyList(builtInSnapshots()).map((e) => [e.key, e.category]));
+
+  const session = (p: FixtureProfile): Session => ({
+    userId: p.id,
+    fullName: p.fullName,
+    role: p.role as Session['role'],
+    profile: portalProfileOf(p.role)!,
+  });
+  const signedIn = () => {
+    if (!me) throw new AccessDeniedError('Session expirée : reconnectez-vous.');
+    return me;
+  };
+  /** Every page but « Protection de l'enfant »: refused to the protection staff, as on the server. */
+  const require = () => {
+    const p = signedIn();
+    if (protectionOnly(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé aux administrateurs.');
+    return p;
+  };
+  const requireProtection = () => {
+    const p = signedIn();
+    if (!mayProtect(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé à l’équipe de protection de l’enfant.');
+    return p;
+  };
+  const protection = createProtectionDemo(DEMO_NOW.toISOString(), (id) => profiles.find((p) => p.id === id)?.fullName ?? null);
+  const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? null;
+  const profileOf = () => portalProfileOf(require().role)!;
+  const requireAdmin = () => {
+    const p = require();
+    if (p.role !== 'ADMIN') throw new AccessDeniedError('Réservé aux administrateurs.');
+    return p;
+  };
+  /** A site of the admin's cooperative; refused when archived unless archivedOk. */
+  const adminSite = (siteId: string, archivedOk = false) => {
+    const admin = requireAdmin();
+    const site = sites.find((x) => x.id === siteId && x.cooperativeId === admin.cooperativeId);
+    if (!site) throw new AccessDeniedError('Site inconnu.');
+    if (!archivedOk && site.status === 'archived') throw new Error('Ce site est archivé.');
+    return site;
+  };
+  const sitePlanters = (siteId: string) => PLANTERS.filter((p) => p.siteId === siteId);
+  const userOf = (p: DemoProfile): AdminUser => ({
+    id: p.id,
+    email: p.email,
+    fullName: p.fullName,
+    role: p.role,
+    region: p.region,
+    siteIds: [...p.sites].sort(),
+    createdAt: p.createdAt,
+  });
+  const applyUser = (p: (typeof profiles)[number], input: UserInput) => {
+    const problem = userInputError(input);
+    if (problem) throw new Error(problem);
+    const admin = requireAdmin();
+    if (p.id === admin.id && input.role !== 'ADMIN') throw new Error('Vous ne pouvez pas retirer votre propre rôle d’administrateur.');
+    const coopSites = new Set(sites.filter((s) => s.cooperativeId === admin.cooperativeId).map((s) => s.id));
+    if (input.siteIds.some((id) => !coopSites.has(id))) throw new Error('Site inconnu.');
+    p.fullName = input.fullName.trim();
+    p.role = input.role;
+    p.region = input.region.trim() || null;
+    p.sites = [...new Set(input.siteIds)];
+    p.cooperativeId = admin.cooperativeId;
+  };
+  const visibleSites = (): SiteRef[] => {
+    const p = require();
+    const scoped = p.role === 'AGENT_TERRAIN' || p.role === 'RESPONSABLE_SITE';
+    return sites.filter((s) => s.status === 'active' && s.cooperativeId === p.cooperativeId && (!scoped || p.sites.includes(s.id))).map(({ id, code, name }) => ({ id, code, name }));
+  };
+  const allowedScope = (scope: Scope): Scope => {
+    if (scope.siteId && !visibleSites().some((s) => s.id === scope.siteId)) throw new AccessDeniedError('Ce site ne fait pas partie de vos sites.');
+    return scope;
+  };
+  const rows = (): ResponseRow[] => {
+    const p = require();
+    const siteIds = new Set(visibleSites().map((s) => s.id));
+    const showName = mayReadPlanterName(profileOf());
+    return RESPONSES.filter((r) => r.cooperativeId === p.cooperativeId && siteIds.has(r.siteId)).map((r) => {
+      const planter = PLANTERS.find((pl) => pl.id === r.targetId);
+      return {
+        id: r.id,
+        siteId: r.siteId,
+        siteName: sites.find((s) => s.id === r.siteId)?.name ?? '',
+        campaignId: r.campaignId,
+        templateKey: r.templateKey,
+        templateVersion: r.templateVersion,
+        status: r.status,
+        targetId: r.targetId,
+        planterCode: planter?.code ?? null,
+        planterName: showName && planter ? `${planter.nom} ${planter.prenoms}` : null,
+        agentName: profiles.find((x) => x.id === r.agentId)?.fullName ?? null,
+        receivedAt: r.receivedAt,
+      };
+    });
+  };
+  const targetsBySite = (campaignId: string | null) => {
+    const map = new Map<string, string[]>();
+    for (const t of targets) {
+      if (t.campaignId !== campaignId || t.cooperativeId !== require().cooperativeId) continue;
+      map.set(t.siteId, [...(map.get(t.siteId) ?? []), t.planteurId]);
+    }
+    return map;
+  };
+  const delay = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 60));
+
+  return {
+    kind: 'demo',
+    async currentSession() {
+      return me ? session(me) : null;
+    },
+    async signIn(email) {
+      const found = profiles.find((p) => p.email === email.trim().toLowerCase());
+      if (!found) throw new Error('Compte de démonstration inconnu.');
+      if (!hasPortalAccess(found.role)) throw new AccessDeniedError(PORTAL_REFUSED_MESSAGE);
+      me = found;
+      return session(found);
+    },
+    async signOut() {
+      me = null;
+    },
+    async listSites() {
+      return delay(visibleSites());
+    },
+    async listCampaigns() {
+      const p = require();
+      return delay(campaigns.filter((c) => c.cooperativeId === p.cooperativeId).map(({ id, name, startsOn, endsOn, status }) => ({ id, name, startsOn, endsOn, status })));
+    },
+    async dashboard(scope) {
+      allowedScope(scope);
+      return delay(buildDashboard({ rows: rows(), sites: visibleSites(), scope, targetsBySite: targetsBySite(scope.campaignId), now: DEMO_NOW }));
+    },
+    async responses(scope, filters, page, pageSize) {
+      allowedScope(scope);
+      const all = scopeResponses(rows(), scope, filters, DEMO_NOW).sort((x, y) => y.receivedAt.localeCompare(x.receivedAt));
+      return delay({ rows: all.slice(page * pageSize, page * pageSize + pageSize), total: all.length });
+    },
+    async responseDetail(id) {
+      const row = rows().find((r) => r.id === id);
+      if (!row) throw new AccessDeniedError('Réponse introuvable ou hors de vos droits.');
+      const source = RESPONSES.find((r) => r.id === id)!;
+      const masked = maskPayload({ payload: source.payload, templateKey: source.templateKey, profile: profileOf(), sensitiveKeys: sensitive });
+      return delay({ row, payload: masked.payload, maskedCategories: masked.maskedCategories });
+    },
+    async exportResponses(scope: Scope, filters: ResponseFilters) {
+      if (!mayExport(profileOf())) throw new AccessDeniedError("L'export n'est pas ouvert à votre profil.");
+      allowedScope(scope);
+      return delay(scopeResponses(rows(), scope, filters, DEMO_NOW).sort((x, y) => y.receivedAt.localeCompare(x.receivedAt)));
+    },
+    async remainingPlanters(scope) {
+      allowedScope(scope);
+      const sites = scope.siteId ? visibleSites().filter((s) => s.id === scope.siteId) : visibleSites();
+      const byId = targetsBySite(scope.campaignId);
+      const inScope = scopeResponses(rows(), scope, { status: 'finalisee', questionnaire: 'enquete-annuelle-exploitation', olderThanDays: null }, DEMO_NOW);
+      const covered = new Set(inScope.map((r) => r.targetId));
+      const showName = mayReadPlanterName(profileOf());
+      return delay(
+        sites.flatMap((site) =>
+          (byId.get(site.id) ?? [])
+            .filter((id) => !covered.has(id))
+            .map((id) => {
+              const p = PLANTERS.find((x) => x.id === id)!;
+              return { id, code: p.code, name: showName ? `${p.nom} ${p.prenoms}` : null, siteName: site.name };
+            })
+        )
+      );
+    },
+    async targetCandidates(campaignId, siteId) {
+      if (!mayEditTargets(profileOf())) throw new AccessDeniedError();
+      allowedScope({ siteId, campaignId });
+      const chosen = new Set(targets.filter((t) => t.campaignId === campaignId && t.siteId === siteId).map((t) => t.planteurId));
+      return delay(
+        PLANTERS.filter((p) => p.siteId === siteId && p.cooperativeId === require().cooperativeId).map((p) => ({
+          id: p.id,
+          code: p.code,
+          name: `${p.nom} ${p.prenoms}`,
+          targeted: chosen.has(p.id),
+        }))
+      );
+    },
+    async setTargets(campaignId, siteId, planteurIds) {
+      if (!mayEditTargets(profileOf())) throw new AccessDeniedError();
+      allowedScope({ siteId, campaignId });
+      for (let i = targets.length - 1; i >= 0; i--) if (targets[i].campaignId === campaignId && targets[i].siteId === siteId) targets.splice(i, 1);
+      for (const planteurId of planteurIds) targets.push({ campaignId, siteId, planteurId, cooperativeId: require().cooperativeId });
+      await delay(null);
+    },
+    async listUsers() {
+      const admin = requireAdmin();
+      return delay(profiles.filter((p) => p.cooperativeId === admin.cooperativeId).map(userOf).sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr')));
+    },
+    async createUser(input) {
+      const problem = newUserInputError(input);
+      if (problem) throw new Error(problem);
+      const admin = requireAdmin();
+      const login = resolveLoginEmail(input.login);
+      if (!login.ok) throw new Error(login.message);
+      if (profiles.some((p) => p.email === login.email)) throw new Error('Cet identifiant est déjà utilisé.');
+      const p: DemoProfile = { id: `demo-user-${nextId++}`, email: login.email, fullName: '', role: 'AGENT_TERRAIN', cooperativeId: admin.cooperativeId, sites: [], region: null, createdAt: DEMO_NOW.toISOString() };
+      applyUser(p, input);
+      profiles.push(p);
+      return delay(userOf(p));
+    },
+    async saveUser(id, input) {
+      const admin = requireAdmin();
+      const p = profiles.find((x) => x.id === id && x.cooperativeId === admin.cooperativeId);
+      if (!p) throw new AccessDeniedError('Compte hors de votre coopérative.');
+      applyUser(p, input);
+      if (me && me.id === p.id) me = p;
+      return delay(userOf(p));
+    },
+    async setUserPassword(id, password) {
+      const admin = requireAdmin();
+      const problem = passwordError(password);
+      if (problem) throw new Error(problem);
+      if (!profiles.some((x) => x.id === id && x.cooperativeId === admin.cooperativeId)) throw new AccessDeniedError('Compte hors de votre coopérative.');
+      // Demonstration: nothing is stored.
+      await delay(null);
+    },
+    async createCampaign(input) {
+      const admin = requireAdmin();
+      const problem = campaignInputError(input);
+      if (problem) throw new Error(problem);
+      const c = { id: `demo-camp-${nextId++}`, name: input.name.trim(), startsOn: input.startsOn, endsOn: input.endsOn, status: 'active' as const, cooperativeId: admin.cooperativeId };
+      campaigns.push(c);
+      return delay({ id: c.id, name: c.name, startsOn: c.startsOn, endsOn: c.endsOn, status: c.status });
+    },
+    async closeCampaign(id) {
+      const admin = requireAdmin();
+      const c = campaigns.find((x) => x.id === id && x.cooperativeId === admin.cooperativeId);
+      if (!c) throw new AccessDeniedError('Campagne inconnue.');
+      (c as { status: 'active' | 'closed' }).status = 'closed';
+      return delay({ id: c.id, name: c.name, startsOn: c.startsOn, endsOn: c.endsOn, status: c.status });
+    },
+    async activity(accountId, limit) {
+      const admin = requireAdmin();
+      return delay(
+        ACTIVITY.filter((a) => a.cooperativeId === admin.cooperativeId && (!accountId || a.accountId === accountId))
+          .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+          .slice(0, limit)
+          .map((a) => ({ id: a.id, accountId: a.accountId, agentName: a.agentName, entityType: a.entityType, entityId: a.entityId, operation: a.operation, summary: a.summary, occurredAt: a.occurredAt }))
+      );
+    },
+    async report() {
+      const admin = requireAdmin();
+      return delay({
+        sitesActive: sites.filter((s) => s.status === 'active' && s.cooperativeId === admin.cooperativeId).length,
+        agents: profiles.filter((p) => p.cooperativeId === admin.cooperativeId && p.role === 'AGENT_TERRAIN').length,
+        responses: RESPONSES.filter((r) => r.cooperativeId === admin.cooperativeId).length,
+        questionnairesPublished: builtInSnapshots().length,
+      });
+    },
+
+    async adminSites() {
+      const admin = requireAdmin();
+      return delay(
+        sites
+          .filter((x) => x.cooperativeId === admin.cooperativeId)
+          .map((x) => ({
+            id: x.id,
+            code: x.code,
+            name: x.name,
+            locality: x.locality,
+            status: x.status,
+            planters: sitePlanters(x.id).length,
+            agents: profiles.filter((p) => (p.role === 'AGENT_TERRAIN' || p.role === 'RESPONSABLE_SITE') && p.sites.includes(x.id)).length,
+            sectors: sectors.filter((c) => c.siteId === x.id && c.status === 'active').length,
+            cooperatives: siteCoops.filter((c) => c.siteId === x.id && c.status === 'active').length,
+            trainings: trainings.filter((t) => t.siteId === x.id && t.status !== 'cancelled').length,
+          }))
+          .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr'))
+      );
+    },
+    async saveSite(id, input) {
+      const admin = requireAdmin();
+      const problem = siteInputError(input);
+      if (problem) throw new Error(problem);
+      if (sites.some((x) => x.cooperativeId === admin.cooperativeId && x.code.toLowerCase() === input.code.trim().toLowerCase() && x.id !== id)) {
+        throw new Error('Ce code de site existe déjà.');
+      }
+      if (id) {
+        const site = adminSite(id);
+        Object.assign(site, { code: input.code.trim(), name: input.name.trim(), locality: input.locality.trim() });
+      } else {
+        sites.push({ id: `demo-site-${nextId++}`, code: input.code.trim(), name: input.name.trim(), locality: input.locality.trim(), cooperativeId: admin.cooperativeId, status: 'active' });
+      }
+      await delay(null);
+    },
+    async archiveSite(id) {
+      adminSite(id).status = 'archived';
+      await delay(null);
+    },
+    async siteDetail(siteId) {
+      adminSite(siteId, true);
+      const active = new Set(siteCoops.filter((c) => c.siteId === siteId && c.status === 'active').map((c) => c.id));
+      return delay({
+        cooperatives: siteCoops
+          .filter((c) => c.siteId === siteId)
+          .map((c) => ({ ...c, planters: sitePlanters(siteId).filter((p) => PLANTER_SITE_COOP[p.id] === c.id).length }))
+          .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
+        sectors: sectors.filter((x) => x.siteId === siteId).sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
+        plantersWithoutCooperative: sitePlanters(siteId).filter((p) => !active.has(PLANTER_SITE_COOP[p.id] ?? '')).length,
+      });
+    },
+    async saveSiteCooperative(id, siteId, input) {
+      adminSite(siteId);
+      const name = input.name.trim();
+      if (!name) throw new Error('Indiquez le nom de la coopérative.');
+      if (siteCoops.some((c) => c.siteId === siteId && c.status === 'active' && c.name.toLowerCase() === name.toLowerCase() && c.id !== id)) {
+        throw new Error('Une coopérative de ce site porte déjà ce nom.');
+      }
+      const code = input.code.trim().toUpperCase();
+      const existing = id ? siteCoops.find((c) => c.id === id && c.siteId === siteId) : null;
+      if (id && !existing) throw new AccessDeniedError('Coopérative inconnue.');
+      if (existing) Object.assign(existing, { code, name, status: 'active' });
+      else siteCoops.push({ id: `demo-sc-${nextId++}`, siteId, code, name, status: 'active' });
+      await delay(null);
+    },
+    async archiveSiteCooperative(id) {
+      const c = siteCoops.find((x) => x.id === id);
+      if (!c) throw new AccessDeniedError('Coopérative inconnue.');
+      adminSite(c.siteId, true);
+      if (sitePlanters(c.siteId).some((p) => PLANTER_SITE_COOP[p.id] === id)) {
+        throw new Error('Des planteurs appartiennent encore à cette coopérative : changez-les de coopérative avant de la retirer.');
+      }
+      c.status = 'archived';
+      await delay(null);
+    },
+    async saveSector(id, siteId, input) {
+      adminSite(siteId);
+      const name = input.name.trim();
+      if (!name) throw new Error('Indiquez le nom du secteur.');
+      const existing = id ? sectors.find((x) => x.id === id && x.siteId === siteId) : null;
+      if (id && !existing) throw new AccessDeniedError('Secteur inconnu.');
+      if (existing) Object.assign(existing, { code: input.code.trim(), name });
+      else sectors.push({ id: `demo-sec-${nextId++}`, siteId, code: input.code.trim(), name, status: 'active' });
+      await delay(null);
+    },
+    async archiveSector(id) {
+      const x = sectors.find((y) => y.id === id);
+      if (!x) throw new AccessDeniedError('Secteur inconnu.');
+      adminSite(x.siteId, true);
+      x.status = 'archived';
+      await delay(null);
+    },
+    async mappingSettings() {
+      requireAdmin();
+      return delay({ ...mapping });
+    },
+    async saveMappingSettings(settings) {
+      requireAdmin();
+      mapping = { ...settings };
+      await delay(null);
+    },
+    async mappingQualityReport() {
+      requireAdmin();
+      return delay(parseMappingQualityReport(QUALITY_REPORT));
+    },
+    async trainings(siteId) {
+      adminSite(siteId, true);
+      const coops = siteCoops.filter((c) => c.siteId === siteId && c.status === 'active');
+      const list = trainings.filter((t) => t.siteId === siteId);
+      return delay({
+        formations: list
+          .map((t) => ({ id: t.id, title: t.theme, theme: t.theme, status: t.status, siteCooperativeId: t.siteCooperativeId, lieu: t.lieu, formateur: t.formateur, createdAt: t.createdAt, sessions: t.sessions, present: t.presentIds.length }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        planters: sitePlanters(siteId).map((p) => ({ id: p.id, cooperativeId: PLANTER_SITE_COOP[p.id] ?? null })),
+        attendances: list.filter((t) => t.status !== 'cancelled').flatMap((t) => t.presentIds.map((planteurId) => ({ planteurId, theme: t.theme }))),
+        cooperatives: coops.map((c) => ({ id: c.id, name: c.name })),
+      });
+    },
+    async createTraining(siteId, theme, siteCooperativeId) {
+      adminSite(siteId);
+      if (!theme.trim()) throw new Error('Choisissez le thème de la formation.');
+      if (siteCooperativeId && !siteCoops.some((c) => c.id === siteCooperativeId && c.siteId === siteId && c.status === 'active')) {
+        throw new Error('Coopérative inconnue sur ce site.');
+      }
+      trainings.push({ id: `demo-fo-${nextId++}`, siteId, theme: theme.trim(), status: 'planned', siteCooperativeId, lieu: null, formateur: null, createdAt: DEMO_NOW.toISOString(), sessions: 0, presentIds: [] });
+      await delay(null);
+    },
+    async cancelTraining(id) {
+      const t = trainings.find((x) => x.id === id && x.status !== 'cancelled');
+      if (!t) throw new AccessDeniedError('Formation inconnue ou déjà annulée.');
+      adminSite(t.siteId, true);
+      t.status = 'cancelled';
+      await delay(null);
+    },
+    async devices() {
+      const admin = requireAdmin();
+      return delay(
+        devices
+          .filter((d) => d.cooperativeId === admin.cooperativeId)
+          .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
+          .map((device) => {
+            const { cooperativeId, ...d } = device;
+            void cooperativeId;
+            const p = profiles.find((x) => x.id === d.accountId);
+            return {
+              ...d,
+              fullName: p?.fullName ?? null,
+              role: p?.role ?? null,
+              siteNames: (p?.sites ?? []).map((id) => sites.find((s) => s.id === id)?.name ?? id).sort(),
+            };
+          })
+      );
+    },
+    async forgetDevice(installationId) {
+      const admin = requireAdmin();
+      const i = devices.findIndex((d) => d.installationId === installationId && d.cooperativeId === admin.cooperativeId);
+      if (i < 0) throw new Error('Appareil introuvable.');
+      devices.splice(i, 1);
+      await delay(null);
+    },
+    async protectionQueue(filters) {
+      return delay(protection.queue(requireProtection().cooperativeId, filters, siteName));
+    },
+    async protectionCounters(siteId) {
+      return delay(protection.counters(requireProtection().cooperativeId, siteId));
+    },
+    async protectionCase(id) {
+      return delay(protection.detail(requireProtection().cooperativeId, id, siteName));
+    },
+    async protectionQualify(id, status, reason) {
+      const p = requireProtection();
+      return delay(protection.qualify(p.cooperativeId, id, status, reason, p.id, siteName));
+    },
+    async protectionAssign(id, assigneeId, dueOn) {
+      const p = requireProtection();
+      return delay(protection.assign(p.cooperativeId, id, assigneeId, dueOn, p.id, siteName));
+    },
+    async protectionAddFollowup(id, input) {
+      const p = requireProtection();
+      return delay(protection.addFollowup(p.cooperativeId, id, input, p.id, siteName));
+    },
+    async protectionStaff() {
+      const p = requireProtection();
+      return delay(protection.staff(profiles.filter((x) => x.cooperativeId === p.cooperativeId).map((x) => ({ id: x.id, fullName: x.fullName, role: x.role }))));
+    },
+    async protectionIdentities() {
+      return delay(protection.identities(requireProtection().cooperativeId, siteName));
+    },
+    async protectionResolveIdentity(id, note) {
+      protection.resolveIdentity(requireProtection().cooperativeId, id, note);
+      await delay(null);
+    },
+  };
+}

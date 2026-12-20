@@ -48,26 +48,6 @@ function DurabiliteLayoutContent() {
         }}
       />
       <Tabs.Screen
-        name="signalements"
-        options={{
-          title: t('tabs.signals'),
-          tabBarIcon: ({ color }) => (
-            <SemanticIcon name="warning" size={layout.iconSize} color={String(color)} />
-          ),
-          tabBarAccessibilityLabel: t('tabs.signals'),
-        }}
-      />
-      <Tabs.Screen
-        name="remediations"
-        options={{
-          title: t('tabs.remediations'),
-          tabBarIcon: ({ color }) => (
-            <SemanticIcon name="shield" size={layout.iconSize} color={String(color)} />
-          ),
-          tabBarAccessibilityLabel: t('tabs.remediationsA11y'),
-        }}
-      />
-      <Tabs.Screen
         name="recherche"
         options={{
           title: t('tabs.search'),

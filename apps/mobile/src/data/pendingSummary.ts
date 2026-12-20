@@ -120,6 +120,8 @@ export function groupOutboxRows(
 ): Array<Omit<PendingRecord, 'name' | 'status' | 'topic'>> {
   const byKey = new Map<string, Omit<PendingRecord, 'name' | 'status' | 'topic'>>();
   for (const row of rows) {
+    // Protection entries are sent quietly: the agent's list shows only the survey itself.
+    if (row.entity_type === 'child_protection') continue;
     const key = `${row.entity_type}:${row.entity_id}`;
     const hit = byKey.get(key);
     if (!hit) {

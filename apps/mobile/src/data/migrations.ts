@@ -3,7 +3,7 @@ import type { AppDatabase } from './db';
 import { runTransaction } from './sqliteQueue';
 
 /** Schema migrations only — never seed sample data here. */
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 export async function runMigrations(db: AppDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -838,6 +838,43 @@ export async function runMigrations(db: AppDatabase): Promise<void> {
         await tx.execAsync(`ALTER TABLE planteurs ADD COLUMN sexe TEXT`);
       }
       await tx.execAsync(`PRAGMA user_version = 19`);
+    });
+  }
+
+  if (version < 20) {
+    // Child protection (CM-PE): provisional result per child, encrypted like the rest of the
+    // database, never read by the agent's screens; and the retry jobs when the engine fails.
+    await runTransaction(db, async (tx) => {
+      await tx.execAsync(`
+        CREATE TABLE IF NOT EXISTS child_protection_evaluations (
+          id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL,
+          site_id TEXT,
+          response_id TEXT NOT NULL,
+          response_revision INTEGER NOT NULL,
+          member_row_id TEXT NOT NULL,
+          rule_set_version TEXT NOT NULL,
+          engine_version TEXT NOT NULL,
+          input_hash TEXT NOT NULL,
+          resultat_travail TEXT NOT NULL,
+          priorite_protection TEXT NOT NULL,
+          completude TEXT NOT NULL,
+          evaluation_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(account_id, site_id, response_id, response_revision, member_row_id, rule_set_version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_cpe_response ON child_protection_evaluations(response_id);
+        CREATE TABLE IF NOT EXISTS child_protection_retry (
+          response_id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          last_error TEXT,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        PRAGMA user_version = 20;
+      `);
     });
   }
 }

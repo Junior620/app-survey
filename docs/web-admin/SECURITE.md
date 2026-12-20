@@ -1,0 +1,65 @@
+# Sécurité du portail web
+
+## Principes
+
+- **Réservé à l'administrateur.** `web_profile()` (migration 020) ne renvoie `admin` que pour le rôle
+  `ADMIN` ; tout autre rôle reçoit `web_forbidden` (code 42501) sur **chaque** fonction, export compris.
+  Le client refuse aussi la connexion et ferme la session Supabase de l'onglet.
+- **Droits appliqués par le serveur.** Le portail ne lit **aucune table directement** : uniquement les
+  fonctions `web_*` (`security definer`), qui appliquent la coopérative (`my_cooperative_id()`), les sites
+  (`can_see_site()`) et le rôle. Les fonctions internes (`web_scope_responses`, `web_mask_*`) ne sont pas
+  appelables par un client.
+- **Aucun secret privilégié dans le client** : URL + clé anon seulement (`VITE_SUPABASE_URL`,
+  `VITE_SUPABASE_ANON_KEY`). Session dans `sessionStorage` (fermer l'onglet déconnecte). Pas de `localStorage`
+  (règle ESLint).
+- **Jamais de téléphone ni de CNI** dans une réponse de fonction (test « aucune fonction ne renvoie téléphone ou CNI »).
+- **Photos et signatures** : jamais affichées dans le portail.
+- **Mode Démonstration** : données fictives en mémoire, seulement en développement (`npm run demo`) ;
+  `vite build` en mode démo **échoue** volontairement.
+
+## Matrice ressource × action
+
+| Ressource | Action | Administrateur | Autres rôles |
+|---|---|---|---|
+| Session portail | ouvrir | ✔ | ✘ refusé |
+| Sites, campagnes | lister | ✔ ses sites / sa coopérative | ✘ |
+| Indicateurs | lire | ✔ | ✘ |
+| Réponses | lister | ✔ | ✘ |
+| Réponse | ouvrir le détail | ✔ journalisé | ✘ |
+| Réponses | exporter CSV | ✔ journalisé | ✘ |
+| Cible de campagne | lire / remplacer | ✔ journalisé | ✘ |
+| Journal `web_access_log` | lire | ✔ | ✘ (0 ligne) |
+| Journal `web_access_log` | écrire / modifier / supprimer | ✘ (seules les fonctions écrivent) | ✘ |
+| Autre coopérative | quoi que ce soit | ✘ | ✘ |
+
+## Catégories sensibles
+
+| Catégorie | Exemples | Admin |
+|---|---|---|
+| Enfant | `hh_roster`, `hhlist`, questionnaires protection de l'enfant | lisible |
+| Revenu | `min_inc`, `tree_rev`, `worker_cash`… | lisible |
+| Identité | noms des travailleurs (`worker_roster`) | lisible |
+| GPS | GeoJSON dans une réponse | lisible |
+| Photo, signature | — | **jamais** |
+
+La table `web_sensitive_keys` et `src/security/sensitiveKeys.ts` sont tenues identiques (test de parité).
+Le masquage par catégorie reste en place côté serveur : il servira si d'autres profils sont ouverts plus tard.
+
+## Traçabilité
+
+`web_access_log` reçoit une ligne pour chaque détail ouvert (`response_detail`), chaque export (`export`,
+avec le nombre de lignes et les filtres) et chaque modification de cible (`targets_set`).
+
+## Écart existant hors portail (P0)
+
+Depuis la migration 019, **tout compte de la coopérative peut lire directement** `planteurs` (téléphone, CNI),
+`survey_responses_remote` (données des enfants) et `attachments_meta`. Le portail ne s'appuie pas sur ces
+lectures, mais la faille reste ouverte pour l'application mobile et l'API. Un test RLS la documente
+(« ÉCART CONNU ») : il échouera le jour où elle sera fermée.
+
+## Base de test
+
+Tests serveur sur un conteneur Postgres **local** dédié (`appsurvey-web-rls`, `127.0.0.1:56322`), pas sur
+Supabase CLI (ports 54321-54324 déjà pris par un autre projet). `rls/db.ts` refuse tout hôte non local.
+Le jeu de données fictif est `apps/web/rls/seed_web_test.sql` (généré par `scripts/gen-seed.ts`).
+La migration 020 **n'est pas appliquée en production**.
