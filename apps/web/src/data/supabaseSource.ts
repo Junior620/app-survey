@@ -18,6 +18,7 @@ const LOT_1 = ['web_users', 'web_user_', 'web_campaign_', 'web_activity', 'web_r
 /** Migration that brings a server function, for a readable message when it is missing. */
 function migrationOf(name: string): string {
   if (name === 'mapping_quality_report') return '015';
+  if (name === 'agent_assignment_save') return '025';
   if (name.startsWith('web_protection')) return '024';
   if (name.startsWith('web_device')) return '023';
   if (LOT_2.some((p) => name.startsWith(p))) return '022';
@@ -143,6 +144,14 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       const problem = passwordError(password);
       if (problem) throw new Error(problem);
       await adminUsers({ action: 'set_password', userId: id, password });
+    },
+    async saveAssignment(userId, input) {
+      await rpc('agent_assignment_save', {
+        p_profile: userId,
+        p_secteur: input?.secteurId ?? null,
+        p_chef: input?.isChef ?? false,
+        p_site_coops: input && !input.isChef ? input.siteCooperativeIds : [],
+      });
     },
     createCampaign: (input) => rpc<CampaignRef>('web_campaign_create', { p_name: input.name.trim(), p_starts: input.startsOn, p_ends: input.endsOn }),
     closeCampaign: (id) => rpc<CampaignRef>('web_campaign_close', { p_id: id }),

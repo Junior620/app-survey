@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, StyleSheet, ActivityIndicator, Alert } from 'react-native';
-import { canActOnSiteNow } from '../../src/data/siteAccess';
+import { accessReasonForPlanterNow } from '../../src/data/siteAccess';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AppScreen,
@@ -251,8 +251,10 @@ export default function SurveyRunScreen() {
               : shown
           );
           if (existing) setResponseId(existing.id);
-          // Submitted, or on a site the agent is not assigned to: read only.
-          setConsultOnly(existing?.businessStatus === 'submitted' || !canActOnSiteNow(params.siteId || null));
+          // Submitted, or a planter the agent does not work on (site, sector, cooperative): read only.
+          const access = await accessReasonForPlanterNow(params.planteurId || null, params.siteId || null);
+          if (!alive) return;
+          setConsultOnly(existing?.businessStatus === 'submitted' || access !== 'ok');
           if (def.answerRetention === 'inactive_branch') {
             let nextTree = treeFromPayload(existing?.payload as Record<string, unknown>) ?? emptyResponseTree();
             let links: Array<{ questionnaireId: string; responseId: string; templateVersion: number; tree: ResponseTree }> = [];

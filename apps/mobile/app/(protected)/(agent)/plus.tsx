@@ -7,6 +7,7 @@ import { DemoModeBanner } from '../../../src/components/agent';
 import { colors, radius, spacing, typography } from '../../../src/theme';
 import { useDemoModeStore } from '../../../src/stores/useDemoModeStore';
 import { useSiteContext } from '../../../src/stores/useSiteContext';
+import { useMyAssignment } from '../../../src/data/siteAccess';
 import { useSmartNavigation } from '../../../src/navigation';
 import { haptics } from '../../../src/utils/haptics';
 
@@ -27,7 +28,21 @@ export default function PlusScreen() {
   const setDemoEnabled = useDemoModeStore((s) => s.setEnabled);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
 
+  const myAssignment = useMyAssignment();
+
   const links: LinkItem[] = [
+    ...(myAssignment?.isChef
+      ? [
+          {
+            id: 'team',
+            title: 'Mon équipe',
+            subtitle: 'Avancement des agents de votre secteur',
+            icon: 'profile' as const,
+            available: true,
+            onPress: () => router.push('/(protected)/equipe' as never),
+          },
+        ]
+      : []),
     {
       id: 'settings',
       title: t('settings.title'),

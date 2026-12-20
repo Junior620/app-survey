@@ -24,6 +24,9 @@ import {
   type SecteurListItem,
 } from '../../src/data';
 import { haptics } from '../../src/utils/haptics';
+import { useSiteAccess } from '../../src/data/siteAccess';
+import { fetchFieldTeam } from '../../src/data/adminUsers';
+import { agentNames, agentsOfSector } from '../../src/data/fieldTeamView';
 import { useSmartBack } from '../../src/navigation';
 import { plural, statusLabel } from '../../src/utils/format';
 
@@ -40,6 +43,8 @@ export default function SecteursScreen() {
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Agents of each sector (migration 025), refreshed from the server when online. */
+  const team = useSiteAccess((s) => s.team);
 
   const load = useCallback(async () => {
     if (!siteId) return;
@@ -55,6 +60,7 @@ export default function SecteursScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
+      void fetchFieldTeam().catch(() => null);
     }, [load])
   );
 
@@ -145,6 +151,11 @@ export default function SecteursScreen() {
                   <Text style={styles.meta}>
                     {plural(item.villageCount, 'village')} · {plural(item.planteurCount, 'planteur')} · {statusLabel('secteur', item.status)}
                   </Text>
+                  {team && item.status === 'active' ? (
+                    <Text style={[styles.agents, agentsOfSector(team, item.id).length === 0 && styles.agentsNone]} numberOfLines={3}>
+                      Agents : {agentNames(agentsOfSector(team, item.id))}
+                    </Text>
+                  ) : null}
                 </Pressable>
                 {item.status === 'active' ? (
                   <>
@@ -188,6 +199,8 @@ export default function SecteursScreen() {
 
 const styles = StyleSheet.create({
   body: { flex: 1, padding: spacing.m },
+  agents: { ...typography.presets.labelSmall, color: colors.vertFonce, marginTop: 2 },
+  agentsNone: { color: colors.attentionFonce },
   section: {
     ...typography.presets.labelLarge,
     fontFamily: typography.fontFamily.bold,

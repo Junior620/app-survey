@@ -11,7 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { useCanActOnSite } from '../../src/data/siteAccess';
+import { useAccessReason } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -92,8 +92,14 @@ export default function PlanteurDetailScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
 
   const [planteur, setPlanteur] = useState<PlanteurDetail | null>(null);
-  /** Agents read every site but act only on their own: elsewhere the page is read-only. */
-  const canAct = useCanActOnSite(planteur?.siteId);
+  /**
+   * Agents read every planter but act only on those of their site, sector and cooperatives:
+   * elsewhere the page is read-only (same rule as the server, migration 025).
+   */
+  const accessReason = useAccessReason(
+    planteur ? { siteId: planteur.siteId, secteurId: planteur.secteurId, siteCooperativeId: planteur.siteCooperativeId } : null
+  );
+  const canAct = accessReason === 'ok';
   const [parcelles, setParcelles] = useState<ParcelleListItem[]>([]);
   const [trainings, setTrainings] = useState<PlanterTraining[]>([]);
   const [features, setFeatures] = useState<MapFeature[]>([]);
@@ -365,7 +371,7 @@ export default function PlanteurDetailScreen() {
           />
         ) : (
           <>
-            {!canAct ? <ReadOnlySiteBanner /> : null}
+            {!canAct ? <ReadOnlySiteBanner reason={accessReason} /> : null}
             <View style={styles.card}>
               <View style={styles.profileRow}>
                 {photoUri ? (

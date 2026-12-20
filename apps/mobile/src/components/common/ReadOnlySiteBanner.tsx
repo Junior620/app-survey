@@ -2,13 +2,17 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { IconNote } from './IconNote';
 import { colors, radius, spacing } from '../../theme';
-import { NOT_ASSIGNED_MESSAGE } from '../../data/siteAccess';
+import { readOnlyMessage } from '../../data/siteAccess';
+import type { AccessReason } from '../../data/siteAccessRules';
 
-/** Shown on a site the agent may read but not act on (not assigned to it). */
-export function ReadOnlySiteBanner() {
+/**
+ * Shown where the agent may read but not act: a site he is not assigned to, a planter of another
+ * sector, or a cooperative that is not his (migration 025).
+ */
+export function ReadOnlySiteBanner({ reason = 'site' }: { reason?: AccessReason }) {
   return (
     <View style={styles.box} accessibilityRole="alert">
-      <IconNote icon="info" tone="neutral" text={`Consultation seule. ${NOT_ASSIGNED_MESSAGE}`} />
+      <IconNote icon="info" tone="neutral" text={`Consultation seule. ${readOnlyMessage(reason)}`} />
     </View>
   );
 }

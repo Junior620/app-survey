@@ -1,9 +1,11 @@
 import { useId, useMemo, useState } from 'react';
 import { RotateCw, Search, Smartphone } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { Dialog } from '../../components/Dialog';
 import { useAsync, usePortal } from '../../data/portal';
-import { roleLabel } from '../../domain/admin';
+import { displayLogin, roleLabel } from '../../domain/admin';
 import {
+  attachLogins,
   daysSince,
   deviceName,
   deviceState,
@@ -35,24 +37,44 @@ type Filter = 'tous' | DeviceState | 'attente';
 export function DevicesPage() {
   const { source } = usePortal();
   const list = useAsync(() => source.devices(), [source]);
+  // The identifiers come from the accounts list; without it the page still works, names only.
+  const users = useAsync(() => source.listUsers().catch(() => []), [source]);
+  const [params, setParams] = useSearchParams();
+  const accountId = params.get('compte');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('tous');
   const [forgetting, setForgetting] = useState<DeviceRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  const ids = { search: useId(), filter: useId() };
+  const ids = { search: useId(), filter: useId(), account: useId() };
 
   const now = useMemo(() => new Date(), [list.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const all = useMemo(() => list.data ?? [], [list.data]);
+  const all = useMemo(() => attachLogins(list.data ?? [], users.data ?? []), [list.data, users.data]);
+  // Every account with at least one phone, plus the one asked in the address if it has none.
+  const accounts = useMemo(() => {
+    const withPhone = new Set(all.map((d) => d.accountId).filter(Boolean));
+    return (users.data ?? [])
+      .filter((u) => withPhone.has(u.id) || u.id === accountId)
+      .map((u) => ({ id: u.id, label: `${displayLogin(u.email) || u.email} — ${u.fullName}` }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  }, [all, users.data, accountId]);
+  const chosenAccount = accountId ? (users.data ?? []).find((u) => u.id === accountId) : undefined;
+  const setAccount = (id: string | null) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('compte', id);
+    else next.delete('compte');
+    setParams(next);
+  };
   const latest = latestVersion(all);
   const summary = summarize(all, now);
   const shown = all.filter((d) => {
+    if (accountId && d.accountId !== accountId) return false;
     if (!matchesDevice(d, search)) return false;
     if (filter === 'tous') return true;
     if (filter === 'attente') return d.pendingCount > 0;
     return deviceState(d, latest, now) === filter;
   });
-  const filtered = filter !== 'tous' || !!search.trim();
+  const filtered = filter !== 'tous' || !!search.trim() || !!accountId;
 
   const forget = async (d: DeviceRow) => {
     setBusy(true);
@@ -140,8 +162,19 @@ export function DevicesPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     autoComplete="off"
-                    placeholder="Agent, modèle, site, version…"
+                    placeholder="Agent, identifiant, modèle, site…"
                   />
+                </div>
+                <div className="field inline">
+                  <label htmlFor={ids.account}>Identifiant</label>
+                  <select id={ids.account} value={accountId ?? ''} onChange={(e) => setAccount(e.target.value || null)}>
+                    <option value="">Tous les identifiants</option>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <span className="spacer" />
                 {latest && (
@@ -156,6 +189,7 @@ export function DevicesPage() {
                     onClick={() => {
                       setFilter('tous');
                       setSearch('');
+                      setAccount(null);
                     }}
                   >
                     Effacer les filtres
@@ -193,6 +227,7 @@ export function DevicesPage() {
                           </td>
                           <td>
                             {d.fullName ?? <span className="muted">Compte supprimé</span>}
+                            {d.login && <div className="sub num">Identifiant : {d.login}</div>}
                             <div className="sub">{[d.role ? roleLabel(d.role) : null, ...d.siteNames].filter(Boolean).join(' · ')}</div>
                           </td>
                           <td>
@@ -223,7 +258,9 @@ export function DevicesPage() {
                     {shown.length === 0 && (
                       <tr>
                         <td colSpan={6} className="empty">
-                          Aucun téléphone pour ces filtres.
+                          {chosenAccount && filter === 'tous' && !search.trim()
+                            ? `Aucun téléphone n'est connecté avec l'identifiant « ${displayLogin(chosenAccount.email) || chosenAccount.email} » pour l'instant.`
+                            : 'Aucun téléphone pour ces filtres.'}
                         </td>
                       </tr>
                     )}
@@ -233,7 +270,8 @@ export function DevicesPage() {
               <div className="panel-foot">
                 <span className="muted">
                   {formatNumber(shown.length)} {shown.length > 1 ? 'téléphones' : 'téléphone'}
-                  {shown.length !== all.length && ` sur ${formatNumber(all.length)}`}. Dates en heure de Douala.
+                  {shown.length !== all.length && ` sur ${formatNumber(all.length)}`}. Chaque téléphone est rattaché au dernier compte connecté dessus. Dates en heure
+                  de Douala.
                 </span>
               </div>
             </section>

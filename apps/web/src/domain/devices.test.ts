@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { compareVersions, daysSince, deviceName, deviceState, latestVersion, summarize, systemLabel, type DeviceRow } from './devices';
+import {
+  attachLogins,
+  compareVersions,
+  countByAccount,
+  daysSince,
+  deviceName,
+  deviceState,
+  latestVersion,
+  matchesDevice,
+  summarize,
+  systemLabel,
+  type DeviceRow,
+} from './devices';
 
 const NOW = new Date('2026-12-17T11:00:00Z');
 const row = (over: Partial<DeviceRow>): DeviceRow => ({
@@ -59,5 +71,25 @@ describe('Appareils', () => {
       NOW
     );
     assert.deepEqual(s, { total: 3, active: 1, silent: 1, outdated: 1, pending: 2 });
+  });
+
+  it("ajoute l'identifiant de connexion et compte les téléphones par compte", () => {
+    const rows = [row({ installationId: 'p1', accountId: 'a' }), row({ installationId: 'p2', accountId: 'a' }), row({ installationId: 'p3', accountId: 'b' }), row({ installationId: 'p4', accountId: null })];
+    const users = [
+      { id: 'a', email: 'jdupont@agent.scpb.invalid' },
+      { id: 'b', email: 'marie@scpb.cm' },
+    ];
+    const withLogins = attachLogins(rows, users);
+    assert.deepEqual(
+      withLogins.map((r) => r.login),
+      ['jdupont', 'jdupont', 'marie@scpb.cm', null]
+    );
+    // The search finds a phone by its identifier.
+    assert.ok(matchesDevice(withLogins[0], 'JDUP'));
+    assert.ok(!matchesDevice(withLogins[2], 'jdupont'));
+    const counts = countByAccount(rows);
+    assert.equal(counts.get('a'), 2);
+    assert.equal(counts.get('b'), 1);
+    assert.equal(counts.size, 2);
   });
 });

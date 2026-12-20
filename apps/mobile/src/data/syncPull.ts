@@ -1,5 +1,5 @@
 ﻿import { isRealSupabaseClient } from '@appsurvey/shared';
-import { saveAssignedSiteIds } from './siteAccess';
+import { parseFieldTeam, saveAssignedSiteIds, saveFieldTeam } from './siteAccess';
 import { parsePlantationPosition } from '../mapping/plantationPosition';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase, nowIso } from './db';
@@ -991,6 +991,15 @@ export async function pullRemoteChanges(
     if (!mineErr && mine) {
       await saveAssignedSiteIds(accountId, (mine as Array<{ site_id: string }>).map((r) => String(r.site_id)));
     }
+  } catch {
+    /* Kept from the last sync. */
+  }
+
+  // Sector and cooperatives of the field agents (migration 025): rights, and the chef's team.
+  // A server without that migration answers an error: nothing is saved, the site rule stays.
+  try {
+    const { data: team, error: teamErr } = await client.rpc('field_team');
+    if (!teamErr) await saveFieldTeam(accountId, parseFieldTeam(team));
   } catch {
     /* Kept from the last sync. */
   }

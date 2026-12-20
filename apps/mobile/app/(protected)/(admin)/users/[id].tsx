@@ -13,12 +13,20 @@ import {
 import { colors, spacing, typography } from '../../../../src/theme';
 import {
   ADMIN_MANAGED_ROLES,
+  fetchFieldTeam,
   getUserById,
   getUserSiteIds,
+  saveAgentAssignment,
   setUserPassword,
   setUserSites,
   updateUserProfile,
 } from '../../../../src/data/adminUsers';
+import {
+  AgentAssignmentPicker,
+  assignmentDraftError,
+  EMPTY_ASSIGNMENT,
+  type AssignmentDraft,
+} from '../../../../src/components/admin/AgentAssignmentPicker';
 import type { SiteListItem } from '@appsurvey/shared';
 import { listSitesForAccount } from '../../../../src/data/repositories/sitesRepository';
 import { useAuthStore } from '../../../../src/stores/useAuthStore';
@@ -49,6 +57,11 @@ export default function AdminUserDetailScreen() {
   const [siteIds, setSiteIds] = useState<Set<string>>(new Set());
   /** Agents only see and share the data of their assigned sites. */
   const siteScoped = role === 'AGENT_TERRAIN' || role === 'RESPONSABLE_SITE';
+  /** Field agent: one site, one sector, « Agent chef » or his cooperatives (when the server knows it). */
+  const [assignment, setAssignment] = useState<AssignmentDraft>(EMPTY_ASSIGNMENT);
+  const [assignmentSupported, setAssignmentSupported] = useState(false);
+  const [assignmentError, setAssignmentError] = useState<string | undefined>();
+  const withAssignment = role === 'AGENT_TERRAIN' && assignmentSupported;
 
   useFocusEffect(
     useCallback(() => {
@@ -72,13 +85,21 @@ export default function AdminUserDetailScreen() {
           setRegion(user.region || '');
           setRole(user.role);
           setCooperativeId(user.cooperativeId ?? myProfile?.cooperativeId ?? null);
-          const [siteList, assigned] = await Promise.all([
+          const [siteList, assigned, team] = await Promise.all([
             listSitesForAccount(me?.id || myProfile?.id || 'local-account'),
             getUserSiteIds(id).catch(() => [] as string[]),
+            fetchFieldTeam().catch(() => null),
           ]);
           if (!alive) return;
           setSites(siteList);
           setSiteIds(new Set(assigned));
+          setAssignmentSupported(team !== null);
+          const current = team?.find((m) => m.profileId === id);
+          setAssignment(
+            current
+              ? { siteId: current.siteId, secteurId: current.secteurId, isChef: current.isChef, coopIds: current.siteCooperativeIds }
+              : { ...EMPTY_ASSIGNMENT, siteId: assigned.length === 1 ? assigned[0]! : null }
+          );
           setMissing(false);
         } catch (e: unknown) {
           if (alive) {
@@ -105,6 +126,9 @@ export default function AdminUserDetailScreen() {
       return;
     }
     setNameError(undefined);
+    const problem = withAssignment ? assignmentDraftError(assignment) : null;
+    setAssignmentError(problem ?? undefined);
+    if (problem) return;
     setSaving(true);
     try {
       await updateUserProfile(id, {
@@ -112,7 +136,14 @@ export default function AdminUserDetailScreen() {
         role,
         region: region.trim() || null,
       });
-      if (siteScoped && cooperativeId) {
+      if (withAssignment && assignment.secteurId) {
+        // The server also keeps the agent on the site of his sector only.
+        await saveAgentAssignment(id, {
+          secteurId: assignment.secteurId,
+          isChef: assignment.isChef,
+          siteCooperativeIds: assignment.coopIds,
+        });
+      } else if (siteScoped && cooperativeId) {
         await setUserSites(id, cooperativeId, [...siteIds]);
       }
       haptics.notificationSuccess();
@@ -213,7 +244,9 @@ export default function AdminUserDetailScreen() {
             })}
           </View>
 
-          {siteScoped ? (
+          {withAssignment ? (
+            <AgentAssignmentPicker sites={sites} value={assignment} onChange={setAssignment} error={assignmentError} />
+          ) : siteScoped ? (
             <>
               <Text style={styles.roleTitle}>Sites de l’agent</Text>
               <Text style={styles.hint}>

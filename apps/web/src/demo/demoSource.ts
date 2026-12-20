@@ -12,6 +12,7 @@ import {
   resolveLoginEmail,
   userInputError,
   type AdminUser,
+  type UserAssignment,
   type UserInput,
 } from '../domain/admin';
 import {
@@ -33,7 +34,7 @@ import {
   TRAININGS,
   type FixtureProfile,
 } from './fixtures';
-import { parseMappingQualityReport, siteInputError } from '../domain/field';
+import { parseMappingQualityReport, siteInputError, type AssignedAgent } from '../domain/field';
 
 /**
  * Demonstration source: fictional data in memory, same rules as the server functions
@@ -52,6 +53,32 @@ export function createDemoSource(): PortalDataSource {
   const siteCoops = SITE_COOPS.map((c) => ({ ...c }));
   const sectors = SECTORS.map((x) => ({ ...x }));
   const trainings = TRAININGS.map((t) => ({ ...t, presentIds: [...t.presentIds] }));
+  // Agents by sector and cooperatives (migration 025): the agent of site Nord works on sector 1, cooperative A.
+  type DemoAssignment = { siteId: string; secteurId: string; isChef: boolean; coopIds: string[] };
+  const assignments = new Map<string, DemoAssignment>();
+  const agentNord = PROFILES.find((p) => p.email === 'agent.nord@demo.test');
+  if (agentNord) assignments.set(agentNord.id, { siteId: 'site-nord', secteurId: 'sec-n-1', isChef: false, coopIds: ['sc-nord-a'] });
+  const assignmentOf = (profileId: string): UserAssignment | null => {
+    const a = assignments.get(profileId);
+    if (!a) return null;
+    const sector = sectors.find((x) => x.id === a.secteurId);
+    return {
+      siteId: a.siteId,
+      siteName: sites.find((s) => s.id === a.siteId)?.name ?? null,
+      secteurId: a.secteurId,
+      secteurName: sector?.name ?? null,
+      isChef: a.isChef,
+      cooperatives: siteCoops
+        .filter((c) => c.siteId === a.siteId && c.status === 'active' && (a.isChef || a.coopIds.includes(c.id)))
+        .map((c) => ({ id: c.id, name: c.name }))
+        .sort((x, y) => x.name.localeCompare(y.name, 'fr')),
+    };
+  };
+  const agentsWhere = (match: (a: DemoAssignment) => boolean): AssignedAgent[] =>
+    [...assignments.entries()]
+      .filter(([, a]) => match(a))
+      .map(([id, a]) => ({ id, fullName: profiles.find((p) => p.id === id)?.fullName ?? id, isChef: a.isChef }))
+      .sort((x, y) => Number(y.isChef) - Number(x.isChef) || x.fullName.localeCompare(y.fullName, 'fr'));
   let mapping: Record<string, unknown> = {};
   let nextId = 100;
   const sensitive = new Map(sensitiveKeyList(builtInSnapshots()).map((e) => [e.key, e.category]));
@@ -101,6 +128,7 @@ export function createDemoSource(): PortalDataSource {
     role: p.role,
     region: p.region,
     siteIds: [...p.sites].sort(),
+    assignment: assignmentOf(p.id),
     createdAt: p.createdAt,
   });
   const applyUser = (p: (typeof profiles)[number], input: UserInput) => {
@@ -115,6 +143,8 @@ export function createDemoSource(): PortalDataSource {
     p.region = input.region.trim() || null;
     p.sites = [...new Set(input.siteIds)];
     p.cooperativeId = admin.cooperativeId;
+    // An account that stops being a field agent loses its sector (trigger of 025).
+    if (p.role !== 'AGENT_TERRAIN') assignments.delete(p.id);
   };
   const visibleSites = (): SiteRef[] => {
     const p = require();
@@ -270,6 +300,26 @@ export function createDemoSource(): PortalDataSource {
       // Demonstration: nothing is stored.
       await delay(null);
     },
+    async saveAssignment(userId, input) {
+      const admin = requireAdmin();
+      const p = profiles.find((x) => x.id === userId && x.cooperativeId === admin.cooperativeId);
+      if (!p) throw new AccessDeniedError('Compte hors de votre coopérative.');
+      if (!input) {
+        assignments.delete(p.id);
+        return delay(undefined);
+      }
+      if (p.role !== 'AGENT_TERRAIN') throw new Error('Seul un agent de terrain est affecté à un secteur.');
+      const sector = sectors.find((x) => x.id === input.secteurId && x.status === 'active' && sites.some((s) => s.id === x.siteId && s.cooperativeId === admin.cooperativeId));
+      if (!sector) throw new Error('Secteur inconnu.');
+      const coopIds = [...new Set(input.siteCooperativeIds)];
+      if (coopIds.some((id) => !siteCoops.some((c) => c.id === id && c.siteId === sector.siteId && c.status === 'active'))) {
+        throw new Error('Coopérative inconnue sur ce site.');
+      }
+      if (!input.isChef && coopIds.length === 0) throw new Error('Choisissez au moins une coopérative pour cet agent.');
+      assignments.set(p.id, { siteId: sector.siteId, secteurId: sector.id, isChef: input.isChef, coopIds: input.isChef ? [] : coopIds });
+      p.sites = [sector.siteId];
+      return delay(undefined);
+    },
     async createCampaign(input) {
       const admin = requireAdmin();
       const problem = campaignInputError(input);
@@ -349,9 +399,16 @@ export function createDemoSource(): PortalDataSource {
       return delay({
         cooperatives: siteCoops
           .filter((c) => c.siteId === siteId)
-          .map((c) => ({ ...c, planters: sitePlanters(siteId).filter((p) => PLANTER_SITE_COOP[p.id] === c.id).length }))
+          .map((c) => ({
+            ...c,
+            planters: sitePlanters(siteId).filter((p) => PLANTER_SITE_COOP[p.id] === c.id).length,
+            agents: agentsWhere((a) => a.siteId === siteId && (a.isChef || a.coopIds.includes(c.id))),
+          }))
           .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
-        sectors: sectors.filter((x) => x.siteId === siteId).sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
+        sectors: sectors
+          .filter((x) => x.siteId === siteId)
+          .map((x) => ({ ...x, agents: agentsWhere((a) => a.secteurId === x.id) }))
+          .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
         plantersWithoutCooperative: sitePlanters(siteId).filter((p) => !active.has(PLANTER_SITE_COOP[p.id] ?? '')).length,
       });
     },
