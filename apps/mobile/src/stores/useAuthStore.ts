@@ -1,21 +1,52 @@
 import { create } from 'zustand';
-import { AuthState, LoginCredentials, UserRole } from '@appsurvey/shared';
+import type { AuthState, LoginCredentials, StoredSession, UserRole } from '@appsurvey/shared';
 import { AuthService, checkConnectivity } from '../services/authService';
 import {
   getOnboardingStatus,
   getStoredSession,
   setOnboardingStatus,
-  clearStoredSession,
 } from '../services/secureStore';
 import { isSupabaseConfigured } from '../services/supabaseConfig';
 import { prepareDeviceForAccount } from '../data/accountSwitch';
 
-/** How long a field agent may keep working offline after the last online sign-in. */
-const OFFLINE_GRACE_MS = 7 * 24 * 3600 * 1000;
+/** Without a session saved on this phone, how long to wait for the server before showing the login page. */
+const REMOTE_RESTORE_TIMEOUT_MS = 6000;
 
-function withinOfflineGrace(savedAt: string | undefined): boolean {
-  const last = savedAt ? Date.parse(savedAt) : NaN;
-  return !Number.isNaN(last) && Date.now() - last <= OFFLINE_GRACE_MS;
+const roleOf = (session: StoredSession): UserRole =>
+  session.profile?.role || (session.user?.role as UserRole) || 'AGENT_TERRAIN';
+
+/**
+ * Brings the server session up to date in the background (new token, latest profile and role).
+ * It never signs anyone out: without network, or if the server does not answer, the account stays
+ * open on the phone with what it already knows, and Supabase renews the token when the network is back.
+ */
+async function refreshRemoteInBackground(
+  set: (partial: Partial<AuthState>) => void,
+  saved: StoredSession
+): Promise<void> {
+  const isOnline = await checkConnectivity(3000).catch(() => false);
+  if (!isOnline) {
+    set({ status: 'offline', isOffline: true });
+    return;
+  }
+  const remote = await AuthService.restoreFromRemote(saved).catch((e: unknown) => {
+    console.warn('[AuthStore] Background session refresh failed, staying signed in:', e);
+    return null;
+  });
+  // Another account signed in meanwhile on this phone: leave it alone.
+  if (useAuthStore.getState().user?.id !== saved.user?.id) return;
+  if (remote && remote.user.id === saved.user?.id) {
+    set({
+      status: 'authenticated',
+      user: remote.user,
+      profile: remote.profile,
+      userRole: roleOf(remote),
+      isOffline: false,
+      lastSyncAt: remote.savedAt,
+    });
+  } else {
+    set({ status: 'authenticated', isOffline: false });
+  }
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -32,23 +63,39 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   initialize: async () => {
     try {
       set({ error: null });
+      // 1. A session saved on this phone opens the app at once, whatever its age and with or
+      //    without network: an expired token is renewed later, it never signs the user out.
+      const [onboardingDone, saved] = await Promise.all([
+        getOnboardingStatus().catch(() => false),
+        getStoredSession().catch(() => null),
+      ]);
+      if (saved?.user) {
+        set({
+          status: 'authenticated',
+          user: saved.user,
+          profile: saved.profile,
+          userRole: roleOf(saved),
+          isOffline: false,
+          lastSyncAt: saved.savedAt || new Date().toISOString(),
+          onboardingCompleted: onboardingDone,
+        });
+        void refreshRemoteInBackground(set, saved);
+        return;
+      }
 
-      const initTask = (async () => {
-        const onboardingDone = await getOnboardingStatus().catch(() => false);
-        const isOnline = await checkConnectivity(1500).catch(() => false);
-        const isOffline = !isOnline;
-
+      // 2. Nothing saved here (« Rester connecté » unticked, first start): the server may still
+      //    know the session.
+      const restore = (async () => {
+        const isOnline = await checkConnectivity(2500).catch(() => false);
         if (isSupabaseConfigured() && isOnline) {
           try {
-            const remote = await AuthService.restoreFromRemote();
+            const remote = await AuthService.restoreFromRemote(null);
             if (remote) {
-              const userRole =
-                remote.profile?.role || (remote.user?.role as UserRole) || 'AGENT_TERRAIN';
               set({
                 status: 'authenticated',
                 user: remote.user,
                 profile: remote.profile,
-                userRole,
+                userRole: roleOf(remote),
                 isOffline: false,
                 lastSyncAt: remote.savedAt,
                 onboardingCompleted: onboardingDone,
@@ -59,65 +106,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             console.warn('[AuthStore] Remote restore failed:', e);
           }
         }
-
-        const savedSession = await getStoredSession().catch(() => null);
-
-        if (savedSession) {
-          const isExpired = savedSession.expiresAt < Date.now();
-
-          if (!isExpired) {
-            const userRole =
-              savedSession.profile?.role ||
-              (savedSession.user?.role as UserRole) ||
-              'AGENT_TERRAIN';
-            set({
-              status: isOffline ? 'offline' : 'authenticated',
-              user: savedSession.user,
-              profile: savedSession.profile,
-              userRole,
-              isOffline,
-              lastSyncAt: savedSession.savedAt || new Date().toISOString(),
-              onboardingCompleted: onboardingDone,
-            });
-            return;
-          }
-
-          // The 1 h access token expires in the field; keep the agent working offline for a while.
-          if (isOffline && (!isSupabaseConfigured() || withinOfflineGrace(savedSession.savedAt))) {
-            const userRole =
-              savedSession.profile?.role ||
-              (savedSession.user?.role as UserRole) ||
-              'AGENT_TERRAIN';
-            set({
-              status: 'offline',
-              user: savedSession.user,
-              profile: savedSession.profile,
-              userRole,
-              isOffline: true,
-              lastSyncAt: savedSession.savedAt || new Date().toISOString(),
-              onboardingCompleted: onboardingDone,
-            });
-            return;
-          }
-
-          await clearStoredSession().catch(() => {});
-        }
-
         set({
-          status: isOffline ? 'offline' : 'unauthenticated',
+          status: isOnline ? 'unauthenticated' : 'offline',
           user: null,
           profile: null,
           userRole: null,
-          isOffline,
+          isOffline: !isOnline,
           onboardingCompleted: onboardingDone,
         });
       })();
-
-      const timeoutTask = new Promise<void>((resolve) => {
-        setTimeout(() => resolve(), 2000);
-      });
-
-      await Promise.race([initTask, timeoutTask]);
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, REMOTE_RESTORE_TIMEOUT_MS));
+      await Promise.race([restore, timeout]);
+      if (!get().user) set({ onboardingCompleted: onboardingDone });
     } catch (err: unknown) {
       console.error('Error initializing AuthStore:', err);
       set({
@@ -187,38 +187,32 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   restoreSession: async (): Promise<boolean> => {
     try {
+      const saved = await getStoredSession();
+      if (saved?.user) {
+        // Same rule as at start-up: a session saved on this phone stays open, expired token or not.
+        set({
+          status: get().isOffline ? 'offline' : 'authenticated',
+          user: saved.user,
+          profile: saved.profile,
+          userRole: roleOf(saved),
+          lastSyncAt: saved.savedAt,
+        });
+        void refreshRemoteInBackground(set, saved);
+        return true;
+      }
       if (isSupabaseConfigured()) {
-        const remote = await AuthService.restoreFromRemote();
+        const remote = await AuthService.restoreFromRemote(null);
         if (remote) {
-          const userRole = remote.profile?.role || 'AGENT_TERRAIN';
           set({
             status: 'authenticated',
             user: remote.user,
             profile: remote.profile,
-            userRole,
+            userRole: roleOf(remote),
             lastSyncAt: remote.savedAt,
             isOffline: false,
           });
           return true;
         }
-      }
-
-      const savedSession = await getStoredSession();
-      if (!savedSession) return false;
-
-      const isExpired = savedSession.expiresAt < Date.now();
-      const state = get();
-
-      if (!isExpired || (state.isOffline && withinOfflineGrace(savedSession.savedAt))) {
-        const userRole = savedSession.profile?.role || 'AGENT_TERRAIN';
-        set({
-          status: state.isOffline ? 'offline' : 'authenticated',
-          user: savedSession.user,
-          profile: savedSession.profile,
-          userRole,
-          lastSyncAt: savedSession.savedAt,
-        });
-        return true;
       }
       return false;
     } catch {

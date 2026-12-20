@@ -11,8 +11,11 @@ import {
   isRealSupabaseClient,
   type AppSupabaseClient,
 } from '@appsurvey/shared';
+import { AppState } from 'react-native';
+import type { Session } from '@supabase/supabase-js';
 import {
   clearStoredSession,
+  getStoredSession,
   saveStoredSession,
   secureStorageAdapter,
 } from './secureStore';
@@ -29,6 +32,35 @@ export const supabaseClient: AppSupabaseClient = createSupabaseClient(secureStor
 });
 
 const VALID_ROLES = Object.keys(DEFAULT_ROLE_PERMISSIONS) as UserRole[];
+
+/** The copy saved on the phone follows every renewed token, so it can reopen the session later. */
+async function keepStoredTokens(session: Session): Promise<void> {
+  const stored = await getStoredSession();
+  if (!stored || stored.user?.id !== session.user.id) return;
+  await saveStoredSession({
+    ...stored,
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+    expiresAt: (session.expires_at ?? Math.floor(Date.now() / 1000) + 3600) * 1000,
+  });
+}
+
+if (isRealSupabaseClient(supabaseClient)) {
+  const client = supabaseClient;
+  // React Native stops timers in the background: renew the token as soon as the app is back.
+  if (AppState.currentState === 'active') void client.auth.startAutoRefresh();
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void client.auth.startAutoRefresh();
+    else void client.auth.stopAutoRefresh();
+  });
+  client.auth.onAuthStateChange((event, session) => {
+    if (!session || (event !== 'TOKEN_REFRESHED' && event !== 'SIGNED_IN')) return;
+    // Outside the callback: Supabase must not be called back from inside it.
+    setTimeout(() => {
+      void keepStoredTokens(session).catch((e) => console.warn('[Auth] Could not keep the renewed token:', e));
+    }, 0);
+  });
+}
 
 function mapProfileRow(row: Record<string, unknown>): UserProfile {
   const role = String(row.role || '') as UserRole;
@@ -312,29 +344,41 @@ export class AuthService {
     return { user, profile, session };
   }
 
-  static async restoreFromRemote(): Promise<StoredSession | null> {
-    if (!isSupabaseConfigured()) return null;
+  /**
+   * The server session, renewed if its token is old, with the latest profile. When Supabase lost its
+   * own copy (storage too slow at start-up), the copy saved on the phone reopens it. Returns null
+   * without network or when the server refuses; callers then keep the account open on the phone.
+   */
+  static async restoreFromRemote(saved: StoredSession | null): Promise<StoredSession | null> {
+    if (!isSupabaseConfigured() || !isRealSupabaseClient(supabaseClient)) return null;
 
-    const { data, error } = await supabaseClient.auth.getSession();
-    if (error || !data.session?.user) return null;
+    let { data, error } = await supabaseClient.auth.getSession();
+    let remote = error ? null : data.session;
+    if (!error && !remote && saved?.refreshToken && saved.accessToken) {
+      ({ data, error } = await supabaseClient.auth.setSession({
+        access_token: saved.accessToken,
+        refresh_token: saved.refreshToken,
+      }));
+      remote = error ? null : data.session;
+    }
+    if (!remote?.user) return null;
+    if (saved?.user?.id && remote.user.id !== saved.user.id) return null;
 
-    const profile = await fetchRemoteProfile(
-      data.session.user.id,
-      data.session.user.email || ''
-    );
+    const profile = await fetchRemoteProfile(remote.user.id, remote.user.email || '');
     const user: AuthUser = {
-      id: data.session.user.id,
-      email: data.session.user.email || profile.email,
+      id: remote.user.id,
+      email: remote.user.email || profile.email,
       role: profile.role,
     };
     const session: StoredSession = {
-      accessToken: data.session.access_token,
-      refreshToken: data.session.refresh_token,
+      accessToken: remote.access_token,
+      refreshToken: remote.refresh_token,
       user,
       profile,
-      expiresAt: (data.session.expires_at ?? Math.floor(Date.now() / 1000) + 3600) * 1000,
+      expiresAt: (remote.expires_at ?? Math.floor(Date.now() / 1000) + 3600) * 1000,
       savedAt: new Date().toISOString(),
     };
+    // Kept on the phone, so that the next start opens even without network.
     await saveStoredSession(session);
     return session;
   }
