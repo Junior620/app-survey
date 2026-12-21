@@ -95,7 +95,8 @@ export default function ParcelleMappingScreen() {
 
   // Contour mode
   const [vertices, setVertices] = useState<Vertex[]>([]);
-  const [autoVertices, setAutoVertices] = useState(true);
+  /** Points are always created automatically while walking (the manual mode was removed). */
+  const autoVertices = true;
   const [spacingM, setSpacingM] = useState(DEFAULT_VERTEX_SPACING_M);
   const [autoKind, setAutoKind] = useState<AutoKind>('distance');
   const [intervalS, setIntervalS] = useState(DEFAULT_INTERVAL_S);
@@ -325,7 +326,6 @@ export default function ParcelleMappingScreen() {
           onPress: () => {
             setMode(saved.mode);
             setVertices(saved.vertices);
-            setAutoVertices(saved.autoVertices);
             setAutoKind(saved.autoKind);
             setSpacingM(saved.spacingM);
             setIntervalS(saved.intervalS);
@@ -437,28 +437,6 @@ export default function ParcelleMappingScreen() {
     ]);
   };
 
-  const addVertexHere = () => {
-    const fix = gps.lastFix;
-    if (!fix) {
-      Alert.alert('Pas de position', 'Attendez la première position GPS.');
-      return;
-    }
-    const level = accuracyLevel(fix.accuracy, settings);
-    if (level === 'blocked' || level === 'unknown') {
-      haptics.notificationWarning?.();
-      Alert.alert(
-        'Précision trop faible',
-        `${fix.accuracy != null ? `± ${fmtM(fix.accuracy)}` : 'Précision inconnue'} : il faut ${settings.accuracyWeakM} m ou mieux. Attendez quelques secondes, à découvert si possible.`
-      );
-      return;
-    }
-    if (level === 'weak') {
-      setWeakPrompt({ fix });
-      return;
-    }
-    pushManualVertex(fix, null);
-  };
-
   const finishPoint = () => {
     const level = accuracyLevel(averaged?.accuracyM ?? null, settings);
     if (level === 'weak' && !pointJustification) {
@@ -505,7 +483,7 @@ export default function ParcelleMappingScreen() {
     const closingToleranceM =
       mode === 'drawn_contour'
         ? 0.5
-        : autoVertices && autoKind === 'distance'
+        : autoKind === 'distance'
           ? spacingM
           : DEFAULT_VERTEX_SPACING_M;
     const cleaned = cleanContour(vertices, closingToleranceM);
@@ -787,43 +765,32 @@ export default function ParcelleMappingScreen() {
               {phase === 'ready' ? (
                 <>
                   <Text style={styles.body}>
-                    Placez-vous à un coin de la parcelle, puis faites-en le tour dans un seul sens. Gardez
-                    l’écran allumé et l’application ouverte pendant le parcours.
+                    Placez-vous à un coin de la parcelle, puis faites-en le tour dans un seul sens. Les points
+                    sont créés automatiquement pendant que vous marchez.
                   </Text>
-                  <Text style={styles.label}>1. Comment créer les points ?</Text>
-                  <View style={styles.rowWrap}>
-                    <Toggle label="Automatique" active={autoVertices} onPress={() => setAutoVertices(true)} />
-                    <Toggle label="Manuel (au toucher)" active={!autoVertices} onPress={() => setAutoVertices(false)} />
-                  </View>
-                  {autoVertices ? (
-                    <>
-                      <Text style={styles.label}>2. Un point automatique…</Text>
-                      <View style={styles.rowWrap}>
-                        <Toggle
-                          label="Selon la distance"
-                          active={autoKind === 'distance'}
-                          onPress={() => setAutoKind('distance')}
-                        />
-                        <Toggle label="Selon le temps" active={autoKind === 'time'} onPress={() => setAutoKind('time')} />
-                      </View>
-                      <Text style={styles.label}>
-                        {autoKind === 'distance' ? '3. Tous les combien de mètres ?' : '3. Toutes les combien de secondes ?'}
-                      </Text>
-                      <View style={styles.rowWrap}>
-                        {autoKind === 'distance'
-                          ? SPACINGS.map((s) => (
-                              <Toggle key={s} label={`${s} m`} active={spacingM === s} onPress={() => setSpacingM(s)} />
-                            ))
-                          : INTERVALS_S.map((s) => (
-                              <Toggle key={s} label={`${s} s`} active={intervalS === s} onPress={() => setIntervalS(s)} />
-                            ))}
-                      </View>
-                    </>
-                  ) : (
-                    <Text style={styles.hint}>
-                      Vous touchez « Ajouter un point » à chaque angle de la parcelle.
+                  <>
+                    <Text style={styles.label}>1. Un point automatique…</Text>
+                    <View style={styles.rowWrap}>
+                      <Toggle
+                        label="Selon la distance"
+                        active={autoKind === 'distance'}
+                        onPress={() => setAutoKind('distance')}
+                      />
+                      <Toggle label="Selon le temps" active={autoKind === 'time'} onPress={() => setAutoKind('time')} />
+                    </View>
+                    <Text style={styles.label}>
+                      {autoKind === 'distance' ? '2. Tous les combien de mètres ?' : '2. Toutes les combien de secondes ?'}
                     </Text>
-                  )}
+                    <View style={styles.rowWrap}>
+                      {autoKind === 'distance'
+                        ? SPACINGS.map((s) => (
+                            <Toggle key={s} label={`${s} m`} active={spacingM === s} onPress={() => setSpacingM(s)} />
+                          ))
+                        : INTERVALS_S.map((s) => (
+                            <Toggle key={s} label={`${s} s`} active={intervalS === s} onPress={() => setIntervalS(s)} />
+                          ))}
+                    </View>
+                  </>
                   <Text style={styles.hint}>
                     De retour au point de départ, l’application propose de relier les points pour créer le polygone.
                   </Text>
@@ -846,32 +813,19 @@ export default function ParcelleMappingScreen() {
                   {phase === 'recording' ? (
                     <>
                       <Text style={styles.hint}>
-                        {!autoVertices
-                          ? 'Touchez « Ajouter un point » à chaque angle de la parcelle.'
-                          : autoPaused
+                        {autoPaused
                             ? 'Points automatiques en pause.'
                             : `Un point est ajouté ${
                                 autoKind === 'distance' ? `tous les ${spacingM} m` : `toutes les ${intervalS} s`
-                              } si la précision est de ${settings.accuracyAcceptableM} m ou mieux. Vous pouvez aussi ajouter un point aux angles.`}
+                              } si la précision est de ${settings.accuracyAcceptableM} m ou mieux.`}
                       </Text>
-                      {autoVertices ? (
-                        <SecondaryButton
-                          title={autoPaused ? 'Reprendre les points automatiques' : 'Mettre en pause'}
-                          onPress={() => {
-                            haptics.selection();
-                            setAutoPaused((p) => !p);
-                          }}
-                        />
-                      ) : null}
-                      <View style={styles.rowWrap}>
-                        <SecondaryButton title="Ajouter un point" onPress={addVertexHere} style={styles.flex} />
-                        <SecondaryButton
-                          title="Retirer le dernier"
-                          onPress={() => setVertices((v) => v.slice(0, -1))}
-                          disabled={vertices.length === 0}
-                          style={styles.flex}
-                        />
-                      </View>
+                      <SecondaryButton
+                        title={autoPaused ? 'Reprendre les points automatiques' : 'Mettre en pause'}
+                        onPress={() => {
+                          haptics.selection();
+                          setAutoPaused((p) => !p);
+                        }}
+                      />
                       <SecondaryButton title={`Ajouter une photo (${photoCount})`} onPress={() => void takePhoto()} />
                       {gps.state !== 'watching' ? (
                         <SecondaryButton title="Reprendre le GPS" onPress={() => void gps.start()} />
