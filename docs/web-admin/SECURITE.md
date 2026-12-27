@@ -50,6 +50,26 @@ Le masquage par catégorie reste en place côté serveur : il servira si d'autre
 `web_access_log` reçoit une ligne pour chaque détail ouvert (`response_detail`), chaque export (`export`,
 avec le nombre de lignes et les filtres) et chaque modification de cible (`targets_set`).
 
+## Recalcul automatique de la protection (migration 026)
+
+Toutes les 15 minutes, la base regarde s'il reste des enquêtes « Travail des enfants » à recalculer. Si oui,
+elle appelle la fonction `protection-replay`, qui refait le calcul du téléphone et trace les écarts. Le dossier
+d'un enfant s'ouvre dès l'envoi du téléphone : ce recalcul est une seconde vérification.
+
+- **Mot de passe propre à cette tâche** (`protection_replay_token`), créé au hasard par la base et gardé dans
+  Vault. Il ne permet que de lancer un recalcul. La clé de service du projet n'est pas enregistrée dans la base.
+- **`verify_jwt = false`** pour cette fonction (`supabase/config.toml`) : elle vérifie ce mot de passe avant tout
+  le reste et répond 403 sinon.
+- **Adresse de la fonction** (`protection_replay_url`) : absente de la migration, donc une copie de la base
+  n'appelle jamais la production.
+- **Échecs** : une enquête en échec passe après les autres, puis est laissée de côté après 5 essais.
+- **Enquête corrigée avant son recalcul** : l'ancienne version n'est pas recalculée (elle reste marquée « Pas
+  encore recalculé »), seule la nouvelle l'est.
+
+Mise en service, dans cet ordre (jamais sans l'accord de l'utilisateur) : migration 026, puis déploiement de
+`protection-replay`, puis enregistrement de l'adresse. Les commandes de mise en service, de suivi et d'arrêt sont
+en tête de la migration.
+
 ## Écart existant hors portail (P0)
 
 Depuis la migration 019, **tout compte de la coopérative peut lire directement** `planteurs` (téléphone, CNI),

@@ -829,12 +829,27 @@ var cm_pe_2026_draft_default = {
 };
 
 // supabase/functions/_src/protection-replay.ts
+function serverKey() {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    if (keys.default) return keys.default;
+  } catch {
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+}
 Deno.serve(async (req) => {
+  const token = req.headers.get("x-replay-token");
+  if (!token) return new Response("forbidden", { status: 403 });
   const url = Deno.env.get("SUPABASE_URL");
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const key = serverKey();
   if (!url || !key) return new Response("missing configuration", { status: 500 });
-  if (req.headers.get("Authorization") !== `Bearer ${key}`) return new Response("forbidden", { status: 403 });
   const db = createClient(url, key, { auth: { persistSession: false } });
+  const allowed = await db.rpc("protection_replay_authorized", { p_token: token });
+  if (allowed.error) {
+    console.error("protection-replay: token check failed", allowed.error.message);
+    return new Response("token check failed", { status: 500 });
+  }
+  if (allowed.data !== true) return new Response("forbidden", { status: 403 });
   const { data, error } = await db.rpc("protection_replay_pending", { p_limit: 50 });
   if (error) return new Response(error.message, { status: 500 });
   let stored = 0;
@@ -848,6 +863,9 @@ Deno.serve(async (req) => {
       message = e instanceof Error ? e.message : String(e);
     }
     const res = await db.rpc("protection_replay_store", { p_key: item.key, p_evaluation: evaluation, p_error: message });
+    if (res.error && !message) {
+      await db.rpc("protection_replay_store", { p_key: item.key, p_evaluation: null, p_error: `store: ${res.error.message}` });
+    }
     if (res.error || message) failed += 1;
     else stored += 1;
   }
