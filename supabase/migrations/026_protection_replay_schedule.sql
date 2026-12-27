@@ -1,6 +1,7 @@
 -- 026 — Child protection: run the server replay by itself, every 15 minutes.
 --
--- LOCAL ONLY until the user says yes: never apply to the production project without that.
+-- Applied to the production project on 2026-12-27, with the user's agreement (function deployed and
+-- address stored the same day).
 --
 -- pg_cron calls protection_replay_tick(), which calls the Edge Function protection-replay through
 -- pg_net, and only when a submission is waiting. The function accepts a call only with a random

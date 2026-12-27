@@ -66,7 +66,7 @@ d'un enfant s'ouvre dès l'envoi du téléphone : ce recalcul est une seconde v�
 - **Enquête corrigée avant son recalcul** : l'ancienne version n'est pas recalculée (elle reste marquée « Pas
   encore recalculé »), seule la nouvelle l'est.
 
-Mise en service, dans cet ordre (jamais sans l'accord de l'utilisateur) : migration 026, puis déploiement de
+En service en production depuis le 2026-12-27. Ordre suivi, à reprendre pour un nouveau projet : migration 026, puis déploiement de
 `protection-replay`, puis enregistrement de l'adresse. Les commandes de mise en service, de suivi et d'arrêt sont
 en tête de la migration.
 
