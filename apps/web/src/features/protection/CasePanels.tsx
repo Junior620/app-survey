@@ -253,12 +253,12 @@ export function Deadlines({ c }: { c: ProtectionCaseDetail }) {
             <span className="sub num">{d.from ? `entre le ${formatDayKey(d.from)} et le ${formatDayKey(d.due)}` : `avant le ${formatDayKey(d.due)}`}</span>
             <span className="sub">
               {CALENDAR_LABELS[d.calendar]}
-              {!d.sourceRead && ', délai à vérifier sur le texte officiel'}
+              {!d.sourceRead && ', texte officiel non relu'}
             </span>
           </li>
         ))}
       </ul>
-      <p className="help">Ces repères ne sont pas encore validés pour la SCPB. N’attendez jamais une date pour traiter un danger.</p>
+      <p className="help">Repères validés pour la SCPB le 28 décembre 2026. N’attendez jamais une date pour traiter un danger.</p>
     </section>
   );
 }

@@ -1,17 +1,17 @@
 {
   "id": "SCPB-CM-REM",
-  "version": "SCPB-CM/2026.0-draft",
+  "version": "SCPB-CM/2026.0",
   "pays": "CM",
-  "statut": "DRAFT",
+  "statut": "PUBLISHED",
   "dateEffet": "2026-12-28",
   "sources": {
-    "SCPB": { "titre": "Mission SCPB du 28 décembre 2026 (proposition à approuver par écrit)", "url": null },
+    "SCPB": { "titre": "Mission SCPB du 28 décembre 2026 (liste approuvée par écrit le même jour)", "url": null },
     "ICI_CRITERES": { "titre": "ICI, critères de base des SSRTE (9 septembre 2025)", "url": "https://www.cocoainitiative.org/sites/default/files/resources/ici_core-criteria-for-clmrs_fr_1.pdf" },
     "ICI_51": { "titre": "ICI, fiche 51 : choisir un soutien dans un SSRTE", "url": "https://www.cocoainitiative.org/sites/default/files/media-files/2026-07/fr_51_identification-des-activites-de-soutien.pdf" },
     "ICI_53": { "titre": "ICI, fiche 53 : comment prioriser le soutien", "url": "https://www.cocoainitiative.org/sites/default/files/media-files/2026-07/fr_53_comment-prioriser-le-soutien.pdf" },
     "ICI_56": { "titre": "ICI, fiche 56 : orienter les enfants en danger", "url": "https://www.cocoainitiative.org/sites/default/files/media-files/2026-06/56_practical-measures_referring-children-in-danger.pdf" },
     "ICI_REVUE": { "titre": "ICI, revue d'efficacité des SSRTE (2021)", "url": "https://www.cocoainitiative.org/sites/default/files/resources/ICI-CLMRS-Effectiveness-Review_summary_EN.pdf" },
-    "RA_SOCIAL": { "titre": "Rainforest Alliance, annexe Social v1.3, § 1.2 (délais donnés par la mission, texte à relire)", "url": null }
+    "RA_SOCIAL": { "titre": "Rainforest Alliance, annexe Social v1.3, § 1.2 (délais donnés par la mission, validés le 28 décembre 2026 ; texte officiel non relu)", "url": null }
   },
   "questions": {
     "danger_en_cours": "Un danger est-il en cours, ou peut-il reprendre bientôt ?",

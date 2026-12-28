@@ -168,7 +168,7 @@ create table if not exists public.protection_services (
   updated_at timestamptz not null default now()
 );
 
--- Who may do what. Proposal to be validated by SCPB; one row to add or remove, no code to change.
+-- Who may do what. Validated for SCPB on 2026-12-28; one row to add or remove, no code to change.
 create table if not exists public.protection_permissions (
   action text not null check (action in ('QUALIFIER', 'ACCOMPAGNER', 'CLOTURER', 'SPECIALISE', 'AGREGE')),
   role text not null,

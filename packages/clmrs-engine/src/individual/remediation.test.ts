@@ -16,9 +16,10 @@ const state = (over: Partial<CaseState> = {}): CaseState => ({ caseRef: 'TE-024'
 const codes = (facts: CaseFact[], over: Partial<CaseState> = {}, services: ServiceKind[] = []) => suggestRemediations(facts, state(over), services).map((p) => p.code);
 
 describe('Catalogue des 24 mesures', () => {
-  it('est complet, en brouillon, et chaque condition pointe sur une question connue', () => {
+  it('est complet, approuvé, et chaque condition pointe sur une question connue', () => {
     assert.equal(POLICY.mesures.length, 24);
-    assert.equal(POLICY.statut, 'DRAFT');
+    assert.equal(POLICY.statut, 'PUBLISHED');
+    assert.equal(POLICY.version, 'SCPB-CM/2026.0');
     assert.equal(new Set(POLICY.mesures.map((m) => m.code)).size, 24);
     for (const m of [...POLICY.mesures, POLICY.revue]) {
       for (const k of [...m.verifier, ...(m.si.constats ?? [])]) assert.ok(POLICY.questions[k], `${m.code} : ${k}`);

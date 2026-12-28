@@ -153,8 +153,10 @@ function Proposals({ c, services, onChange, onEdit }: { c: ProtectionCaseDetail;
     <div className="measures">
       <h3>Mesures proposées</h3>
       {waiting && <p className="help">Avant la confirmation du cas, seules les mesures de sécurité sont proposées. La mise en sécurité de l’enfant n’attend pas la décision.</p>}
-      {POLICY.statut === 'DRAFT' && (
-        <p className="help warn">Catalogue en brouillon ({POLICY.version}), à approuver par écrit par les responsables locaux. Ce sont des propositions : une personne choisit.</p>
+      {POLICY.statut === 'PUBLISHED' ? (
+        <p className="help">Ce sont des propositions : une personne choisit. Liste approuvée, version {POLICY.version}.</p>
+      ) : (
+        <p className="help warn">Liste non approuvée ({POLICY.version}), à faire approuver par écrit par les responsables locaux. Ce sont des propositions : une personne choisit.</p>
       )}
       {isSpecialised(c) && (
         <p className="help warn">

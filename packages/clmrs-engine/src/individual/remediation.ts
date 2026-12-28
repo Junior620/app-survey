@@ -1,11 +1,11 @@
 /**
  * What follows the detection: measures PROPOSED for one case, questions still to ask, deadlines.
- * Deterministic, explainable, no free-text search, no network. The catalogue is a DRAFT to be signed
- * off in writing (docs/protection-enfant/REMEDIATION.md). A person keeps, adapts or sets aside each
+ * Deterministic, explainable, no free-text search, no network. The catalogue was approved in writing on
+ * 2026-12-28 (docs/protection-enfant/REMEDIATION.md): any change needs a new version and a new approval. A person keeps, adapts or sets aside each
  * proposal (portal, migration 029): this file never confirms, notifies, sanctions or closes anything.
  * Not exported by ./index on purpose: the phone does not need it.
  */
-import draftCatalogue from '../../packs/cm_pe_remediation_2026_draft.json';
+import catalogue from '../../packs/cm_pe_remediation_2026.json';
 
 export type ServiceKind =
   | 'PROTECTION' | 'SANTE' | 'PSYCHOSOCIAL' | 'ETAT_CIVIL' | 'ECOLE' | 'FORMATION'
@@ -89,7 +89,7 @@ export type RemediationProposal = {
 export type OpenQuestion = { key: string; text: string; answer: 'INCONNU' | null; measures: string[]; first: boolean };
 
 export function loadRemediationPolicy(): RemediationPolicy {
-  return draftCatalogue as RemediationPolicy;
+  return catalogue as RemediationPolicy;
 }
 
 const PRIORITY: Record<MeasureLevel, RemediationProposal['priority']> = { SECURITE: 'URGENTE', ARRET: 'HAUTE', CAUSE: 'NORMALE', PREVENTION: 'NORMALE' };

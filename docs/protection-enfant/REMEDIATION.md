@@ -1,9 +1,9 @@
 # Suivi des cas et remédiation (migration 029)
 
-Mission du 28 décembre 2026. **Brouillon** : le catalogue `SCPB-CM/2026.0-draft` doit être approuvé par écrit avant
-d'être appliqué en vrai. Le portail l'affiche comme brouillon tant que son `statut` vaut `DRAFT`.
+Mission du 28 décembre 2026. Le catalogue `SCPB-CM/2026.0` est **approuvé** depuis le 28 décembre 2026 (voir
+« Accord du 28 décembre 2026 »). Il n'est pas encore en service : la migration 029 n'est pas en production.
 
-- Catalogue : `packages/clmrs-engine/packs/cm_pe_remediation_2026_draft.json`
+- Catalogue : `packages/clmrs-engine/packs/cm_pe_remediation_2026.json`
 - Moteur de propositions : `packages/clmrs-engine/src/individual/remediation.ts` (règles fixes, mêmes faits =
   mêmes propositions, aucun service extérieur, aucune donnée envoyée)
 - Chiffres, décisions, plan, visites, accès : `supabase/migrations/029_protection_remediation.sql`
@@ -48,7 +48,7 @@ l'accès au Référent protection et à la personne en charge. S'il n'y a aucun 
 pour qu'aucun enfant ne reste sans personne. Les autres voient encore le dossier dans les compteurs, sans motif ni zone.
 Limite connue : un filtre par zone permet encore de deviner la zone d'un dossier restreint.
 
-## Catalogue à approuver
+## Catalogue approuvé
 
 ★ = action essentielle : l'écarter demande une raison **et** une solution sûre à la place.
 
@@ -80,10 +80,8 @@ Limite connue : un filtre par zone permet encore de deviner la zone d'un dossier
 | C03 | 4. Prévention | Plusieurs familles avec un problème d'état civil | Étudier avec la commune une permanence d'information ou une opération mobile autorisée | Relais communal | Chaque démarche individuelle suivie de façon confidentielle | mission |
 | X01 ★ | 2. Arrêt | Activité interdite ou dangereuse qu'aucune mesure du catalogue ne couvre | Faire examiner cette activité en priorité par le référent protection et décider comment l'arrêter | Référent protection | Décision écrite et arrêt de l'activité vérifié | mission |
 
-Approuvé par (nom, fonction) : ______________________  Date : ____________  Signature : ______________________
-
-Pour l'appliquer : passer `statut` à `PUBLISHED` et donner une nouvelle `version` au fichier du catalogue. Les dossiers
-déjà ouverts gardent le texte affiché le jour du choix.
+**Pour changer une mesure** : faire approuver le changement par écrit, puis donner une nouvelle `version` au fichier du
+catalogue. Les dossiers déjà ouverts gardent le texte affiché le jour du choix.
 
 ## Questions posées par l'équipe
 
@@ -121,36 +119,47 @@ déjà ouverts gardent le texte affiché le jour du choix.
 | Parler avec le ménage, si le contact est sûr | identification | oui |
 | Avoir fourni un soutien réel à l'enfant ou au ménage | identification | oui |
 | Visite de suivi en personne avec l'enfant | visite | oui |
-| Transmettre le cas et protéger l'enfant (48 heures) | plainte | **non, à relire** |
-| Évaluer la gravité, enquêter et décider (4 semaines) | plainte | **non, à relire** |
-| Corriger et valider le plan (12 semaines) | plainte | **non, à relire** |
-| Avoir réalisé le plan (52 semaines) | plainte | **non, à relire** |
-| Remettre les preuves à l'auditeur (10 semaines) | audit | **non, à relire** |
-| Avoir résolu le cas, et avant le prochain audit (50 semaines ; documents 2 semaines avant l'audit) | audit | **non, à relire** |
+| Transmettre le cas et protéger l'enfant (48 heures) | plainte | non, délai validé quand même |
+| Évaluer la gravité, enquêter et décider (4 semaines) | plainte | non, délai validé quand même |
+| Corriger et valider le plan (12 semaines) | plainte | non, délai validé quand même |
+| Avoir réalisé le plan (52 semaines) | plainte | non, délai validé quand même |
+| Remettre les preuves à l'auditeur (10 semaines) | audit | non, délai validé quand même |
+| Avoir résolu le cas, et avant le prochain audit (50 semaines ; documents 2 semaines avant l'audit) | audit | non, délai validé quand même |
 
 ## Sources
 
-- Mission SCPB du 28 décembre 2026 (proposition à approuver par écrit)
+- Mission SCPB du 28 décembre 2026 (liste approuvée par écrit le même jour)
 - ICI, critères de base des SSRTE (9 septembre 2025) : https://www.cocoainitiative.org/sites/default/files/resources/ici_core-criteria-for-clmrs_fr_1.pdf
 - ICI, fiche 51 : choisir un soutien dans un SSRTE : https://www.cocoainitiative.org/sites/default/files/media-files/2026-07/fr_51_identification-des-activites-de-soutien.pdf
 - ICI, fiche 53 : comment prioriser le soutien : https://www.cocoainitiative.org/sites/default/files/media-files/2026-07/fr_53_comment-prioriser-le-soutien.pdf
 - ICI, fiche 56 : orienter les enfants en danger : https://www.cocoainitiative.org/sites/default/files/media-files/2026-06/56_practical-measures_referring-children-in-danger.pdf
 - ICI, revue d'efficacité des SSRTE (2021) : https://www.cocoainitiative.org/sites/default/files/resources/ICI-CLMRS-Effectiveness-Review_summary_EN.pdf
-- Rainforest Alliance, annexe Social v1.3, § 1.2 (délais donnés par la mission, texte à relire)
+- Rainforest Alliance, annexe Social v1.3, § 1.2 (délais donnés par la mission, validés le 28 décembre 2026 ; texte officiel non relu)
 
 Lus en entier : les critères ICI de septembre 2025. **Pas relu** : le texte Rainforest Alliance v1.3 (le site refuse la
 lecture automatique) ; ses délais viennent de la mission. Les textes camerounais (arrêtés, numéros d'appel) n'ont été
 vus que dans des extraits : ils ne sont pas dans le catalogue.
 
-## À valider par les responsables locaux
+## Accord du 28 décembre 2026
 
-1. Le catalogue ci-dessus et les délais (surtout Rainforest Alliance).
-2. Qui peut examiner, accompagner, clôturer, ouvrir un dossier restreint : table `protection_permissions`
-   (une ligne par droit et par rôle). Aujourd'hui : les trois profils font tout, sauf l'accès spécialisé (Référent).
-3. Le seuil de masquage du tableau à partager : 5 enfants. Deux dates comparées peuvent encore montrer un écart d'un enfant.
-4. Le protocole de protection et de signalement, et les numéros à appeler.
-5. La durée de conservation des dossiers et leur suppression sécurisée. Rien n'est supprimé automatiquement.
-6. L'annuaire des services : vide au départ, à remplir après vérification.
+Le responsable du projet a répondu par écrit « je valide pour tout » à la liste des points à valider. Sont donc acquis :
+
+1. le catalogue ci-dessus, version `SCPB-CM/2026.0` ;
+2. les délais, y compris ceux de Rainforest Alliance, **sans relecture du texte officiel** : à comparer avec lui avant un audit ;
+3. les droits de la table `protection_permissions` : Administrateur, Durabilité et traçabilité et Référent protection peuvent
+   confirmer, suivre, clôturer et lire le tableau à partager ; seul le Référent a l'accès spécialisé ;
+4. le seuil de 5 enfants du tableau à partager (les nombres de 1 à 4 sont masqués). Deux dates comparées peuvent encore
+   montrer un écart d'un enfant.
+
+Cet accord ne porte pas sur les règles de **détection** (`CM-PE/2026.0-draft`, voir `REGLES.md`), qui restent un brouillon.
+
+## Informations encore à donner
+
+Elles étaient dans la liste, mais aucune valeur n'a été fournie. Rien n'est inventé à leur place.
+
+1. Les numéros à appeler en urgence et le protocole local de signalement.
+2. La durée de conservation des dossiers et leur suppression sécurisée. En attendant, rien n'est supprimé automatiquement.
+3. Les services de l'annuaire : vide au départ, à remplir après vérification.
 
 ## Pas encore fait
 

@@ -41,7 +41,7 @@ D en remédiation, E en suivi, F et G résolus, H non confirmé, I besoin social
 10. Ouvrir « Tableau à partager » : les nombres de 1 à 4 sont masqués, aussi dans le fichier téléchargé.
 11. Refaire les étapes 1 à 4 sur un téléphone.
 
-## Mise en service (seulement avec l'accord écrit de la SCPB)
+## Mise en service (seulement après un « oui » clair, donné juste avant)
 
 1. Sauvegarder la base.
 2. Appliquer `029_protection_remediation.sql` **et** mettre en ligne le portail de la même version, l'un après l'autre :
