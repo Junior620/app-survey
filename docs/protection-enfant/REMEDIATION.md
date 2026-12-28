@@ -1,7 +1,7 @@
 # Suivi des cas et remédiation (migration 029)
 
 Mission du 28 décembre 2026. Le catalogue `SCPB-CM/2026.0` est **approuvé** depuis le 28 décembre 2026 (voir
-« Accord du 28 décembre 2026 »). Il n'est pas encore en service : la migration 029 n'est pas en production.
+« Accord du 28 décembre 2026 »). La migration 029 est en production depuis le même jour.
 
 - Catalogue : `packages/clmrs-engine/packs/cm_pe_remediation_2026.json`
 - Moteur de propositions : `packages/clmrs-engine/src/individual/remediation.ts` (règles fixes, mêmes faits =

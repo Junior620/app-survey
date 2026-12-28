@@ -43,6 +43,10 @@ D en remédiation, E en suivi, F et G résolus, H non confirmé, I besoin social
 
 ## Mise en service (seulement après un « oui » clair, donné juste avant)
 
+**Fait le 28 décembre 2026**, avec l'accord du responsable du projet : base sauvegardée, 029 appliquée, portail avancé à la même
+version. La production n'avait alors aucune enquête ni aucun dossier. Contrôlé en lecture seule : page ouverte par
+l'administrateur, refusée sans connexion, tables sans droit client, 969 planteurs inchangés. Les étapes restent ici pour une autre base.
+
 1. Sauvegarder la base.
 2. Appliquer `029_protection_remediation.sql` **et** mettre en ligne le portail de la même version, l'un après l'autre :
    la 029 remplace des fonctions que l'ancien portail appelle, sa page Protection cesserait de marcher.

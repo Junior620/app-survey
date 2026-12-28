@@ -1,7 +1,7 @@
 -- 029 — Child protection: follow-up of child-labour cases and remediation
 -- (mission « Suivi des cas de travail des enfants et remédiation », 2026-12-28).
 --
--- LOCAL ONLY until the user says yes: never apply to the production project without that.
+-- Applied to the production project on 2026-12-28, with the user's agreement.
 -- Needs 024 to 026 first. Apply it together with the portal of the same version: it replaces
 -- web_protection_queue, web_protection_counters and web_protection_followup_add.
 --

@@ -91,7 +91,7 @@ En service en production depuis le 2026-12-28 (elle demande la 027 avant). Sur u
 ouvre la protection de l'enfant, et les pages Planteurs et Cartographie GPS lui affichent un message. Pour
 revenir en arrière : supprimer `web_planters` et `web_field_scope`, puis relancer la 027.
 
-## Suivi des cas de travail des enfants (migration 029, PAS en production)
+## Suivi des cas de travail des enfants (migration 029)
 
 Voir `docs/protection-enfant/REMEDIATION.md`. Toutes les lectures et écritures passent par `web_protection_*` :
 coopérative, droit (`protection_permissions`), accès restreint et version du dossier sont vérifiés par le serveur, dans une
@@ -126,4 +126,4 @@ lectures, mais la faille reste ouverte pour l'application mobile et l'API. Un te
 Tests serveur sur un conteneur Postgres **local** dédié (`appsurvey-web-rls`, `127.0.0.1:56322`), pas sur
 Supabase CLI (ports 54321-54324 déjà pris par un autre projet). `rls/db.ts` refuse tout hôte non local.
 Le jeu de données fictif est `apps/web/rls/seed_web_test.sql` (généré par `scripts/gen-seed.ts`).
-La production est à la migration 028 (2026-12-28) ; la 029 est écrite et testée en local seulement.
+La production est à la migration 029 (2026-12-28).
