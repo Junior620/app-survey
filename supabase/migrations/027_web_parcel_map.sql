@@ -1,6 +1,6 @@
 -- 027 — Web portal: the mapped plots, for the satellite map and the « sans parcelle » figure.
 --
--- LOCAL ONLY until the user says yes: never apply to the production project without that.
+-- Applied to the production project on 2026-12-28, with the user's agreement.
 --
 -- One read-only function and its guard, reserved to an ADMIN of the caller's cooperative.
 -- No table, column, policy or trigger changes: the phones already installed are not concerned.

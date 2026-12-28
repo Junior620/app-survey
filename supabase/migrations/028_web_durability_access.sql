@@ -1,7 +1,7 @@
 -- 028 — Web portal: « Durabilité et traçabilité » (role RESPONSABLE_DURABILITE) also reads the
 -- planters and the mapped plots, besides child protection (024).
 --
--- LOCAL ONLY until the user says yes: never apply to the production project without that.
+-- Applied to the production project on 2026-12-28, with the user's agreement.
 -- Needs 027 first.
 --
 -- What it opens, read-only, for the person's own cooperative:

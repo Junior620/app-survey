@@ -87,17 +87,17 @@ Tout le reste lui est refusé par le serveur : enquêtes, exports d'enquêtes, a
 réglages, journal, appareils. Le Référent protection n'a aucune de ces trois fonctions. Tests :
 `rls/durability_access.rls.test.ts`, qui compare aussi la liste avec celle de l'administrateur.
 
-**Pas encore appliquée en production** (elle demande la 027 avant) : d'ici là, ce profil ouvre la protection de
-l'enfant comme avant, et les pages Planteurs et Cartographie GPS lui affichent un message. Pour revenir en
-arrière : supprimer `web_planters` et `web_field_scope`, puis relancer la 027.
+En service en production depuis le 2026-12-28 (elle demande la 027 avant). Sur une base qui ne l'a pas, ce profil
+ouvre la protection de l'enfant, et les pages Planteurs et Cartographie GPS lui affichent un message. Pour
+revenir en arrière : supprimer `web_planters` et `web_field_scope`, puis relancer la 027.
 
 ## Carte des parcelles (migration 027)
 
 `web_parcel_map(site, contours)` est en **lecture seule** et réservée à l'administrateur (la 028 y ajoute
 « Durabilité et traçabilité ») : dernier relevé de
 chaque parcelle active de ses sites, avec le planteur, la surface mesurée et le contour. Elle ne modifie aucune
-table et les téléphones ne l'appellent pas. **Pas encore appliquée en production** : d'ici là, la page
-Cartographie GPS affiche un message à la place de la carte et le reste du portail fonctionne.
+table et les téléphones ne l'appellent pas. En service en production depuis le 2026-12-28. Sur une base qui ne
+l'a pas, la page Cartographie GPS affiche un message à la place de la carte et le reste du portail fonctionne.
 
 - **Fond satellite** : Esri World Imagery (`server.arcgisonline.com`), comme dans l'application, sans clé. Le
   navigateur demande les images de la zone affichée : Esri voit donc quelle zone est regardée, jamais les
@@ -118,4 +118,4 @@ lectures, mais la faille reste ouverte pour l'application mobile et l'API. Un te
 Tests serveur sur un conteneur Postgres **local** dédié (`appsurvey-web-rls`, `127.0.0.1:56322`), pas sur
 Supabase CLI (ports 54321-54324 déjà pris par un autre projet). `rls/db.ts` refuse tout hôte non local.
 Le jeu de données fictif est `apps/web/rls/seed_web_test.sql` (généré par `scripts/gen-seed.ts`).
-La production est à la migration 026 ; les 027 et 028 **n'y sont pas appliquées**.
+La production est à la migration 028 (2026-12-28).
