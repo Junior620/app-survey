@@ -163,6 +163,8 @@ export function Shell() {
   const demo = source.kind === 'demo';
   const campaign = campaigns.data?.find((c) => c.id === scope.campaignId);
   // Child protection does not use the site and campaign of the header: it stays open without them.
+  // Its cases stay open over several campaigns: a campaign chosen here must never hide them.
+  const ownFilters = /^\/(protection|identites-a-verifier)/.test(location.pathname);
   const scopeError = fieldOnly && !/^\/(planteurs|cartographie)/.test(location.pathname) ? null : (sites.error ?? campaigns.error);
 
   return (
@@ -236,7 +238,7 @@ export function Shell() {
               <img src={logo} alt="" />
               SCPB Survey
             </span>
-            {!limited && (
+            {!limited && !ownFilters && (
               <>
                 <div className="scope">
                   <label>

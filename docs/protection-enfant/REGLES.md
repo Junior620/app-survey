@@ -20,4 +20,4 @@ Le résultat a trois parties distinctes :
 - `prioriteProtection` : la plus haute urgence parmi les motifs, sans points ni moyenne ;
 - `completude` : COMPLET, PARTIEL, NON_EVALUABLE ou NON_EVALUE.
 
-Un entretien refusé ou arrêté donne NON_EVALUE. Une observation de danger grave garde quand même sa priorité IMMÉDIATE. Rien n'est confirmé, réfuté ni clôturé automatiquement : `qualificationHumaine` vaut `null` jusqu'à la décision motivée d'une personne habilitée dans le portail.
+Un entretien refusé ou arrêté donne NON_EVALUE. Une observation de danger grave garde quand même sa priorité IMMÉDIATE. Rien n'est confirmé, réfuté ni clôturé automatiquement : `qualificationHumaine` vaut `null` jusqu'à la décision motivée d'une personne habilitée dans le portail. La suite (plan, visites, résolution) : `REMEDIATION.md`.

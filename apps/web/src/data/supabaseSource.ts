@@ -5,6 +5,7 @@ import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf } from '../dom
 import type { DeviceRow } from '../domain/devices';
 import { parseParcelMap } from '../domain/parcels';
 import type { PlanterProgress } from '../domain/planters';
+import type { CaseAction, ProtectionCaseDetail } from '../domain/protection';
 import { parseMappingQualityReport, siteInputError, type AdminSite, type SiteDetail, type TrainingData } from '../domain/field';
 import { newUserInputError, passwordError, resolveLoginEmail, userInputError, type ActivityLine, type AdminUser, type CooperativeReport, type UserInput } from '../domain/admin';
 
@@ -23,11 +24,35 @@ function migrationOf(name: string): string {
   if (name === 'agent_assignment_save') return '025';
   if (name === 'web_parcel_map') return '027';
   if (name === 'web_field_scope' || name === 'web_planters') return '028';
-  if (name.startsWith('web_protection')) return '024';
+  if (['web_protection_me', 'web_protection_staff', 'web_protection_identity_resolve'].includes(name)) return '024';
+  if (name.startsWith('web_protection')) return '029';
   if (name.startsWith('web_device')) return '023';
   if (LOT_2.some((p) => name.startsWith(p))) return '022';
   if (LOT_1.some((p) => name.startsWith(p))) return '021';
   return '020';
+}
+
+/** The server function of each change on a case. */
+function saveCall(id: string, version: number, a: CaseAction): [string, Record<string, unknown>] {
+  const on = { p_id: id, p_version: version };
+  switch (a.type) {
+    case 'decide':
+      return ['web_protection_decide', { ...on, p_status: a.status, p_reason: a.reason, p_data: a.data ?? {} }];
+    case 'assign':
+      return ['web_protection_assign', { ...on, p_assignee: a.assigneeId, p_due: a.dueOn }];
+    case 'zone':
+      return ['web_protection_zone_set', { ...on, p_zone: a.zoneKey, p_other: a.other }];
+    case 'fact':
+      return ['web_protection_fact_save', { ...on, p_data: a.data }];
+    case 'details':
+      return ['web_protection_details_save', { ...on, p_data: a.data }];
+    case 'measure':
+      return ['web_protection_measure_save', { ...on, p_measure: a.id, p_data: a.data }];
+    case 'visit':
+      return ['web_protection_visit_save', { ...on, p_followup: a.id, p_data: a.data }];
+    case 'link':
+      return ['web_protection_link_resolve', { ...on, p_link: a.id, p_status: a.status, p_note: a.note }];
+  }
 }
 
 export function createSupabaseSource(url: string, anonKey: string): PortalDataSource {
@@ -196,12 +221,13 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       await rpc('web_formation_cancel', { p_id: id });
     },
     devices: () => rpc<DeviceRow[]>('web_devices'),
-    protectionQueue: (f) => rpc('web_protection_queue', { p_site: f.siteId, p_priority: f.priority, p_status: f.status, p_completude: f.completude }),
-    protectionCounters: (siteId) => rpc('web_protection_counters', { p_site: siteId }),
+    protectionBoard: (q) => rpc('web_protection_board', { p_ref: q.ref, p_from: q.from, p_to: q.to, p_filters: q.filters, p_view: q.view, p_page: q.page }),
+    protectionShare: (ref) => rpc('web_protection_share', { p_ref: ref }),
+    protectionZones: () => rpc('web_protection_zone_options'),
+    protectionServices: () => rpc('web_protection_services'),
+    protectionSaveService: (id, input) => rpc('web_protection_service_save', { p_id: id, p_data: input }),
     protectionCase: (id) => rpc('web_protection_case', { p_id: id }),
-    protectionQualify: (id, status, reason) => rpc('web_protection_qualify', { p_id: id, p_status: status, p_reason: reason }),
-    protectionAssign: (id, assigneeId, dueOn) => rpc('web_protection_assign', { p_id: id, p_assignee: assigneeId, p_due: dueOn }),
-    protectionAddFollowup: (id, i) => rpc('web_protection_followup_add', { p_id: id, p_kind: i.kind, p_planned: i.plannedOn, p_done: i.doneOn, p_note: i.note }),
+    protectionSave: (id, version, action) => rpc<ProtectionCaseDetail | null>(...saveCall(id, version, action)),
     protectionStaff: () => rpc('web_protection_staff'),
     protectionIdentities: () => rpc('web_protection_identities'),
     async protectionResolveIdentity(id, note) {

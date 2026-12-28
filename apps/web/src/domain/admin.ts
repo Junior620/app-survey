@@ -20,7 +20,8 @@ export const ROLE_LABELS: Record<string, string> = {
   RESPONSABLE_DURABILITE: 'Durabilité et traçabilité',
   REFERENT_PROTECTION: 'Référent protection',
   ADMIN: 'Administrateur',
-  AUDITEUR: 'Auditeur',
+  // The code stays AUDITEUR in the database; only the name on screen changed (28/12/2026).
+  AUDITEUR: 'Visiteur',
 };
 
 export const roleLabel = (role: string | null | undefined) => (role && ROLE_LABELS[role]) || 'Rôle non défini';

@@ -45,7 +45,7 @@ export const PROFILE_LABELS: Record<PortalProfile, string> = {
   durabilite: 'Durabilité et traçabilité',
   protection: 'Référent protection',
   agent: 'Agent terrain',
-  auditeur: 'Consultant / Auditeur',
+  auditeur: 'Visiteur',
 };
 
 export type ResponseStatus = 'submitted' | 'in_progress' | 'draft';

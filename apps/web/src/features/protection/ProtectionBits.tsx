@@ -5,6 +5,8 @@ import {
   PRIORITY_LABELS,
   RULE_TITLES,
   SOURCE_LABELS,
+  STATUS_LABELS,
+  type CaseStatus,
   type Priority,
   type Reason,
 } from '../../domain/protection';
@@ -21,6 +23,9 @@ export function PriorityChip({ priority }: { priority: Priority }) {
     </span>
   );
 }
+
+const STATUS_CLASS: Record<CaseStatus, string> = { A_QUALIFIER: 'wait', EN_VERIFICATION: 'wait', CONFIRME: 'danger', EN_REMEDIATION: 'info', EN_SUIVI: 'info', RESOLU: 'ok', NON_CONFIRME: '', CLOS: '' };
+export const StatusChip = ({ status }: { status: CaseStatus }) => <span className={`chip ${STATUS_CLASS[status]}`}>{STATUS_LABELS[status]}</span>;
 
 const period = (p: Reason['periode']) => {
   if (!p) return 'les 12 derniers mois';

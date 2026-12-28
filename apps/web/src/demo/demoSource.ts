@@ -114,8 +114,8 @@ export function createDemoSource(): PortalDataSource {
     if (siteId && !sites.some((s) => s.id === siteId && s.cooperativeId === p.cooperativeId)) throw new AccessDeniedError('Site inconnu.');
     return p;
   };
-  const protection = createProtectionDemo(DEMO_NOW.toISOString(), (id) => profiles.find((p) => p.id === id)?.fullName ?? null);
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? null;
+  const protection = createProtectionDemo(DEMO_NOW.toISOString(), (id) => profiles.find((p) => p.id === id)?.fullName ?? null, siteName);
   const profileOf = () => portalProfileOf(require().role)!;
   const requireAdmin = () => {
     const p = require();
@@ -544,36 +544,41 @@ export function createDemoSource(): PortalDataSource {
       devices.splice(i, 1);
       await delay(null);
     },
-    async protectionQueue(filters) {
-      return delay(protection.queue(requireProtection().cooperativeId, filters, siteName));
+    async protectionBoard(query) {
+      return delay(protection.board(requireProtection().cooperativeId, query));
     },
-    async protectionCounters(siteId) {
-      return delay(protection.counters(requireProtection().cooperativeId, siteId));
+    async protectionShare() {
+      requireProtection();
+      return delay(protection.share());
+    },
+    async protectionZones() {
+      requireProtection();
+      return delay(protection.zones());
+    },
+    async protectionServices() {
+      requireProtection();
+      return delay(protection.services());
+    },
+    async protectionSaveService(id, input) {
+      return delay(protection.saveService(id, input, requireProtection().id));
     },
     async protectionCase(id) {
-      return delay(protection.detail(requireProtection().cooperativeId, id, siteName));
+      return delay(protection.detail(requireProtection().cooperativeId, id));
     },
-    async protectionQualify(id, status, reason) {
+    async protectionSave(id, version, action) {
       const p = requireProtection();
-      return delay(protection.qualify(p.cooperativeId, id, status, reason, p.id, siteName));
-    },
-    async protectionAssign(id, assigneeId, dueOn) {
-      const p = requireProtection();
-      return delay(protection.assign(p.cooperativeId, id, assigneeId, dueOn, p.id, siteName));
-    },
-    async protectionAddFollowup(id, input) {
-      const p = requireProtection();
-      return delay(protection.addFollowup(p.cooperativeId, id, input, p.id, siteName));
+      return delay(protection.save(p.cooperativeId, id, version, action, p.id));
     },
     async protectionStaff() {
       const p = requireProtection();
       return delay(protection.staff(profiles.filter((x) => x.cooperativeId === p.cooperativeId).map((x) => ({ id: x.id, fullName: x.fullName, role: x.role }))));
     },
     async protectionIdentities() {
-      return delay(protection.identities(requireProtection().cooperativeId, siteName));
+      return delay(protection.identities(requireProtection().cooperativeId));
     },
     async protectionResolveIdentity(id, note) {
-      protection.resolveIdentity(requireProtection().cooperativeId, id, note);
+      const p = requireProtection();
+      protection.resolveIdentity(p.cooperativeId, id, note, p.id);
       await delay(null);
     },
   };

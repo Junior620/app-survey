@@ -17,6 +17,8 @@ import { DevicesPage } from '../features/admin/DevicesPage';
 import { ProtectionPage } from '../features/protection/ProtectionPage';
 import { ProtectionCasePage } from '../features/protection/ProtectionCasePage';
 import { ProtectionIdentitiesPage } from '../features/protection/ProtectionIdentitiesPage';
+import { ProtectionServicesPage } from '../features/protection/ProtectionServicesPage';
+import { ProtectionSharePage } from '../features/protection/ProtectionSharePage';
 import { mayAdminister, mayProtect, mayReadField } from '../security/sensitiveKeys';
 
 export function App() {
@@ -42,6 +44,8 @@ export function App() {
     <>
       <Route path="protection" element={<ProtectionPage />} />
       <Route path="identites-a-verifier" element={<ProtectionIdentitiesPage />} />
+      <Route path="protection/partage" element={<ProtectionSharePage />} />
+      <Route path="protection/services" element={<ProtectionServicesPage />} />
       <Route path="protection/:id" element={<ProtectionCasePage />} />
     </>
   );

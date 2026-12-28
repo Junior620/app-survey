@@ -25,7 +25,7 @@ const TABS: Array<{ value: RoleTab; label: string }> = [
   { value: 'tous', label: 'Tous' },
   { value: 'AGENT_TERRAIN', label: 'Agents terrain' },
   { value: 'RESPONSABLE_DURABILITE', label: 'Durabilité et traçabilité' },
-  { value: 'AUDITEUR', label: 'Auditeurs' },
+  { value: 'AUDITEUR', label: 'Visiteurs' },
   { value: 'ADMIN', label: 'Administrateurs' },
 ];
 

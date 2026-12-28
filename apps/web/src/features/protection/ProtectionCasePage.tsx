@@ -1,48 +1,91 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { AlertTriangle } from 'lucide-react';
 import { useAsync, usePortal } from '../../data/portal';
 import {
   COMPLETENESS_LABELS,
   effectiveEvaluation,
   eventLabel,
-  FOLLOWUP_LABELS,
+  FOLLOWUP_STATE_LABELS,
   HOUSEHOLD_SIGNAL_LABELS,
-  QUALIFY_CHOICES,
-  reasonError,
+  nextStep,
   RESULT_LABELS,
-  SEX_LABELS,
-  STATUS_LABELS,
+  sexLabel,
   unresolvedLabel,
-  type CaseStatus,
+  zoneText,
   type EvaluationEntry,
-  type FollowupKind,
   type ProtectionCaseDetail,
 } from '../../domain/protection';
-import { formatDate, formatDateTime } from '../../lib/format';
-import { PriorityChip, ReasonCard } from './ProtectionBits';
+import { formatDate, formatDateTime, formatDayKey } from '../../lib/format';
+import { Assign, Deadlines, Decision, DetailsPanel, Links, Questions, Visits, ZonePanel } from './CasePanels';
+import { CasePlan } from './CasePlan';
+import { PriorityChip, ReasonCard, StatusChip } from './ProtectionBits';
+import { useBackToList } from './ProtectionPage';
+import type { OnCase } from './useSave';
 
 /**
- * One child's case: « Pourquoi ce signal ? » (each reason with its fact, source, period, age at the
- * time, question and rule version), the unresolved checks, the human decision with its written
- * reason, who follows the case and until when, the follow-up visits, the history, and any
- * difference between the phone and the server replay. Opening this page is logged.
+ * One child's case: the next step, « Pourquoi ce signal ? » (each reason with its fact, source, period,
+ * age at the time, question and rule version), what is still unknown, the plan, the follow-up visits,
+ * the human decision with its written reason, the place of the facts, the deadlines and the history.
+ * Opening this page is logged.
  */
 export function ProtectionCasePage() {
   const { id = '' } = useParams();
+  // One state per case: a link to another case never shows the previous one.
+  return <CasePage key={id} id={id} />;
+}
+
+function CasePage({ id }: { id: string }) {
   const { source } = usePortal();
   const loaded = useAsync(() => source.protectionCase(id), [source, id]);
-  const [current, setCurrent] = useState<ProtectionCaseDetail | null>(null);
-  const c = current ?? loaded.data;
+  const [saved, setSaved] = useState<ProtectionCaseDetail | null | undefined>(undefined);
+  // The forms start again after each change: the confirmation lives here.
+  const [done, setDone] = useState<string | null>(null);
+  const back = useBackToList();
+  // Read once: the header rewrites the address (current campaign) before the case is loaded.
+  const { hash } = useLocation();
+  const [wantsPlan] = useState(hash === '#plan');
+  const c = saved === undefined ? loaded.data : saved;
+
+  const toPlan = () => {
+    const plan = document.getElementById('plan');
+    plan?.scrollIntoView({ block: 'start' });
+    plan?.focus({ preventScroll: true });
+  };
+  const opened = !!loaded.data;
+  useEffect(() => {
+    if (!opened) return;
+    if (wantsPlan) toPlan();
+    else window.scrollTo(0, 0);
+  }, [opened, wantsPlan]);
+  // Confirming a case opens the proposed measures at once.
+  const status = c?.status;
+  const justConfirmed = status === 'CONFIRME' && !!loaded.data && loaded.data.status !== 'CONFIRME';
+  useEffect(() => {
+    if (justConfirmed) toPlan();
+  }, [justConfirmed]);
+
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(null), 6000);
+    return () => clearTimeout(timer);
+  }, [done]);
 
   return (
     <div className="canvas">
       <div className="page">
         <p className="crumbs">
-          <Link to="/protection">Protection de l'enfant</Link>
+          <Link to={back}>Protection de l'enfant</Link>
           <span aria-hidden="true">›</span>
           <span>{c?.childRef ?? 'Dossier'}</span>
         </p>
-        {loaded.error ? (
+        {saved === null ? (
+          <div className="notice ok" role="status">
+            <span>
+              Votre signalement est enregistré. Le dossier est maintenant suivi par le circuit de protection spécialisée et vous ne pouvez plus l’ouvrir. <Link to={back}>Revenir à la liste</Link>
+            </span>
+          </div>
+        ) : loaded.error ? (
           <div className="notice error" role="alert">
             {loaded.error.message}
           </div>
@@ -51,16 +94,27 @@ export function ProtectionCasePage() {
             Chargement du dossier…
           </p>
         ) : (
-          <CaseBody c={c} onChange={setCurrent} />
+          <CaseBody
+            c={c}
+            onChange={(next, message) => {
+              setSaved(next);
+              setDone(message ?? null);
+            }}
+          />
         )}
+        <p className="toast" role="status">
+          {saved !== null && done}
+        </p>
       </div>
     </div>
   );
 }
 
-function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: ProtectionCaseDetail) => void }) {
+function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: OnCase }) {
   const latest = c.evaluations[0];
   const eff = latest ? effectiveEvaluation(latest) : null;
+  // The forms of the side start again from the saved case after each change.
+  const fresh = `${c.id}:${c.version}`;
   return (
     <>
       <div className="page-head">
@@ -69,37 +123,78 @@ function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: Prot
             {c.firstName ?? c.childRef} <span className="tag">{c.childRef}</span>
           </h1>
           <p className="sub">
-            {[c.sex ? SEX_LABELS[c.sex] : null, c.ageAtHouseholdVisit != null ? `${c.ageAtHouseholdVisit} ans à l'enquête ménage` : null, c.siteName].filter(Boolean).join(' · ')}
+            {[sexLabel(c.sex), c.ageAtHouseholdVisit != null ? `${c.ageAtHouseholdVisit} ans à l'enquête ménage` : null, c.siteName, c.secteurName].filter(Boolean).join(' · ')}
           </p>
+          {(c.planterName || c.planterCode) && <p className="sub">Ménage du planteur {[c.planterName, c.planterCode].filter(Boolean).join(', ')}</p>}
         </div>
-        <PriorityChip priority={c.priority} />
+        <div className="head-tools">
+          <StatusChip status={c.status} />
+          <PriorityChip priority={c.priority} />
+        </div>
       </div>
 
-      <dl className="facts">
+      {c.urgent && (
+        <div className="notice error" role="note">
+          <AlertTriangle className="icon" aria-hidden="true" />
+          <span>
+            <b>Danger signalé et pas encore maîtrisé.</b> Mettez l’enfant en sécurité et prévenez le référent protection sans attendre la confirmation du cas.
+          </span>
+        </div>
+      )}
+      {c.restricted && (
+        <div className="notice warning" role="note">
+          <span>
+            <b>Accès restreint.</b> Seuls le circuit de protection spécialisée et la personne en charge peuvent ouvrir ce dossier.
+          </span>
+        </div>
+      )}
+      {c.review && (
+        <div className="notice warning" role="note">
+          Une enquête inquiétante est arrivée après la dernière décision. Le statut n’a pas changé tout seul : relisez les faits et décidez.
+        </div>
+      )}
+      {c.followupState !== 'NORMAL' && (
+        <div className="notice warning" role="note">
+          <span>
+            <b>{FOLLOWUP_STATE_LABELS[c.followupState]}.</b> {c.followupStateNote} Le cas reste ouvert.
+          </span>
+        </div>
+      )}
+      <p className="next-step">
+        <b>Prochaine étape :</b> {nextStep(c)}
+      </p>
+
+      <dl className="facts case-facts">
         <div>
-          <dt>Statut</dt>
+          <dt>Dernière décision</dt>
           <dd>
-            {STATUS_LABELS[c.status]}
-            {c.qualifiedBy && (
-              <span className="dd-sub">
-                par {c.qualifiedBy}, {formatDate(c.qualifiedAt)}
-              </span>
-            )}
+            {c.qualifiedAt ? formatDate(c.qualifiedAt) : 'Aucune'}
+            {c.qualifiedBy && <span className="dd-sub">par {c.qualifiedBy}</span>}
+            {c.confirmedAt && <span className="dd-sub">confirmé le {formatDate(c.confirmedAt)}</span>}
+            {c.resolvedAt && <span className="dd-sub">résolu le {formatDate(c.resolvedAt)}</span>}
           </dd>
         </div>
         <div>
-          <dt>Résultat sur le travail</dt>
-          <dd>{eff ? RESULT_LABELS[eff.resultatTravail] : '—'}</dd>
+          <dt>Résultat de l’enquête</dt>
+          <dd>
+            {eff ? RESULT_LABELS[eff.resultatTravail] : '—'}
+            {eff && <span className="dd-sub">évaluation {COMPLETENESS_LABELS[eff.completude].toLowerCase()}</span>}
+          </dd>
         </div>
         <div>
-          <dt>Évaluation</dt>
-          <dd>{eff ? COMPLETENESS_LABELS[eff.completude] : '—'}</dd>
+          <dt>Zone des faits</dt>
+          <dd>{zoneText(c.zones[0] ?? { name: null })}</dd>
         </div>
         <div>
           <dt>Suivi par</dt>
           <dd>
             {c.assigneeName ?? 'Personne'}
-            {c.dueOn && <span className="dd-sub">échéance {formatDate(c.dueOn)}</span>}
+            {c.nextDue && (
+              <span className="dd-sub">
+                prochaine échéance {formatDayKey(c.nextDue)}
+                {c.late && ', visite en retard'}
+              </span>
+            )}
           </dd>
         </div>
       </dl>
@@ -107,6 +202,10 @@ function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: Prot
       <div className="case-cols">
         <div>
           {latest && eff && <WhyThisSignal entry={latest} />}
+          <Links c={c} onChange={onChange} />
+          <CasePlan c={c} onChange={onChange} />
+          <Questions c={c} onChange={onChange} />
+          <Visits c={c} onChange={onChange} />
           {c.householdSignals.length > 0 && (
             <section className="block">
               <h2 className="section-title">Contexte du ménage</h2>
@@ -135,7 +234,7 @@ function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: Prot
             <ol className="plain-list">
               {c.events.map((e, i) => (
                 <li key={i}>
-                  <span className="num">{formatDateTime(e.at)}</span> — {eventLabel(e)}
+                  <span className="num">{formatDateTime(e.at)}</span> : {eventLabel(e)}
                   {e.by ? ` (${e.by})` : ''}
                 </li>
               ))}
@@ -143,9 +242,11 @@ function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: Prot
           </section>
         </div>
         <div className="case-side">
-          <Decision c={c} onChange={onChange} />
-          <Assign c={c} onChange={onChange} />
-          <Followups c={c} onChange={onChange} />
+          <Decision key={`d${fresh}`} c={c} onChange={onChange} />
+          {c.may.support && <Assign key={`a${fresh}`} c={c} onChange={onChange} />}
+          <ZonePanel key={`z${fresh}`} c={c} onChange={onChange} />
+          <Deadlines c={c} />
+          <DetailsPanel key={`p${fresh}`} c={c} onChange={onChange} />
         </div>
       </div>
     </>
@@ -183,7 +284,7 @@ function WhyThisSignal({ entry }: { entry: EvaluationEntry }) {
         <p>Aucun motif de travail des enfants relevé par cette visite.</p>
       )}
       <div className="block">
-        <h3>Action proposée</h3>
+        <h3>Action proposée par l’évaluation</h3>
         <p>{eff.action}</p>
       </div>
       {eff.controlesNonResolus.length > 0 && (
@@ -216,204 +317,6 @@ function WhyThisSignal({ entry }: { entry: EvaluationEntry }) {
           </ul>
         </div>
       )}
-    </section>
-  );
-}
-
-function useSave(onChange: (d: ProtectionCaseDetail) => void) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  const run = async (action: () => Promise<ProtectionCaseDetail>, ok: string) => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      onChange(await action());
-      setMessage({ kind: 'ok', text: ok });
-      return true;
-    } catch (e) {
-      setMessage({ kind: 'error', text: (e as Error).message });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const note = message && (
-    <p className={message.kind === 'ok' ? 'form-ok' : 'form-error'} role={message.kind === 'ok' ? 'status' : 'alert'}>
-      {message.text}
-    </p>
-  );
-  return { busy, run, note };
-}
-
-function Decision({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: ProtectionCaseDetail) => void }) {
-  const { source } = usePortal();
-  const [status, setStatus] = useState<CaseStatus>(c.status === 'A_QUALIFIER' ? 'EN_VERIFICATION' : c.status);
-  const [reason, setReason] = useState('');
-  const [touched, setTouched] = useState(false);
-  const { busy, run, note } = useSave(onChange);
-  const ids = { status: useId(), reason: useId(), err: useId() };
-  const problem = reasonError(reason);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setTouched(true);
-    if (problem) return;
-    if (await run(() => source.protectionQualify(c.id, status, reason.trim()), 'Décision enregistrée.')) {
-      setReason('');
-      setTouched(false);
-    }
-  };
-  return (
-    <section className="panel form-panel" aria-labelledby="decision">
-      <form className="dialog-form" onSubmit={submit} noValidate>
-        <h2 id="decision" className="section-title">
-          Décision
-        </h2>
-        <p className="muted">Rien n'est confirmé ni clos automatiquement. Chaque décision est motivée et tracée.</p>
-        <div className="field">
-          <label htmlFor={ids.status}>Nouveau statut</label>
-          <select id={ids.status} value={status} onChange={(e) => setStatus(e.target.value as CaseStatus)}>
-            {QUALIFY_CHOICES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={ids.reason}>Motif de la décision</label>
-          <textarea
-            id={ids.reason}
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            onBlur={() => setTouched(true)}
-            aria-invalid={touched && !!problem}
-            aria-describedby={touched && problem ? ids.err : undefined}
-          />
-          {touched && problem && (
-            <p id={ids.err} className="form-error">
-              {problem}
-            </p>
-          )}
-        </div>
-        <button type="submit" className="button" disabled={busy}>
-          Enregistrer la décision
-        </button>
-        {note}
-      </form>
-    </section>
-  );
-}
-
-function Assign({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: ProtectionCaseDetail) => void }) {
-  const { source } = usePortal();
-  const staff = useAsync(() => source.protectionStaff(), [source]);
-  const [assignee, setAssignee] = useState(c.assigneeId ?? '');
-  const [due, setDue] = useState(c.dueOn ?? '');
-  const { busy, run, note } = useSave(onChange);
-  const ids = { who: useId(), due: useId() };
-  return (
-    <section className="panel form-panel" aria-labelledby="responsable">
-      <form
-        className="dialog-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(() => source.protectionAssign(c.id, assignee || null, due || null), 'Responsable et échéance enregistrés.');
-        }}
-      >
-        <h2 id="responsable" className="section-title">
-          Responsable et échéance
-        </h2>
-        <div className="field">
-          <label htmlFor={ids.who}>Suivi par</label>
-          <select id={ids.who} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-            <option value="">Personne</option>
-            {staff.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.fullName}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={ids.due}>Échéance</label>
-          <input id={ids.due} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-        </div>
-        <button type="submit" className="button ghost" disabled={busy}>
-          Enregistrer
-        </button>
-        {note}
-      </form>
-    </section>
-  );
-}
-
-function Followups({ c, onChange }: { c: ProtectionCaseDetail; onChange: (d: ProtectionCaseDetail) => void }) {
-  const { source } = usePortal();
-  const [kind, setKind] = useState<FollowupKind>('VISITE');
-  const [planned, setPlanned] = useState('');
-  const [done, setDone] = useState('');
-  const [text, setText] = useState('');
-  const { busy, run, note } = useSave(onChange);
-  const ids = { kind: useId(), planned: useId(), done: useId(), text: useId() };
-  return (
-    <section className="panel form-panel" aria-labelledby="suivi">
-      <h2 id="suivi" className="section-title">
-        Visites de suivi
-      </h2>
-      {c.followups.length === 0 ? (
-        <p className="muted">Aucun suivi enregistré.</p>
-      ) : (
-        <ul className="plain-list">
-          {c.followups.map((f) => (
-            <li key={f.id}>
-              <b>{FOLLOWUP_LABELS[f.kind]}</b> · {f.doneOn ? `fait le ${formatDate(f.doneOn)}` : `prévu le ${formatDate(f.plannedOn)}`}
-              {f.by ? ` · ${f.by}` : ''}
-              {f.note && <div className="sub">{f.note}</div>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="dialog-form" style={{ marginTop: 16 }}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (await run(() => source.protectionAddFollowup(c.id, { kind, plannedOn: planned || null, doneOn: done || null, note: text }), 'Suivi ajouté.')) {
-            setPlanned('');
-            setDone('');
-            setText('');
-          }
-        }}
-      >
-        <div className="field">
-          <label htmlFor={ids.kind}>Type</label>
-          <select id={ids.kind} value={kind} onChange={(e) => setKind(e.target.value as FollowupKind)}>
-            {(Object.keys(FOLLOWUP_LABELS) as FollowupKind[]).map((k) => (
-              <option key={k} value={k}>
-                {FOLLOWUP_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor={ids.planned}>Prévu le</label>
-            <input id={ids.planned} type="date" value={planned} onChange={(e) => setPlanned(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor={ids.done}>Fait le</label>
-            <input id={ids.done} type="date" value={done} onChange={(e) => setDone(e.target.value)} />
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor={ids.text}>Note (facultatif)</label>
-          <textarea id={ids.text} rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-        </div>
-        <button type="submit" className="button ghost" disabled={busy}>
-          Ajouter le suivi
-        </button>
-        {note}
-      </form>
     </section>
   );
 }

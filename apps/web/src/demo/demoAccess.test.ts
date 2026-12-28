@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AccessDeniedError } from '../data/dataSource';
 import { hasPortalAccess } from '../domain/types';
-import { NO_PROTECTION_FILTERS } from '../domain/protection';
+import { readBoardQuery } from '../domain/protection';
 import { portalProfileOf } from '../domain/types';
 import { mayAdminister, mayProtect, mayReadField, protectionOnly } from '../security/sensitiveKeys';
 import { loadFieldPlanterRows, loadPlanterRows } from '../data/planterRows';
@@ -49,10 +49,10 @@ describe('Accès au portail', () => {
     await assert.rejects(() => source.listUsers(), AccessDeniedError);
     await assert.rejects(() => source.mappingSettings(), AccessDeniedError);
     await assert.rejects(() => source.saveMappingSettings({}), AccessDeniedError);
-    const queue = await source.protectionQueue(NO_PROTECTION_FILTERS);
-    assert.ok(queue.length > 0);
-    assert.equal(queue[0]!.priority, 'IMMEDIATE', 'le plus urgent en premier');
-    assert.ok(!JSON.stringify(queue).includes('Awa'), 'pas de prénom dans la file');
+    const { items } = await source.protectionBoard(readBoardQuery(new URLSearchParams('vue=A_CONFIRMER')));
+    assert.ok(items.length > 0);
+    assert.equal(items[0]!.urgent, true, 'le plus urgent en premier');
+    assert.ok(!JSON.stringify(items).includes('Awa'), 'pas de prénom dans la liste');
   });
 
   it('Durabilité et traçabilité : mêmes planteurs et mêmes parcelles que l’administrateur, sans enquête à ouvrir', async () => {

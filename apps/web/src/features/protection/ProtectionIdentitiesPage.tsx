@@ -2,12 +2,14 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Dialog } from '../../components/Dialog';
 import { useAsync, usePortal } from '../../data/portal';
-import { IDENTITY_LABELS, type IdentityCheck } from '../../domain/protection';
+import { IDENTITY_LABELS, livesWithLabel, schoolingLabel, sexLabel, type IdentityCheck } from '../../domain/protection';
 import { formatDate } from '../../lib/format';
 
 /**
  * Children the engine could not tie to exactly one active member of the household roster. No
- * evaluation and no case exist for them (never a made-up child) until a person checks.
+ * evaluation and no case exist for them (never a made-up child) until a person checks. The row says
+ * who to look for: planter of the household, child, age, schooling. Unknown stays « — ».
+ * Opening this page is logged (migration 029).
  */
 export function ProtectionIdentitiesPage() {
   const { source } = usePortal();
@@ -54,12 +56,16 @@ export function ProtectionIdentitiesPage() {
         ) : (
           <section className="panel">
             <div className="table-wrap panel-table">
-              <table className="stack">
+              <table className="stack cases">
                 <caption className="sr-only">Vérifications d'identité</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Motif</th>
-                    <th scope="col">Site</th>
+                    <th scope="col">Parent (planteur)</th>
+                    <th scope="col">Enfant</th>
+                    <th scope="col">Âge</th>
+                    <th scope="col">Scolarité</th>
+                    <th scope="col">Site et secteur</th>
+                    <th scope="col">Ce qu'il faut vérifier</th>
                     <th scope="col">Enquête</th>
                     <th scope="col">Statut</th>
                     <th scope="col">
@@ -71,16 +77,36 @@ export function ProtectionIdentitiesPage() {
                   {list.data.map((i) => (
                     <tr key={i.id}>
                       <td>
+                        <b>{i.planterName ?? '—'}</b>
+                        {i.planterCode && <div className="sub num">{i.planterCode}</div>}
+                      </td>
+                      <td>
+                        <b>{i.childName ?? '—'}</b>
+                        <div className="sub">{[sexLabel(i.sex), livesWithLabel(i.livesWith)].filter(Boolean).join(' · ')}</div>
+                      </td>
+                      <td className="num">{i.age != null ? `${i.age} ans` : <Unknown what="Âge" />}</td>
+                      <td>{i.enrolled != null ? schoolingLabel(i) : <Unknown what="Scolarité" />}</td>
+                      <td>
+                        {i.siteName ?? '—'}
+                        {i.secteurName && <div className="sub">{i.secteurName}</div>}
+                      </td>
+                      <td className="wrap">
                         {IDENTITY_LABELS[i.motif] ?? i.motif}
+                        {i.status === 'A_VERIFIER' && i.evaluatedSince && <div className="sub">Enfant évalué depuis par une version corrigée de l'enquête : la vérification peut être résolue.</div>}
                         {i.resolution && <div className="sub">Résolu : {i.resolution}</div>}
                       </td>
-                      <td>{i.siteName ?? '—'}</td>
                       <td className="num">
-                        {formatDate(i.createdAt)}
-                        <div className="sub">révision {i.responseRevision}</div>
+                        {formatDate(i.visitDate ?? i.createdAt)}
+                        <div className="sub">{[i.agentName, `révision ${i.responseRevision}`].filter(Boolean).join(' · ')}</div>
                       </td>
                       <td>
                         <span className={`status ${i.status === 'A_VERIFIER' ? 'wait' : 'ok'}`}>{i.status === 'A_VERIFIER' ? 'À vérifier' : 'Résolue'}</span>
+                        {i.resolvedAt && (
+                          <div className="sub num">
+                            le {formatDate(i.resolvedAt)}
+                            {i.resolvedBy ? ` par ${i.resolvedBy}` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="actions">
                         {i.status === 'A_VERIFIER' && (
@@ -93,7 +119,7 @@ export function ProtectionIdentitiesPage() {
                   ))}
                   {list.data.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="empty">
+                      <td colSpan={9} className="empty">
                         Aucune identité à vérifier.
                       </td>
                     </tr>
@@ -101,12 +127,20 @@ export function ProtectionIdentitiesPage() {
                 </tbody>
               </table>
             </div>
+            {list.data.length > 0 && (
+              <div className="panel-foot">
+                <span className="muted">
+                  Le parent affiché est le planteur du ménage : il n'est pas toujours le père ou la mère. « — » : l'information n'a pas été demandée ou n'est pas arrivée. La consultation de cette page est
+                  notée dans le journal.
+                </span>
+              </div>
+            )}
           </section>
         )}
       </div>
       {resolving && (
         <Dialog
-          title="Marquer la vérification comme résolue"
+          title={resolving.childName ? `Identité vérifiée : ${resolving.childName}` : 'Marquer la vérification comme résolue'}
           description="Expliquez ce qui a été vérifié (par exemple : enfant ajouté à la liste du ménage, doublon retiré). L'enquête sera corrigée sur le téléphone si besoin."
           onClose={() => {
             setResolving(null);
@@ -141,5 +175,14 @@ export function ProtectionIdentitiesPage() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** « — », with the name of the missing information on a phone, where the column titles are hidden. */
+function Unknown({ what }: { what: string }) {
+  return (
+    <>
+      —<span className="only-sm"> {what.toLowerCase()} non renseigné{what === 'Scolarité' ? 'e' : ''}</span>
+    </>
   );
 }
