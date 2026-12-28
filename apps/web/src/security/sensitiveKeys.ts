@@ -97,11 +97,6 @@ export function mayExport(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite' || profile === 'auditeur';
 }
 
-/** Choosing the targeted planters of a campaign. */
-export function mayEditTargets(profile: PortalProfile): boolean {
-  return profile === 'admin';
-}
-
 /** Child protection area (migration 024): administrator and protection staff. */
 export function mayProtect(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite';
@@ -112,7 +107,7 @@ export function protectionOnly(profile: PortalProfile): boolean {
   return profile === 'durabilite';
 }
 
-/** Accounts, campaigns, activity log and reports (migration 021): administrator only. */
+/** Planters, accounts, campaigns, sites, activity log and reports: administrator only. */
 export function mayAdminister(profile: PortalProfile): boolean {
   return profile === 'admin';
 }

@@ -291,11 +291,56 @@ export const TRAININGS: FixtureTraining[] = [
   { id: 'fo-s-1', siteId: 'site-sud', theme: 'Gestion des déchets', status: 'submitted', siteCooperativeId: 'sc-sud-a', lieu: null, formateur: null, createdAt: '2026-11-20T08:00:00Z', sessions: 1, presentIds: ['pl-s-1'] },
 ];
 
+/**
+ * Mapped plots of the demonstration (web_parcel_map, migration 027): invented outlines, 14 plots like
+ * QUALITY_REPORT, one captured as a single point (N-0008) and one outline that crosses itself (N-0007).
+ * N-0009 and S-0003 have none.
+ */
+export type FixtureParcel = {
+  id: string; code: string; name: string; siteId: string; planterId: string; cooperativeId: string; kind: 'contour' | 'point'; valid: boolean;
+  measuredHa: number | null; capturedAt: string; geometry: { type: 'Point'; coordinates: [number, number] } | { type: 'Polygon'; coordinates: Array<Array<[number, number]>> };
+};
+export const PARCELS: FixtureParcel[] = (
+  [
+    ['pl-n-1', 1], ['pl-n-1', 2], ['pl-n-2', 1], ['pl-n-3', 1], ['pl-n-4', 1], ['pl-n-5', 1], ['pl-n-6', 1], ['pl-n-7', 1], ['pl-n-8', 1],
+    ['pl-s-1', 1], ['pl-s-1', 2], ['pl-s-1', 3], ['pl-s-2', 1], ['pl-s-2', 2],
+  ] as Array<[string, number]>
+).map(([planterId, n], i) => {
+  const planter = PLANTERS.find((p) => p.id === planterId)!;
+  const nord = planter.siteId === 'site-nord';
+  const lng = (nord ? 9.985 : 10.02) + (i % 4) * 0.0035;
+  const lat = (nord ? 5.02 : 4.985) + Math.floor(i / 4) * 0.003;
+  const size = 0.0008 + (i % 3) * 0.0003;
+  const round = (v: number) => Math.round(v * 1e6) / 1e6;
+  // Seven corners around the centre, at uneven distances: looks like a walked contour.
+  const corners = Array.from({ length: 7 }, (_, k): [number, number] => {
+    const angle = (k / 7) * 2 * Math.PI;
+    const radius = size * (0.75 + ((i * 7 + k * 5) % 6) / 12);
+    return [round(lng + radius * Math.cos(angle)), round(lat + radius * Math.sin(angle))];
+  });
+  const crossed = planterId === 'pl-n-7';
+  if (crossed) [corners[2], corners[4]] = [corners[4], corners[2]];
+  const point = planterId === 'pl-n-8';
+  return {
+    id: `par-${planterId.slice(3)}${n > 1 ? `-${n}` : ''}`,
+    code: `P-${planter.code}-${n}`,
+    name: `Parcelle ${n}`,
+    siteId: planter.siteId,
+    planterId,
+    cooperativeId: planter.cooperativeId,
+    kind: point ? 'point' : 'contour',
+    valid: !crossed,
+    measuredHa: point ? null : Math.round(size * size * 2.4 * 12_300 * 100 * 100) / 100,
+    capturedAt: `2026-12-${String(3 + i).padStart(2, '0')}T0${7 + (i % 3)}:2${i % 6}:00Z`,
+    geometry: point ? { type: 'Point', coordinates: [round(lng), round(lat)] } : { type: 'Polygon', coordinates: [[...corners, corners[0]]] },
+  };
+});
+
 /** Answer of mapping_quality_report for the demonstration (snake_case, as the server sends it). */
 export const QUALITY_REPORT = {
   generated_at: '2026-12-17T10:30:00Z',
   plots_mapped: 14,
-  polygons: 13,
+  polygons: 12,
   area_gap_pct: 30,
   invalid: [{ parcelle_id: 'par-n-7', code: 'P-N-0007-1', name: 'PLANTEURN Fictif 7', reason: 'Self-intersection[4.21 5.3]' }],
   overlaps: [{ a_id: 'par-n-1', a_code: 'P-N-0001-1', b_id: 'par-n-2', b_code: 'P-N-0002-1', overlap_ha: 0.12, overlap_pct: 6.5 }],

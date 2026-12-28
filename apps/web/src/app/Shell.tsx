@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { cached, useAsync, usePortal } from '../data/portal';
-import type { CampaignRef, Scope, SiteRef } from '../domain/types';
+import type { CampaignRef, PortalProfile, Scope, SiteRef } from '../domain/types';
 import { PROFILE_LABELS } from '../domain/types';
 import { formatDate, formatDateTime } from '../lib/format';
-import { mayAdminister, mayEditTargets, mayProtect, protectionOnly } from '../security/sensitiveKeys';
+import { mayAdminister, mayProtect, protectionOnly } from '../security/sensitiveKeys';
 import { readScope, scopeQuery } from './urlState';
-import { CalendarRange, FileBarChart, GraduationCap, History, Inbox, LayoutDashboard, LogOut, Map as MapIcon, MapPin, Menu as MenuIcon, ShieldCheck, Smartphone, Target, UserCheck, UserCog, Users } from 'lucide-react';
+import { CalendarRange, FileBarChart, GraduationCap, History, Inbox, LayoutDashboard, LogOut, Map as MapIcon, MapPin, Menu as MenuIcon, ShieldCheck, Smartphone, UserCheck, UserCog, Users } from 'lucide-react';
 import logo from '../assets/scpb-logo.png';
 
 type ScopeState = { scope: Scope; sites: SiteRef[]; campaigns: CampaignRef[]; /** Reloads sites and campaigns after an administration change. */ refresh: () => void };
@@ -19,7 +19,7 @@ export function useScope(): ScopeState {
 }
 
 /** Navigation: five groups at most; an entry exists only when its page exists for this profile. */
-function navGroups(profile: Parameters<typeof mayEditTargets>[0]) {
+function navGroups(profile: PortalProfile) {
   const protection = {
     title: 'Durabilité',
     links: [
@@ -33,13 +33,8 @@ function navGroups(profile: Parameters<typeof mayEditTargets>[0]) {
     {
       title: 'Enquêtes',
       links: [
-        { to: '/reponses', label: 'Réponses reçues', end: false, icon: Inbox },
-        ...(mayEditTargets(profile)
-          ? [
-              { to: '/planteurs', label: 'Planteurs', end: false, icon: Users },
-              { to: '/cibles', label: 'Cibles de campagne', end: false, icon: Target },
-            ]
-          : []),
+        { to: '/reponses', label: 'Enquêtes reçues', end: false, icon: Inbox },
+        ...(mayAdminister(profile) ? [{ to: '/planteurs', label: 'Planteurs', end: false, icon: Users }] : []),
       ],
     },
     ...(mayProtect(profile) ? [protection] : []),
@@ -258,10 +253,10 @@ export function Shell() {
                   {campaign && <span className="period">Du {formatDate(campaign.startsOn)} au {formatDate(campaign.endsOn)}</span>}
                   <span>
                     {freshness.data?.lastReceivedAt
-                      ? `Dernière donnée : ${formatDateTime(freshness.data.lastReceivedAt)}, heure de Douala`
+                      ? `Dernière réception : ${formatDateTime(freshness.data.lastReceivedAt)} (heure du Cameroun)`
                       : freshness.loading
                         ? 'Chargement…'
-                        : 'Aucune donnée reçue'}
+                        : 'Aucune enquête reçue'}
                   </span>
                 </p>
               </>

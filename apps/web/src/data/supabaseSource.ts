@@ -3,6 +3,7 @@ import { AccessDeniedError, type PortalDataSource } from './dataSource';
 import type { CampaignRef, DashboardData, ResponseFilters, ResponseRow, Scope, Session, SiteRef } from '../domain/types';
 import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf } from '../domain/types';
 import type { DeviceRow } from '../domain/devices';
+import { parseParcelMap } from '../domain/parcels';
 import { parseMappingQualityReport, siteInputError, type AdminSite, type SiteDetail, type TrainingData } from '../domain/field';
 import { newUserInputError, passwordError, resolveLoginEmail, userInputError, type ActivityLine, type AdminUser, type CooperativeReport, type UserInput } from '../domain/admin';
 
@@ -19,6 +20,7 @@ const LOT_1 = ['web_users', 'web_user_', 'web_campaign_', 'web_activity', 'web_r
 function migrationOf(name: string): string {
   if (name === 'mapping_quality_report') return '015';
   if (name === 'agent_assignment_save') return '025';
+  if (name === 'web_parcel_map') return '027';
   if (name.startsWith('web_protection')) return '024';
   if (name.startsWith('web_device')) return '023';
   if (LOT_2.some((p) => name.startsWith(p))) return '022';
@@ -120,11 +122,7 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       rpc('web_responses', { ...filterArgs(scope, filters), p_limit: pageSize, p_offset: page * pageSize }),
     responseDetail: (id) => rpc('web_response_detail', { p_id: id }),
     exportResponses: (scope, filters) => rpc<ResponseRow[]>('web_export_responses', filterArgs(scope, filters)),
-    remainingPlanters: (scope) => rpc('web_remaining_planters', { p_site: scope.siteId, p_campaign: scope.campaignId }),
     targetCandidates: (campaignId, siteId) => rpc('web_target_candidates', { p_campaign: campaignId, p_site: siteId }),
-    async setTargets(campaignId, siteId, planteurIds) {
-      await rpc<number>('web_set_targets', { p_campaign: campaignId, p_site: siteId, p_planteurs: planteurIds });
-    },
     listUsers: () => rpc<AdminUser[]>('web_users'),
     async createUser(input) {
       const problem = newUserInputError(input);
@@ -185,6 +183,7 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       await rpc('web_mapping_settings_save', { p_settings: settings });
     },
     mappingQualityReport: async () => parseMappingQualityReport(await rpc('mapping_quality_report')),
+    parcelMap: async (siteId, outlines) => parseParcelMap(await rpc('web_parcel_map', { p_site: siteId, p_outlines: outlines })),
     trainings: (siteId) => rpc<TrainingData>('web_trainings', { p_site: siteId }),
     async createTraining(siteId, theme, siteCooperativeId) {
       await rpc('web_formation_create', { p_site: siteId, p_theme: theme, p_site_coop: siteCooperativeId });

@@ -2,7 +2,7 @@ import { AccessDeniedError, type PortalDataSource } from '../data/dataSource';
 import { buildDashboard, scopeResponses } from '../domain/indicators';
 import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf, type ResponseFilters, type ResponseRow, type Scope, type Session, type SiteRef } from '../domain/types';
 import { maskPayload } from '../security/masking';
-import { mayEditTargets, mayExport, mayProtect, mayReadPlanterName, protectionOnly, sensitiveKeyList } from '../security/sensitiveKeys';
+import { mayAdminister, mayExport, mayProtect, mayReadPlanterName, protectionOnly, sensitiveKeyList } from '../security/sensitiveKeys';
 import { createProtectionDemo } from './protectionDemo';
 import { builtInSnapshots } from '../survey/versionRegistry';
 import {
@@ -24,6 +24,7 @@ import {
   PLANTERS,
   PROFILE_REGIONS,
   PROFILES,
+  PARCELS,
   QUALITY_REPORT,
   RESPONSES,
   SECTORS,
@@ -35,6 +36,7 @@ import {
   type FixtureProfile,
 } from './fixtures';
 import { parseMappingQualityReport, siteInputError, type AssignedAgent } from '../domain/field';
+import { parseParcelMap } from '../domain/parcels';
 
 /**
  * Demonstration source: fictional data in memory, same rules as the server functions
@@ -230,26 +232,8 @@ export function createDemoSource(): PortalDataSource {
       allowedScope(scope);
       return delay(scopeResponses(rows(), scope, filters, DEMO_NOW).sort((x, y) => y.receivedAt.localeCompare(x.receivedAt)));
     },
-    async remainingPlanters(scope) {
-      allowedScope(scope);
-      const sites = scope.siteId ? visibleSites().filter((s) => s.id === scope.siteId) : visibleSites();
-      const byId = targetsBySite(scope.campaignId);
-      const inScope = scopeResponses(rows(), scope, { status: 'finalisee', questionnaire: 'enquete-annuelle-exploitation', olderThanDays: null }, DEMO_NOW);
-      const covered = new Set(inScope.map((r) => r.targetId));
-      const showName = mayReadPlanterName(profileOf());
-      return delay(
-        sites.flatMap((site) =>
-          (byId.get(site.id) ?? [])
-            .filter((id) => !covered.has(id))
-            .map((id) => {
-              const p = PLANTERS.find((x) => x.id === id)!;
-              return { id, code: p.code, name: showName ? `${p.nom} ${p.prenoms}` : null, siteName: site.name };
-            })
-        )
-      );
-    },
     async targetCandidates(campaignId, siteId) {
-      if (!mayEditTargets(profileOf())) throw new AccessDeniedError();
+      if (!mayAdminister(profileOf())) throw new AccessDeniedError();
       allowedScope({ siteId, campaignId });
       const chosen = new Set(targets.filter((t) => t.campaignId === campaignId && t.siteId === siteId).map((t) => t.planteurId));
       return delay(
@@ -260,13 +244,6 @@ export function createDemoSource(): PortalDataSource {
           targeted: chosen.has(p.id),
         }))
       );
-    },
-    async setTargets(campaignId, siteId, planteurIds) {
-      if (!mayEditTargets(profileOf())) throw new AccessDeniedError();
-      allowedScope({ siteId, campaignId });
-      for (let i = targets.length - 1; i >= 0; i--) if (targets[i].campaignId === campaignId && targets[i].siteId === siteId) targets.splice(i, 1);
-      for (const planteurId of planteurIds) targets.push({ campaignId, siteId, planteurId, cooperativeId: require().cooperativeId });
-      await delay(null);
     },
     async listUsers() {
       const admin = requireAdmin();
@@ -465,6 +442,25 @@ export function createDemoSource(): PortalDataSource {
     async mappingQualityReport() {
       requireAdmin();
       return delay(parseMappingQualityReport(QUALITY_REPORT));
+    },
+    async parcelMap(siteId, outlines) {
+      const admin = requireAdmin();
+      if (siteId) adminSite(siteId, true);
+      const plots = PARCELS.filter((p) => p.cooperativeId === admin.cooperativeId && (!siteId || p.siteId === siteId));
+      return delay(
+        parseParcelMap(
+          plots.map((p) => {
+            const planter = PLANTERS.find((x) => x.id === p.planterId);
+            return {
+              ...p,
+              siteName: siteName(p.siteId) ?? '',
+              planterCode: planter?.code,
+              planterName: planter ? `${planter.nom} ${planter.prenoms}` : null,
+              geometry: outlines ? p.geometry : null,
+            };
+          })
+        )
+      );
     },
     async trainings(siteId) {
       adminSite(siteId, true);

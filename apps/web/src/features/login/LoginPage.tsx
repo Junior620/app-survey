@@ -44,7 +44,7 @@ export function LoginPage() {
             <img src={logo} alt="" />
           </span>
           <h1>SCPB Survey</h1>
-          <p>Suivi des enquêtes de terrain auprès des planteurs de cacao : couverture des campagnes, réponses reçues, cibles par site.</p>
+          <p>Suivi des enquêtes de terrain auprès des planteurs de cacao : avancement des campagnes, enquêtes reçues, parcelles cartographiées.</p>
         </div>
         <small>Portail réservé aux administrateurs et à l’équipe de protection de l’enfant</small>
       </aside>

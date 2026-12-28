@@ -127,8 +127,6 @@ export type DashboardData = {
   lastReceivedAt: string | null;
 };
 
-export type RemainingPlanter = { id: string; code: string; name: string | null; siteName: string };
-
 export type ResponsePage = { rows: ResponseRow[]; total: number };
 
 export type ResponseDetail = {

@@ -1,34 +1,75 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import { RotateCw } from 'lucide-react';
-import { useAsync, usePortal } from '../../data/portal';
+import { useEffect, useId, useState, type ComponentType, type FormEvent } from 'react';
+import { CalendarClock, MapPinned, RotateCw, Ruler, Users } from 'lucide-react';
+import { useScope } from '../../app/Shell';
+import { useAsync, usePortal, type AsyncState } from '../../data/portal';
 import {
   DEFAULT_MAPPING_SETTINGS,
   invalidReasonLabel,
   MAPPING_FIELDS,
   mappingSettingsError,
   resolveMappingSettings,
+  type MappingQualityReport,
   type MappingSettings,
 } from '../../domain/field';
-import { formatDateTime, formatNumber } from '../../lib/format';
+import { summarizeParcels } from '../../domain/parcels';
+import { formatDate, formatDateTime, formatNumber, formatTime } from '../../lib/format';
+import { ParcelPanel } from './ParcelPanel';
 
 const ha = (v: number) => `${formatNumber(v, 2)} ha`;
 
 /**
- * GPS mapping, as on the phone (« Réglages de cartographie », « Contrôles cartographie »):
- * the capture settings of the cooperative, and the server checks of the plot contours.
+ * GPS mapping: how many plots are mapped and where they are (satellite map, site of the header),
+ * then, as on the phone, the server checks of the contours and the capture settings, which
+ * concern the whole cooperative.
  */
 export function MappingPage() {
+  const { source } = usePortal();
+  const { scope, sites } = useScope();
+  const parcels = useAsync(() => source.parcelMap(scope.siteId, true), [source, scope.siteId]);
+  const report = useAsync(() => source.mappingQualityReport(), [source]);
+
+  const summary = parcels.data ? summarizeParcels(parcels.data) : null;
+  // Without the map function, the checks still give the number of plots, for the whole cooperative.
+  const wholeCooperative = !scope.siteId || sites.length === 1;
+  const mapped = summary?.mapped ?? (parcels.error && wholeCooperative ? report.data?.plotsMapped : undefined);
+  const siteLabel = scope.siteId ? (sites.find((s) => s.id === scope.siteId)?.name ?? '') : 'Tous vos sites';
+
+  const cards: Array<{ label: string; value: string; hint: string; icon: ComponentType<{ className?: string }> }> = [
+    { label: 'Cartographies effectuées', value: mapped == null ? '—' : formatNumber(mapped), hint: 'parcelles, au dernier relevé', icon: MapPinned },
+    { label: 'Surface mesurée', value: summary ? ha(summary.measuredHa) : '—', hint: 'total des contours valides', icon: Ruler },
+    { label: 'Planteurs cartographiés', value: summary ? formatNumber(summary.planters) : '—', hint: 'avec au moins une parcelle', icon: Users },
+    {
+      label: 'Dernière cartographie',
+      value: summary?.lastCapturedAt ? formatDate(summary.lastCapturedAt) : '—',
+      hint: summary?.lastCapturedAt ? `à ${formatTime(summary.lastCapturedAt)}, heure du Cameroun` : 'date et heure du relevé',
+      icon: CalendarClock,
+    },
+  ];
+
   return (
     <div className="canvas">
       <div className="page">
         <div className="page-head">
           <div>
             <h1>Cartographie GPS</h1>
-            <p className="sub">Les règles de capture des parcelles sur les téléphones, et les contrôles des contours reçus.</p>
+            <p className="sub">Les parcelles relevées par les agents, les contrôles des contours et les règles de capture des téléphones.</p>
           </div>
         </div>
+        <ul className="kpis static" aria-label={`Cartographie, ${siteLabel}`}>
+          {cards.map((c) => (
+            <li key={c.label} className="kpi">
+              <span className="kpi-icon">
+                <c.icon className="icon" aria-hidden="true" />
+              </span>
+              <span className="kpi-label">{c.label}</span>
+              <span className="kpi-value">{c.value}</span>
+              <span className="kpi-hint">{c.hint}</span>
+            </li>
+          ))}
+        </ul>
+        <ParcelPanel parcels={parcels} siteLabel={siteLabel} many={!scope.siteId && sites.length > 1} />
         <div className="admin-cols wide-side">
-          <QualityPanel />
+          <QualityPanel report={report} />
           <SettingsPanel />
         </div>
       </div>
@@ -147,7 +188,8 @@ function SettingsPanel() {
               type="button"
               className="button ghost"
               onClick={() => {
-                setForm({ ...DEFAULT_MAPPING_SETTINGS });
+                // The declared-area threshold is not on this form: the phones keep the one they have.
+                setForm({ ...DEFAULT_MAPPING_SETTINGS, areaGapPct: form.areaGapPct });
                 setMessage({
                   kind: 'ok',
                   text: 'Valeurs par défaut remises dans le formulaire : enregistrez pour les appliquer.',
@@ -166,9 +208,7 @@ function SettingsPanel() {
   );
 }
 
-function QualityPanel() {
-  const { source } = usePortal();
-  const report = useAsync(() => source.mappingQualityReport(), [source]);
+function QualityPanel({ report }: { report: AsyncState<MappingQualityReport> }) {
   const r = report.data;
 
   return (
@@ -203,10 +243,6 @@ function QualityPanel() {
               <b>{formatNumber(r.overlaps.length)}</b> chevauchement
               {r.overlaps.length > 1 ? 's' : ''}
             </li>
-            <li className={r.areaGaps.length ? 'bad' : 'good'}>
-              <b>{formatNumber(r.areaGaps.length)}</b> écart
-              {r.areaGaps.length > 1 ? 's' : ''} de surface au-delà de {formatNumber(r.areaGapPct)} %
-            </li>
           </ul>
 
           <QualityTable
@@ -225,19 +261,6 @@ function QualityPanel() {
               x.bCode ?? x.bId,
               ha(x.overlapHa),
               x.overlapPct == null ? '—' : `${formatNumber(x.overlapPct, 1)} %`,
-            ])}
-          />
-          <QualityTable
-            title="Surface mesurée et surface déclarée"
-            empty="Aucun écart important."
-            head={['Parcelle', 'Planteur', 'Déclarée', 'Mesurée', 'Écart']}
-            numeric={[2, 3, 4]}
-            rows={r.areaGaps.map((x) => [
-              x.code ?? x.parcelleId,
-              x.name ?? '—',
-              ha(x.declaredHa),
-              ha(x.measuredHa),
-              `${x.gapPct > 0 ? '+' : ''}${formatNumber(x.gapPct, 1)} %`,
             ])}
           />
         </>

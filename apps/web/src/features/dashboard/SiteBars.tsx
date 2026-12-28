@@ -1,33 +1,29 @@
 import { Link } from 'react-router-dom';
-import { listQuery } from '../../app/urlState';
-import { ANNUAL_TEMPLATE_KEY } from '../../domain/indicators';
-import type { Scope, SiteBar } from '../../domain/types';
-import { formatPercent } from '../../lib/format';
+import { plantersQuery } from '../../app/urlState';
+import type { SiteProgress } from '../../domain/planters';
+import type { Scope } from '../../domain/types';
+import { formatNumber, formatPercent } from '../../lib/format';
 
-/** One measure (coverage), one hue: 12 px bars with a rounded end, value at the right, each row opens the site's list. */
-export function SiteBars({ bars, scope }: { bars: SiteBar[]; scope: Scope }) {
-  if (bars.length === 0) return <p className="muted">Aucun site.</p>;
+/** One measure (planters with their annual survey), one hue: 12 px bars, value at the right, each row opens the site's planters. */
+export function SiteBars({ bars, scope }: { bars: SiteProgress[]; scope: Scope }) {
   return (
     <ul className="bars">
-      {bars.map((bar) => {
-        const rate = bar.targetCount ? (bar.covered ?? 0) / bar.targetCount : null;
-        return (
-          <li key={bar.siteId}>
-            <Link className="bar-row" to={`/reponses${listQuery({ ...scope, siteId: bar.siteId }, { questionnaire: ANNUAL_TEMPLATE_KEY, status: 'finalisee' })}`}>
-              <span className="name">{bar.siteName}</span>
-              {rate == null ? <span className="val na">Cible non renseignée</span> : <span className="val">{formatPercent(rate)}</span>}
-              <span className="bar-track" aria-hidden="true">
-                {rate != null && <span className="bar-fill" style={{ width: `${Math.max(rate * 100, rate > 0 ? 2 : 0)}%` }} />}
-              </span>
+      {bars.map((bar) => (
+        <li key={bar.siteId}>
+          <Link className="bar-row" to={`/planteurs${plantersQuery({ ...scope, siteId: bar.siteId })}`}>
+            <span className="name">{bar.siteName}</span>
+            {bar.rate == null ? <span className="val na">Aucun planteur</span> : <span className="val">{formatPercent(bar.rate)}</span>}
+            <span className="bar-track" aria-hidden="true">
+              {bar.rate != null && <span className="bar-fill" style={{ width: `${Math.max(bar.rate * 100, bar.rate > 0 ? 2 : 0)}%` }} />}
+            </span>
+            {bar.rate != null && (
               <span className="sub">
-                {rate == null
-                  ? `${bar.finalized} enquête${bar.finalized > 1 ? 's' : ''} finalisée${bar.finalized > 1 ? 's' : ''}`
-                  : `${bar.covered} planteurs sur ${bar.targetCount} · ${bar.finalized} enquête${bar.finalized > 1 ? 's' : ''} finalisée${bar.finalized > 1 ? 's' : ''}`}
+                {formatNumber(bar.finalized)} {bar.finalized > 1 ? 'planteurs' : 'planteur'} sur {formatNumber(bar.total)}
               </span>
-            </Link>
-          </li>
-        );
-      })}
+            )}
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 }

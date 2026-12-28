@@ -27,7 +27,8 @@
 | Réponses | lister | ✔ | ✘ |
 | Réponse | ouvrir le détail | ✔ journalisé | ✘ |
 | Réponses | exporter CSV | ✔ journalisé | ✘ |
-| Cible de campagne | lire / remplacer | ✔ journalisé | ✘ |
+| Cible de campagne | lire / remplacer | fonctions gardées, plus appelées par le portail | ✘ |
+| Parcelles (carte) | lire | ✔ ses sites | ✘ |
 | Journal `web_access_log` | lire | ✔ | ✘ (0 ligne) |
 | Journal `web_access_log` | écrire / modifier / supprimer | ✘ (seules les fonctions écrivent) | ✘ |
 | Autre coopérative | quoi que ce soit | ✘ | ✘ |
@@ -70,6 +71,20 @@ En service en production depuis le 2026-12-27. Ordre suivi, à reprendre pour un
 `protection-replay`, puis enregistrement de l'adresse. Les commandes de mise en service, de suivi et d'arrêt sont
 en tête de la migration.
 
+## Carte des parcelles (migration 027)
+
+`web_parcel_map(site, contours)` est en **lecture seule** et réservée à l'administrateur : dernier relevé de
+chaque parcelle active de ses sites, avec le planteur, la surface mesurée et le contour. Elle ne modifie aucune
+table et les téléphones ne l'appellent pas. **Pas encore appliquée en production** : d'ici là, la page
+Cartographie GPS affiche un message à la place de la carte et le reste du portail fonctionne.
+
+- **Fond satellite** : Esri World Imagery (`server.arcgisonline.com`), comme dans l'application, sans clé. Le
+  navigateur demande les images de la zone affichée : Esri voit donc quelle zone est regardée, jamais les
+  contours ni les noms. L'attribution affichée sur la carte est obligatoire.
+- **Changer de fournisseur** (service avec clé), dans `apps/web/.env.local` : `VITE_MAP_SATELLITE_TILES`
+  (adresse des images, avec `{z}`, `{x}`, `{y}`) et `VITE_MAP_SATELLITE_ATTRIBUTION`. Une clé de carte est
+  visible dans le navigateur : la limiter au domaine du portail chez le fournisseur.
+
 ## Écart existant hors portail (P0)
 
 Depuis la migration 019, **tout compte de la coopérative peut lire directement** `planteurs` (téléphone, CNI),
@@ -82,4 +97,4 @@ lectures, mais la faille reste ouverte pour l'application mobile et l'API. Un te
 Tests serveur sur un conteneur Postgres **local** dédié (`appsurvey-web-rls`, `127.0.0.1:56322`), pas sur
 Supabase CLI (ports 54321-54324 déjà pris par un autre projet). `rls/db.ts` refuse tout hôte non local.
 Le jeu de données fictif est `apps/web/rls/seed_web_test.sql` (généré par `scripts/gen-seed.ts`).
-La migration 020 **n'est pas appliquée en production**.
+La production est à la migration 026 ; la 027 **n'y est pas appliquée**.
