@@ -49,7 +49,9 @@ export function createDemoSource(): PortalDataSource {
   const targets = TARGETS.map((t) => ({ ...t }));
   // Mutable copies: the administration pages change them (lost on reload, like the session).
   type DemoProfile = FixtureProfile & { region: string | null; createdAt: string };
-  const profiles: DemoProfile[] = PROFILES.map((p) => ({ ...p, sites: [...p.sites], region: PROFILE_REGIONS[p.id] ?? null, createdAt: '2026-09-15T08:00:00Z' }));
+  // Only here: the test database (seed built from PROFILES) creates its reader in its own test.
+  const reader: FixtureProfile = { id: '00000000-0000-4000-8000-0000000000c1', email: 'utilisateur@demo.test', fullName: 'Utilisateur Démo', role: 'UTILISATEUR', cooperativeId: PROFILES[0]!.cooperativeId, sites: [] };
+  const profiles: DemoProfile[] = [...PROFILES, reader].map((p) => ({ ...p, sites: [...p.sites], region: PROFILE_REGIONS[p.id] ?? null, createdAt: '2026-09-15T08:00:00Z' }));
   const campaigns = CAMPAIGNS.map((c) => ({ ...c }));
   const sites = SITES.map((x) => ({ ...x, locality: SITE_LOCALITIES[x.id] ?? '', status: 'active' as 'active' | 'archived' }));
   const devices = DEVICES.map((d) => ({ ...d }));

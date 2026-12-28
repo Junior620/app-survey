@@ -9,10 +9,10 @@ import { doualaDay } from '../lib/format';
 
 // --- Accounts -----------------------------------------------------------------------------
 
-export type ManagedRole = 'AGENT_TERRAIN' | 'RESPONSABLE_SITE' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'ADMIN';
+export type ManagedRole = 'AGENT_TERRAIN' | 'RESPONSABLE_SITE' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'UTILISATEUR' | 'ADMIN';
 
-/** Roles an administrator gives from the app (same list as the mobile ADMIN_MANAGED_ROLES). */
-export const ASSIGNABLE_ROLES: ManagedRole[] = ['AGENT_TERRAIN', 'RESPONSABLE_DURABILITE', 'AUDITEUR', 'ADMIN'];
+/** Roles an administrator gives: the mobile list (ADMIN_MANAGED_ROLES) plus UTILISATEUR, for the portal only. */
+export const ASSIGNABLE_ROLES: ManagedRole[] = ['AGENT_TERRAIN', 'RESPONSABLE_DURABILITE', 'AUDITEUR', 'UTILISATEUR', 'ADMIN'];
 
 export const ROLE_LABELS: Record<string, string> = {
   AGENT_TERRAIN: 'Agent terrain',
@@ -22,6 +22,7 @@ export const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Administrateur',
   // The code stays AUDITEUR in the database; only the name on screen changed (28/12/2026).
   AUDITEUR: 'Visiteur',
+  UTILISATEUR: 'Utilisateur',
 };
 
 export const roleLabel = (role: string | null | undefined) => (role && ROLE_LABELS[role]) || 'Rôle non défini';

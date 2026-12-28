@@ -20,11 +20,12 @@ import { countByAccount } from '../../domain/devices';
 import type { SiteRef } from '../../domain/types';
 import { formatNumber } from '../../lib/format';
 
-type RoleTab = 'tous' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'ADMIN';
+type RoleTab = 'tous' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'UTILISATEUR' | 'ADMIN';
 const TABS: Array<{ value: RoleTab; label: string }> = [
   { value: 'tous', label: 'Tous' },
   { value: 'AGENT_TERRAIN', label: 'Agents terrain' },
   { value: 'RESPONSABLE_DURABILITE', label: 'Durabilité et traçabilité' },
+  { value: 'UTILISATEUR', label: 'Utilisateurs' },
   { value: 'AUDITEUR', label: 'Visiteurs' },
   { value: 'ADMIN', label: 'Administrateurs' },
 ];
@@ -410,6 +411,8 @@ function UserDialog({
             </select>
             {isSelf && <small className="help">Vous ne pouvez pas changer votre propre rôle.</small>}
             {role === 'RESPONSABLE_DURABILITE' && <small className="help">Sur le portail : la protection de l’enfant, et la lecture des planteurs et des parcelles.</small>}
+            {role === 'UTILISATEUR' && <small className="help">Portail seulement, en lecture : accueil, planteurs et parcelles. Aucun enfant, aucune enquête, aucun compte, aucun téléchargement. Ne marche pas sur le téléphone.</small>}
+            {role === 'AUDITEUR' && <small className="help">Application mobile seulement : ce rôle n’ouvre pas le portail.</small>}
           </div>
           <div className="field">
             <label htmlFor={ids.region}>Région (facultatif)</label>

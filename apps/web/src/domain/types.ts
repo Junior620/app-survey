@@ -5,22 +5,24 @@ export type ServerRole =
   | 'REFERENT_PROTECTION'
   | 'AGENT_TERRAIN'
   | 'RESPONSABLE_SITE'
-  | 'AUDITEUR';
+  | 'AUDITEUR'
+  | 'UTILISATEUR';
 
 /**
  * The web portal: the administrator sees everything; « Durabilité et traçabilité »
  * (RESPONSABLE_DURABILITE) sees child protection (migration 024) and reads the planters and the
  * plots (migration 028); the Référent protection sees child protection only.
+ * « Utilisateur » (UTILISATEUR, migration 031) reads the home figures, the planters and the plots.
  * Every other role is refused (server and client).
  */
-export const PORTAL_ROLES: readonly ServerRole[] = ['ADMIN', 'RESPONSABLE_DURABILITE', 'REFERENT_PROTECTION'];
-export const PORTAL_REFUSED_MESSAGE = 'Le portail web est réservé aux administrateurs, au profil Durabilité et traçabilité et à l’équipe de protection de l’enfant.';
+export const PORTAL_ROLES: readonly ServerRole[] = ['ADMIN', 'RESPONSABLE_DURABILITE', 'REFERENT_PROTECTION', 'UTILISATEUR'];
+export const PORTAL_REFUSED_MESSAGE = 'Le portail web est réservé aux administrateurs, au profil Durabilité et traçabilité, à l’équipe de protection de l’enfant et aux utilisateurs en lecture seule.';
 
 export function hasPortalAccess(role: string | null | undefined): boolean {
   return (PORTAL_ROLES as readonly string[]).includes(role ?? '');
 }
 
-export type PortalProfile = 'admin' | 'durabilite' | 'protection' | 'agent' | 'auditeur';
+export type PortalProfile = 'admin' | 'durabilite' | 'protection' | 'utilisateur' | 'agent' | 'auditeur';
 
 export function portalProfileOf(role: string | null | undefined): PortalProfile | null {
   switch (role) {
@@ -33,6 +35,8 @@ export function portalProfileOf(role: string | null | undefined): PortalProfile 
     case 'AGENT_TERRAIN':
     case 'RESPONSABLE_SITE':
       return 'agent';
+    case 'UTILISATEUR':
+      return 'utilisateur';
     case 'AUDITEUR':
       return 'auditeur';
     default:
@@ -44,6 +48,7 @@ export const PROFILE_LABELS: Record<PortalProfile, string> = {
   admin: 'Administrateur',
   durabilite: 'Durabilité et traçabilité',
   protection: 'Référent protection',
+  utilisateur: 'Utilisateur',
   agent: 'Agent terrain',
   auditeur: 'Visiteur',
 };

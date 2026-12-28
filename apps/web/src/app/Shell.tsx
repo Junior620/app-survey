@@ -30,8 +30,10 @@ function navGroups(profile: PortalProfile) {
   const planters = { to: '/planteurs', label: 'Planteurs', end: false, icon: Users };
   const mapping = { to: '/cartographie', label: 'Cartographie GPS', end: false, icon: MapIcon };
   if (mayProtect(profile) && !mayAdminister(profile)) return [protection, ...(mayReadField(profile) ? [{ title: 'Terrain', links: [planters, mapping] }] : [])];
+  const home = { title: 'Pilotage', links: [{ to: '/', label: 'Accueil', end: true, icon: LayoutDashboard }] };
+  if (mayReadField(profile) && !mayAdminister(profile)) return [home, { title: 'Terrain', links: [planters, mapping] }];
   return [
-    { title: 'Pilotage', links: [{ to: '/', label: 'Accueil', end: true, icon: LayoutDashboard }] },
+    home,
     {
       title: 'Enquêtes',
       links: [
@@ -76,7 +78,7 @@ export function Shell() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   // Server rule: the Référent protection reads neither sites nor campaigns; Durabilité et
-  // traçabilité reads them for the planters and the plots, but not the dashboard.
+  // traçabilité and Utilisateur read them for the planters and the plots, but not the dashboard.
   const limited = !!session && protectionOnly(session.profile);
   const fieldOnly = !!session && mayReadField(session.profile) && !mayAdminister(session.profile);
   const fieldScope = () => cached('field-scope', () => source.fieldScope());
@@ -165,7 +167,7 @@ export function Shell() {
   // Child protection does not use the site and campaign of the header: it stays open without them.
   // Its cases stay open over several campaigns: a campaign chosen here must never hide them.
   const ownFilters = /^\/(protection|identites-a-verifier)/.test(location.pathname);
-  const scopeError = fieldOnly && !/^\/(planteurs|cartographie)/.test(location.pathname) ? null : (sites.error ?? campaigns.error);
+  const scopeError = ownFilters && fieldOnly ? null : (sites.error ?? campaigns.error);
 
   return (
     <ScopeContext.Provider value={value}>

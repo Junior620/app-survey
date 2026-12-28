@@ -8,6 +8,7 @@ const DEMO_ACCOUNTS: ReadonlyArray<readonly [string, string]> = import.meta.env.
   ? [
       ['admin@demo.test', 'Administrateur (fictif)'],
       ['durabilite@demo.test', 'Durabilité et traçabilité (fictif)'],
+      ['utilisateur@demo.test', 'Utilisateur (fictif)'],
     ]
   : [];
 
@@ -46,7 +47,7 @@ export function LoginPage() {
           <h1>SCPB Survey</h1>
           <p>Suivi des enquêtes de terrain auprès des planteurs de cacao : avancement des campagnes, enquêtes reçues, parcelles cartographiées.</p>
         </div>
-        <small>Portail réservé aux administrateurs, au profil Durabilité et traçabilité et à l’équipe de protection de l’enfant</small>
+        <small>Portail réservé aux administrateurs, au profil Durabilité et traçabilité, à l’équipe de protection de l’enfant et aux utilisateurs en lecture seule</small>
       </aside>
       <main className="login-main">
         <div className="login-form">

@@ -91,6 +91,23 @@ En service en production depuis le 2026-12-28 (elle demande la 027 avant). Sur u
 ouvre la protection de l'enfant, et les pages Planteurs et Cartographie GPS lui affichent un message. Pour
 revenir en arrière : supprimer `web_planters` et `web_field_scope`, puis relancer la 027.
 
+## Rôle « Utilisateur », lecture seule (migration 031, PAS en production)
+
+`UTILISATEUR` lit, pour sa coopérative : `web_reader_me()`, `web_field_scope()`, `web_planters()` et `web_parcel_map()`.
+Il voit donc le nom et le code des planteurs, l'agent et la carte ; **jamais** un enfant, une enquête, un téléphone, une CNI ou un compte.
+
+- **Tables fermées** : les anciennes règles ne bloquent que `AUDITEUR` par son nom, donc un nouveau rôle aurait pu lire presque tout
+  et écrire. Une règle restrictive `portal_reader_closed` ferme toutes les tables et les fichiers à ce rôle.
+- **Nouvelle table** : si un compte connecté peut y accéder, sa migration doit appeler
+  `select public.close_to_portal_reader('public.ma_table');`. Un test échoue si on l'oublie.
+- **Nouveau rôle** : même précaution, ne jamais compter sur les anciennes règles.
+- **Création du compte** : la fonction `admin-users` (non modifiée) ne connaît pas ce rôle. Le portail lui envoie `AUDITEUR`, qu'elle
+  vérifie sans l'enregistrer, puis `web_user_save` écrit `UTILISATEUR`.
+- Pas de bouton de téléchargement ; ce qui est affiché peut toujours être recopié.
+- Ce rôle ne marche pas dans l'application mobile : la base lui refuse son profil et toute donnée.
+
+Tests : `rls/reader_role.rls.test.ts`.
+
 ## Suivi des cas de travail des enfants (migration 029)
 
 Voir `docs/protection-enfant/REMEDIATION.md`. Toutes les lectures et écritures passent par `web_protection_*` :

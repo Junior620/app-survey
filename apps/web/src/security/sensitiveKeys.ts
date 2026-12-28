@@ -80,6 +80,7 @@ export const ALLOWED_CATEGORIES: Record<PortalProfile, ReadonlySet<SensitiveCate
   admin: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite', 'gps']),
   durabilite: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite']),
   protection: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite']),
+  utilisateur: new Set<SensitiveCategory>(),
   agent: new Set<SensitiveCategory>(['identite']),
   auditeur: new Set<SensitiveCategory>(),
 };
@@ -93,7 +94,7 @@ export function mayReadPlanterName(profile: PortalProfile): boolean {
   return profile !== 'auditeur';
 }
 
-/** Export of the response list. */
+/** Downloads: surveys and planters. « Utilisateur » reads on screen only. */
 export function mayExport(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite' || profile === 'auditeur';
 }
@@ -108,9 +109,9 @@ export function protectionOnly(profile: PortalProfile): boolean {
   return profile === 'protection';
 }
 
-/** Planters and mapped plots, read-only (migrations 027 and 028). */
+/** Planters and mapped plots, read-only (migrations 027, 028 and 031). */
 export function mayReadField(profile: PortalProfile): boolean {
-  return profile === 'admin' || profile === 'durabilite';
+  return profile === 'admin' || profile === 'durabilite' || profile === 'utilisateur';
 }
 
 /** Surveys, accounts, campaigns, sites, settings, activity log and reports: administrator only. */

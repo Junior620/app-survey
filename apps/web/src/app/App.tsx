@@ -3,6 +3,7 @@ import { usePortal } from '../data/portal';
 import { Shell } from './Shell';
 import { LoginPage } from '../features/login/LoginPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
+import { ReaderHomePage } from '../features/dashboard/ReaderHomePage';
 import { ResponsesPage } from '../features/responses/ResponsesPage';
 import { ResponseDetailPage } from '../features/responses/ResponseDetailPage';
 import { PlantersPage } from '../features/planters/PlantersPage';
@@ -64,6 +65,19 @@ export function App() {
           {protectionRoutes}
           {fieldRoutes}
           <Route path="*" element={<Navigate to="/protection" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
+  if (mayReadField(session.profile) && !mayAdminister(session.profile)) {
+    // Utilisateur: home, planters and plots, read-only.
+    return (
+      <Routes>
+        <Route path="/connexion" element={<Navigate to="/" replace />} />
+        <Route element={<Shell />}>
+          <Route index element={<ReaderHomePage />} />
+          {fieldRoutes}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     );
