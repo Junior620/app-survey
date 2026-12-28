@@ -21,7 +21,7 @@ export default function AuditeurHomeScreen() {
   const { profile, logout } = useAuthStore();
   const [downloading, setDownloading] = useState(false);
 
-  const auditorName = profile?.fullName || 'Auditeur Externe / Organisme Tiers';
+  const auditorName = profile?.fullName || 'Visiteur';
 
   const handleLogout = async () => {
     if (!(await confirmLogout())) return;

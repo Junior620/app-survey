@@ -78,6 +78,21 @@ export const databaseKeyStore = {
   set: (value: string): Promise<void> => SecureStore.setItemAsync(DB_KEY, value, DB_KEY_OPTIONS),
 };
 
+const strictItem = (name: string) => ({
+  get: (): Promise<string | null> => SecureStore.getItemAsync(name, DB_KEY_OPTIONS),
+  set: (value: string): Promise<void> => SecureStore.setItemAsync(name, value, DB_KEY_OPTIONS),
+  remove: (): Promise<void> => SecureStore.deleteItemAsync(name, DB_KEY_OPTIONS),
+});
+
+/**
+ * Key and owner of the child-protection file (src/protectionCases/vault.ts). A key of its own: it is
+ * deleted at sign-out, which makes that file unreadable at once. Same strict rule as above.
+ */
+export const protectionVaultMarks = {
+  key: strictItem('scpb_protection_key_v1'),
+  owner: strictItem('scpb_protection_owner_v1'),
+};
+
 export const saveStoredSession = async (session: StoredSession): Promise<void> => {
   await setSecureItem(SESSION_KEY, JSON.stringify(session));
 };

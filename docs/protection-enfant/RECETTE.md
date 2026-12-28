@@ -22,9 +22,9 @@ D en remédiation, E en suivi, F et G résolus, H non confirmé, I besoin social
 | 2. Pas de doublon, deux enfants d'un ménage, envoi répété | « Recette 2 » et `protection.rls.test.ts` |
 | 3. Confirmer A (1/4/2), rouvrir F (2/4/1), passé inchangé | « Recette 3 » |
 | 4. Acte de naissance seul, présence près d'un traitement | « Recette 4 et 5 » et `remediation.test.ts` |
-| 5. Contrainte, partenaire indisponible | « Recette 4 et 5 » ; **l'urgence hors connexion n'est pas faite** |
+| 5. Contrainte, partenaire indisponible | « Recette 4 et 5 » ; écran d'urgence sans réseau : `apps/mobile/src/protection/emergency.test.ts` |
 | 6. Résolution refusée, limites de 3 et 6 mois | « Recette 6 » |
-| 7. Accès refusés, journaux, deux personnes en même temps | « Recette 7 » et « Recette 3 » ; **la synchronisation hors connexion n'est pas faite** |
+| 7. Accès refusés, journaux, deux personnes en même temps | « Recette 7 » et « Recette 3 » ; hors connexion : `protection_field.rls.test.ts` et `apps/mobile/src/protectionCases/*.test.ts` |
 | 8. Indisponible ou zéro | « Recette 8 » |
 
 ## Contrôle à la main (15 minutes)
@@ -40,6 +40,20 @@ D en remédiation, E en suivi, F et G résolus, H non confirmé, I besoin social
 9. Répondre « Oui » à la question sur la contrainte avec le profil Durabilité : le dossier se ferme pour ce profil.
 10. Ouvrir « Tableau à partager » : les nombres de 1 à 4 sont masqués, aussi dans le fichier téléchargé.
 11. Refaire les étapes 1 à 4 sur un téléphone.
+
+## Sur le téléphone (après la migration 032 et le nouvel APK, jamais fait à ce jour)
+
+1. Dans le portail, confier deux dossiers fictifs à un compte Durabilité. Sur le téléphone, ouvrir « Mes dossiers de protection » :
+   les deux dossiers sont là, et aucun autre.
+2. Mode avion. Fermer puis rouvrir l'application : les dossiers s'ouvrent. L'écran « Urgence » aussi.
+3. Toujours sans réseau : enregistrer une visite, répondre à une question, faire avancer une mesure. « En attente d'envoi » s'affiche.
+4. Remettre le réseau : les trois saisies partent. Dans le portail, chacune est là **une seule fois**.
+5. Mode avion, écrire une visite. Dans le portail, changer le même dossier. Remettre le réseau : le téléphone montre les
+   changements et demande de choisir. Rien n'est écrit avant le choix.
+6. Mode avion, écrire une saisie. Dans le portail, confier le dossier à quelqu'un d'autre. Remettre le réseau : le dossier part du
+   téléphone, la saisie reste dans « Saisies à transmettre ».
+7. Écrire une saisie sans réseau, puis « Déconnexion » : le message annonce qu'elle sera effacée. Se reconnecter : elle n'est plus là.
+8. Dans le portail, oublier le téléphone : au contact suivant, les dossiers disparaissent et l'écran dit pourquoi.
 
 ## Mise en service (seulement après un « oui » clair, donné juste avant)
 
@@ -58,4 +72,4 @@ Retour arrière, **seulement avant la première utilisation** des nouveaux écra
 aussi les anciennes fonctions du recalcul automatique, que la 026 a remplacées. Les nouvelles tables peuvent rester.
 
 Dès qu'une nouvelle action est notée dans le journal, la 024 s'arrête avec une erreur, et l'ancien portail ne connaît pas
-les statuts « En remédiation » et « Résolu ». Il faut alors restaurer la sauvegarde, ou corriger par une migration 030.
+les statuts « En remédiation » et « Résolu ». Il faut alors restaurer la sauvegarde, ou corriger par une nouvelle migration.

@@ -96,6 +96,10 @@ export function resolveFallback(
     case 's51-resolution-conflits':
       return Routes.agentSync;
 
+    case 'protection-dossier':
+    case 'protection-saisie':
+      return Routes.protectionDossiers;
+
     default:
       if (seg.startsWith('s21') || seg.startsWith('s22') || seg.startsWith('s26')) {
         return Routes.agentHome;

@@ -12,6 +12,7 @@ import { SecondaryButton } from '../../src/components/common/SecondaryButton';
 import { SemanticIcon } from '../../src/components/common';
 import { colors, spacing, typography, radius, shadows } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
+import { confirmProtectionLoss } from '../../src/utils/confirmLogout';
 import { formatRoleLabel } from '../../src/utils/roleLabels';
 
 export default function S06OfflineAccessScreen() {
@@ -40,6 +41,7 @@ export default function S06OfflineAccessScreen() {
   };
 
   const handleLogout = async () => {
+    if (!(await confirmProtectionLoss())) return;
     await logout();
     router.replace('/(public)/s02-login');
   };

@@ -13,6 +13,7 @@ import {
 import { listUnresolvedConflicts } from './syncConflicts';
 import { setOutboxSyncListener } from './syncSignal';
 import { reportDevice } from './deviceReport';
+import { syncFieldCases } from '../protectionCases/service';
 
 /**
  * Agents send their work only with the « Synchroniser » button, after reviewing it on the Synchro
@@ -144,6 +145,10 @@ async function flushAutoSync(): Promise<void> {
       await refreshUiCounts(accountId);
       return;
     }
+
+    // Child-protection cases have their own file and their own sending, for every role that follows
+    // them: a child in danger does not wait for the « Synchroniser » button. Never throws.
+    await syncFieldCases();
 
     const coop = resolveCooperativeId(useAuthStore.getState().profile?.cooperativeId);
     if (sendsOnlyByHand()) {

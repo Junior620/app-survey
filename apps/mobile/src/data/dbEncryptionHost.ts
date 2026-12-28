@@ -39,7 +39,7 @@ function adapt(db: SQLite.SQLiteDatabase): CipherConnection {
   };
 }
 
-const expoCipherHost: CipherHost = {
+export const expoCipherHost: CipherHost = {
   async open(name) {
     // A private connection: the native cache would otherwise hand back the app's keyed one.
     return adapt(await SQLite.openDatabaseAsync(name, { useNewConnection: true }));

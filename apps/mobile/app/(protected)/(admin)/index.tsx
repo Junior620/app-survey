@@ -415,6 +415,18 @@ export default function AdminHomeScreen() {
             <View style={styles.sectionBlock}>
               <Text style={styles.sectionTitle}>{t('admin.management')}</Text>
               <AdminModuleRow
+                icon="shield"
+                title="Mes dossiers de protection"
+                description="Les dossiers qui vous sont confiés, pour les visites sans réseau"
+                onPress={() => router.push('/(protected)/protection-dossiers' as never)}
+              />
+              <AdminModuleRow
+                icon="priorityHigh"
+                title="Urgence"
+                description="Enfant en danger : numéros et consignes, même sans réseau"
+                onPress={() => router.push('/(protected)/protection-urgence' as never)}
+              />
+              <AdminModuleRow
                 icon="chart"
                 title={t('admin.reports')}
                 description={t('admin.reportsDesc')}

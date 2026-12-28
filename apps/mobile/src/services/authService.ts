@@ -307,7 +307,7 @@ export class AuthService {
         cooperativeId = 'COOP-HQ-NATIONAL';
       } else if (emailLower.includes('audit')) {
         role = 'AUDITEUR';
-        fullName = 'Auditeur Externe EUDR';
+        fullName = 'Visiteur Démo';
         region = 'International / EUDR Audit';
         cooperativeId = undefined;
       }

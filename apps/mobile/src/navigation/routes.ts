@@ -48,6 +48,10 @@ export const Routes = {
   surveyConsent: '/(protected)/survey-consent',
   fileSync: '/(protected)/s50-file-sync',
   conflicts: '/(protected)/s51-resolution-conflits',
+  protectionDossiers: '/(protected)/protection-dossiers',
+  protectionDossier: '/(protected)/protection-dossier',
+  protectionSaisie: '/(protected)/protection-saisie',
+  protectionUrgence: '/(protected)/protection-urgence',
 } as const;
 
 export type AppRoutePath = (typeof Routes)[keyof typeof Routes];

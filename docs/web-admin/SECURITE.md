@@ -128,6 +128,13 @@ seule transaction avec verrou. Les tables n'ont aucun droit client. Le journal n
 le contenu. `web_protection_share` masque les petits nombres côté serveur et n'accepte aucun filtre. Tests :
 `rls/protection_remediation.rls.test.ts`.
 
+## Dossiers sur le téléphone (migration 032, pas en production)
+
+Voir `docs/protection-enfant/HORS_CONNEXION.md`. Deux fonctions seulement, `web_protection_field_pull` et
+`web_protection_field_submit`, pour les dossiers confiés au compte. Elles passent par les règles de la 029 (rôle, coopérative,
+version). Une clé par saisie empêche les doublons ; le serveur garde une empreinte, pas le contenu. Un téléphone oublié ne reçoit
+plus rien avant une nouvelle connexion. Tests : `rls/protection_field.rls.test.ts`.
+
 ## Carte des parcelles (migration 027)
 
 `web_parcel_map(site, contours)` est en **lecture seule** et réservée à l'administrateur (la 028 y ajoute

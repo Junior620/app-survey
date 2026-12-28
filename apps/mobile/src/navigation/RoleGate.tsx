@@ -2,6 +2,7 @@ import React from 'react';
 import { Redirect } from 'expo-router';
 import type { UserRole } from '@appsurvey/shared';
 import { useAuthStore } from '../stores/useAuthStore';
+import { CASE_ROLES } from '../protectionCases/roles';
 import { destinationForRole } from './roleHome';
 
 /**
@@ -27,12 +28,6 @@ export const ROLE_AREAS = {
   durabilite: ['RESPONSABLE_DURABILITE', 'REFERENT_PROTECTION', 'ADMIN'],
   admin: ['ADMIN'],
   auditeur: ['AUDITEUR', 'ADMIN'],
-  /** Case screens: agents open cases returned to them; auditors never see child-protection files. */
-  protectionCase: [
-    'AGENT_TERRAIN',
-    'RESPONSABLE_SITE',
-    'RESPONSABLE_DURABILITE',
-    'REFERENT_PROTECTION',
-    'ADMIN',
-  ],
+  /** Child-protection cases given to the person. Agents and visitors never see them. */
+  protectionCases: CASE_ROLES,
 } as const satisfies Record<string, readonly UserRole[]>;

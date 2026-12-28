@@ -5,6 +5,7 @@ import { isRealSupabaseClient } from '@appsurvey/shared';
 import { supabaseClient } from '../services/authService';
 import { newId } from './db';
 import { countPendingOutbox } from './repositories/outboxRepository';
+import { useFieldCases } from '../protectionCases/device';
 
 /**
  * Tells the server which phone the app runs on (migration 023, device_report), so the
@@ -60,7 +61,8 @@ export async function reportDevice(accountId: string, options: { synced?: boolea
   const synced = options.synced === true;
   if (!synced && Date.now() - lastReportAt < MIN_INTERVAL_MS) return;
   try {
-    const pendingCount = await countPendingOutbox(accountId).catch(() => 0);
+    // A number only: an administrator sees that forgetting this phone would lose something.
+    const pendingCount = (await countPendingOutbox(accountId).catch(() => 0)) + useFieldCases.getState().entries.length;
     const { error } = await supabaseClient.rpc('device_report', {
       p_installation_id: await getInstallationId(),
       p_info: { ...deviceInfo(), pendingCount },
