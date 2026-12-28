@@ -1,0 +1,259 @@
+{
+  "id": "SCPB-CM-REM",
+  "version": "SCPB-CM/2026.0",
+  "pays": "CM",
+  "statut": "PUBLISHED",
+  "dateEffet": "2026-12-28",
+  "sources": {
+    "SCPB": { "titre": "Mission SCPB du 28 décembre 2026 (liste approuvée par écrit le même jour)", "url": null },
+    "ICI_CRITERES": { "titre": "ICI, critères de base des SSRTE (9 septembre 2025)", "url": "https://www.cocoainitiative.org/sites/default/files/resources/ici_core-criteria-for-clmrs_fr_1.pdf" },
+    "ICI_51": { "titre": "ICI, fiche 51 : choisir un soutien dans un SSRTE", "url": "https://www.cocoainitiative.org/sites/default/files/media-files/2026-07/fr_51_identification-des-activites-de-soutien.pdf" },
+    "ICI_53": { "titre": "ICI, fiche 53 : comment prioriser le soutien", "url": "https://www.cocoainitiative.org/sites/default/files/media-files/2026-07/fr_53_comment-prioriser-le-soutien.pdf" },
+    "ICI_56": { "titre": "ICI, fiche 56 : orienter les enfants en danger", "url": "https://www.cocoainitiative.org/sites/default/files/media-files/2026-06/56_practical-measures_referring-children-in-danger.pdf" },
+    "ICI_REVUE": { "titre": "ICI, revue d'efficacité des SSRTE (2021)", "url": "https://www.cocoainitiative.org/sites/default/files/resources/ICI-CLMRS-Effectiveness-Review_summary_EN.pdf" },
+    "RA_SOCIAL": { "titre": "Rainforest Alliance, annexe Social v1.3, § 1.2 (délais donnés par la mission, validés le 28 décembre 2026 ; texte officiel non relu)", "url": null }
+  },
+  "questions": {
+    "danger_en_cours": "Un danger est-il en cours, ou peut-il reprendre bientôt ?",
+    "blessure": "L'enfant a-t-il une blessure, un malaise ou une exposition inquiétante ?",
+    "contrainte": "Y a-t-il une menace, une dette imposée ou une contrainte liée au travail ?",
+    "exploitation_grave": "Y a-t-il un soupçon de traite, de violence ou d'exploitation grave ?",
+    "detresse": "L'enfant est-il en détresse ou demande-t-il à être écouté ?",
+    "contact_sur": "Un adulte sûr peut-il être contacté sans risque pour l'enfant ?",
+    "manque_main_oeuvre": "L'enfant travaille-t-il parce qu'il manque des adultes à la récolte ou au traitement ?",
+    "horaires_incompatibles": "Les horaires de travail empêchent-ils l'école ou le repos ?",
+    "acte_absent": "L'acte de naissance manque-t-il, est-il perdu ?",
+    "acte_bloque": "Une démarche d'état civil est-elle commencée mais bloquée ?",
+    "examen_menace": "L'inscription ou un examen est-il menacé par l'absence de document ?",
+    "non_scolarise": "L'enfant est-il hors de l'école, ou n'a-t-il jamais été inscrit ?",
+    "materiel_manquant": "Manque-t-il des fournitures, un uniforme ou des frais indispensables ?",
+    "absences_travail": "L'enfant a-t-il des absences ou du retard à cause des travaux agricoles ?",
+    "trajet_difficile": "Le trajet vers l'école est-il trop long, risqué ou trop cher ?",
+    "formation_souhaitee": "L'adolescent souhaite-t-il une formation ou une autre voie éducative ?",
+    "difficulte_economique": "Une difficulté d'argent du ménage pousse-t-elle l'enfant à travailler ?",
+    "revenu_dependant": "Le ménage dépend-il durablement du travail de l'enfant ?",
+    "garde_enfants": "L'enfant garde-t-il des plus jeunes, ou suit-il ses parents au champ faute de garde ?",
+    "danger_collectif": "Le même danger existe-t-il dans plusieurs exploitations ?",
+    "obstacle_collectif": "Un obstacle collectif est-il établi (école trop éloignée, corvée d'eau) ?",
+    "etat_civil_collectif": "Plusieurs familles ont-elles un problème d'état civil ?",
+    "grave_danger_vital": "Gravité 1 : y a-t-il un danger pour la vie de l'enfant ?",
+    "grave_repetition": "Gravité 2 : le problème se répète-t-il de façon systématique sur le site ?",
+    "grave_dommage_durable": "Gravité 3 : un dommage durable est-il possible ?",
+    "grave_complicite": "Gravité 4 : le personnel ou la direction laisse-t-il faire en connaissance de cause ?"
+  },
+  "gravite": ["grave_danger_vital", "grave_repetition", "grave_dommage_durable", "grave_complicite"],
+  "circuitSpecialise": { "regles": ["PE03"], "constats": ["contrainte", "exploitation_grave"] },
+  "calendriers": [
+    { "code": "ICI_SENSIBILISATION", "calendrier": "ICI", "depuis": "identification", "ajout": { "mois": 1 }, "titre": "Parler avec le ménage, si le contact est sûr", "source": "ICI_CRITERES", "lu": true },
+    { "code": "ICI_SOUTIEN", "calendrier": "ICI", "depuis": "identification", "ajout": { "mois": 6 }, "titre": "Avoir fourni un soutien réel à l'enfant ou au ménage", "source": "ICI_CRITERES", "lu": true },
+    { "code": "ICI_VISITE", "calendrier": "ICI", "depuis": "visite", "aPartirDe": { "mois": 3 }, "ajout": { "mois": 6 }, "titre": "Visite de suivi en personne avec l'enfant", "source": "ICI_CRITERES", "lu": true },
+    { "code": "RA_48H", "calendrier": "RA", "depuis": "plainte", "ajout": { "jours": 2 }, "titre": "Transmettre le cas et protéger l'enfant (48 heures)", "source": "RA_SOCIAL", "lu": false },
+    { "code": "RA_4S", "calendrier": "RA", "depuis": "plainte", "ajout": { "jours": 28 }, "titre": "Évaluer la gravité, enquêter et décider (4 semaines)", "source": "RA_SOCIAL", "lu": false },
+    { "code": "RA_12S", "calendrier": "RA", "depuis": "plainte", "ajout": { "jours": 84 }, "titre": "Corriger et valider le plan (12 semaines)", "source": "RA_SOCIAL", "lu": false },
+    { "code": "RA_52S", "calendrier": "RA", "depuis": "plainte", "ajout": { "jours": 364 }, "titre": "Avoir réalisé le plan (52 semaines)", "source": "RA_SOCIAL", "lu": false },
+    { "code": "RA_AUDIT_10S", "calendrier": "RA_AUDIT", "depuis": "audit", "ajout": { "jours": 70 }, "titre": "Remettre les preuves à l'auditeur (10 semaines)", "source": "RA_SOCIAL", "lu": false },
+    { "code": "RA_AUDIT_50S", "calendrier": "RA_AUDIT", "depuis": "audit", "ajout": { "jours": 350 }, "titre": "Avoir résolu le cas, et avant le prochain audit (50 semaines ; documents 2 semaines avant l'audit)", "source": "RA_SOCIAL", "lu": false }
+  ],
+  "mesures": [
+    {
+      "code": "P01", "niveau": "SECURITE", "essentielle": true, "contact": false, "service": null,
+      "besoin": "Danger en cours, ou tâche dangereuse qui peut reprendre",
+      "action": "Faire cesser l'exposition en sécurité et convenir d'un lieu sûr avec le référent",
+      "pilote": "Référent protection", "controle": "Sécurité vérifiée et reprise empêchée",
+      "verifier": ["blessure"], "sources": ["SCPB", "ICI_56"], "avertissement": null,
+      "si": { "constats": ["danger_en_cours"], "motifs": [{ "regles": ["PE01", "PE02", "PE09"], "saufActivites": ["BLESSURE"] }] }
+    },
+    {
+      "code": "P02", "niveau": "SECURITE", "essentielle": true, "contact": false, "service": "SANTE",
+      "besoin": "Blessure, malaise ou exposition inquiétante",
+      "action": "Faire voir l'enfant par un service de soins adapté à l'urgence et vérifier qu'il a bien été reçu",
+      "pilote": "Référent santé", "controle": "Prise en charge confirmée, sans diagnostic dans le tableau de bord",
+      "verifier": [], "sources": ["SCPB", "ICI_56"], "avertissement": "Ne notez aucun diagnostic ici.",
+      "si": { "constats": ["blessure"], "motifs": [{ "activites": ["BLESSURE"] }] }
+    },
+    {
+      "code": "P03", "niveau": "SECURITE", "essentielle": true, "contact": false, "service": "PROTECTION",
+      "besoin": "Menace, dette imposée, traite, violence ou autre exploitation grave",
+      "action": "Activer le circuit confidentiel de protection spécialisée et évaluer le risque de représailles",
+      "pilote": "Référent protection", "controle": "Relais effectif et plan de sécurité réévalué",
+      "verifier": ["contact_sur"], "sources": ["SCPB", "ICI_56"], "avertissement": "Ne confrontez pas l'auteur présumé et ne prévenez pas la famille automatiquement. Ne répétez pas les entretiens.",
+      "si": { "constats": ["contrainte", "exploitation_grave"], "motifs": [{ "regles": ["PE03"] }] }
+    },
+    {
+      "code": "P04", "niveau": "SECURITE", "essentielle": false, "contact": false, "service": "PSYCHOSOCIAL",
+      "besoin": "Détresse ou besoin d'écoute identifié",
+      "action": "Proposer un soutien psychosocial adapté à l'enfant",
+      "pilote": "Professionnel habilité", "controle": "Accès au soutien et besoin restant réévalués",
+      "verifier": [], "sources": ["SCPB"], "avertissement": null,
+      "si": { "constats": ["detresse"] }
+    },
+    {
+      "code": "T01", "niveau": "ARRET", "essentielle": true, "contact": true, "service": null,
+      "besoin": "Mélange, application de pesticides, nettoyage ou accès aux produits",
+      "action": "Confier l'opération à un adulte compétent, sécuriser les produits et tenir l'enfant hors de la zone dangereuse",
+      "pilote": "Responsable de l'exploitation", "controle": "Contrôle du stockage et du déroulement du traitement suivant",
+      "verifier": ["manque_main_oeuvre"], "sources": ["SCPB", "ICI_51"], "avertissement": "Un équipement de protection ne rend jamais cette tâche acceptable pour un enfant.",
+      "si": { "motifs": [{ "regles": ["PE02", "PE09", "PE01"], "activites": ["HK"] }] }
+    },
+    {
+      "code": "T02", "niveau": "ARRET", "essentielle": true, "contact": true, "service": null,
+      "besoin": "Écabossage ou défrichage dangereux avec lame, feu ou engin",
+      "action": "Retirer la tâche dangereuse du programme de l'enfant et désigner un adulte compétent",
+      "pilote": "Responsable de l'exploitation", "controle": "Nouvelle répartition observée lors de l'activité",
+      "verifier": ["manque_main_oeuvre"], "sources": ["SCPB", "ICI_51"], "avertissement": "Un équipement de protection ne rend jamais cette tâche acceptable pour un enfant.",
+      "si": { "motifs": [{ "regles": ["PE02", "PE09"], "activites": ["HA", "HC", "HI", "HJ", "HL"] }] }
+    },
+    {
+      "code": "T03", "niveau": "ARRET", "essentielle": true, "contact": true, "service": null,
+      "besoin": "Transport dangereux de sacs ou de cabosses",
+      "action": "Faire faire la collecte par des adultes, ou utiliser un transport adapté qu'ils assurent",
+      "pilote": "Coopérative", "controle": "Aucun port dangereux par l'enfant lors de la collecte suivante",
+      "verifier": ["manque_main_oeuvre"], "sources": ["SCPB", "ICI_51"], "avertissement": null,
+      "si": { "motifs": [{ "regles": ["PE02", "PE06", "PE09"], "activites": ["HO"] }] }
+    },
+    {
+      "code": "T04", "niveau": "ARRET", "essentielle": true, "contact": true, "service": null,
+      "besoin": "Travail ou horaires incompatibles avec l'âge, le repos ou l'école",
+      "action": "Supprimer le travail interdit et réorganiser les tâches des adultes en protégeant l'école et le repos",
+      "pilote": "Référent ménage", "controle": "Horaires réels revus avec l'enfant à la visite suivante",
+      "verifier": ["manque_main_oeuvre", "garde_enfants"], "sources": ["SCPB", "ICI_51"], "avertissement": null,
+      "si": { "constats": ["horaires_incompatibles"], "motifs": [{ "regles": ["PE04", "PE05"] }, { "regles": ["PE02", "PE06", "PE09"], "activites": ["HM", "HN"] }] }
+    },
+    {
+      "code": "T05", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "MAIN_OEUVRE",
+      "besoin": "Manque d'adultes à la récolte ou au traitement",
+      "action": "Mobiliser une équipe d'adultes, un service de proximité ou des bons de travail disponibles",
+      "pilote": "Coopérative", "controle": "Intervention réalisée sans remplacement par un autre enfant",
+      "verifier": [], "sources": ["SCPB", "ICI_51"], "avertissement": null,
+      "si": { "constats": ["manque_main_oeuvre"] }
+    },
+    {
+      "code": "E01", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "ETAT_CIVIL", "inconnuSuffit": true,
+      "besoin": "Acte de naissance absent, perdu ou situation inconnue",
+      "action": "Clarifier avec le service d'état civil si la naissance est enregistrée et quelle démarche convient",
+      "pilote": "Relais état civil", "controle": "Situation et prochaine démarche établies",
+      "verifier": ["acte_bloque", "examen_menace"], "sources": ["SCPB"], "avertissement": "Cette mesure terminée ne veut pas dire que l'acte est obtenu.",
+      "si": { "constats": ["acte_absent"], "reponses": [{ "question": "cl_noschool_why", "valeurs": ["5"] }] }
+    },
+    {
+      "code": "E02", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "ETAT_CIVIL",
+      "besoin": "Démarche d'état civil identifiée mais bloquée",
+      "action": "Accompagner auprès du centre compétent, aider au déplacement ou aux frais admis par le programme",
+      "pilote": "Travailleur social", "controle": "Distinguer dossier déposé, acte obtenu et document remis",
+      "verifier": [], "sources": ["SCPB"], "avertissement": "Ne promettez ni un délai ni un document. Vérifiez les frais en vigueur auprès du centre.",
+      "si": { "constats": ["acte_bloque"] }
+    },
+    {
+      "code": "E03", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "ECOLE",
+      "besoin": "Examen ou inscription menacé par l'absence de document",
+      "action": "Examiner avec l'établissement et le service compétent les possibilités en vigueur et suivre l'échéance",
+      "pilote": "Relais scolaire", "controle": "Inscription ou accès à l'examen confirmé, sinon nouvelle action",
+      "verifier": [], "sources": ["SCPB"], "avertissement": "Les dérogations changent chaque année : vérifiez celles de l'année en cours.",
+      "si": { "constats": ["examen_menace"] }
+    },
+    {
+      "code": "E04", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "ECOLE",
+      "besoin": "Enfant déscolarisé ou jamais inscrit",
+      "action": "Préparer l'inscription ou le retour en classe avec un adulte sûr et l'école",
+      "pilote": "Relais scolaire", "controle": "Présence effective après l'inscription",
+      "verifier": ["materiel_manquant", "trajet_difficile", "acte_absent"], "sources": ["SCPB", "ICI_51"], "avertissement": "Ne promettez pas une admission.",
+      "si": { "constats": ["non_scolarise"], "reponses": [{ "question": "cl_school_now", "valeurs": ["0"] }] }
+    },
+    {
+      "code": "E05", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "AIDE_SOCIALE",
+      "besoin": "Fournitures, uniforme ou frais indispensables manquants",
+      "action": "Définir le besoin réel et proposer un kit, un uniforme, une bourse ou des frais autorisés",
+      "pilote": "Responsable programme", "controle": "Aide reçue et obstacle réévalué",
+      "verifier": [], "sources": ["SCPB", "ICI_51", "ICI_REVUE"], "avertissement": "Ne promettez pas un financement qui n'est pas accordé.",
+      "si": { "constats": ["materiel_manquant"], "reponses": [{ "question": "cl_noschool_why", "valeurs": ["1", "2", "3"] }, { "question": "cl_missed_why", "valeurs": ["9"] }] }
+    },
+    {
+      "code": "E06", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "ECOLE",
+      "besoin": "Absences ou retard liés aux travaux agricoles",
+      "action": "Suivre la présence à l'école et proposer des cours de rattrapage ou une classe passerelle",
+      "pilote": "Relais scolaire", "controle": "Participation vérifiée et absences liées au travail réévaluées",
+      "verifier": [], "sources": ["SCPB", "ICI_51"], "avertissement": null,
+      "si": { "constats": ["absences_travail"], "motifs": [{ "regles": ["PE05"], "questions": ["cl_missed_why", "cl_school_affected"] }] }
+    },
+    {
+      "code": "E07", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "TRANSPORT",
+      "besoin": "Distance, trajet risqué ou transport trop coûteux",
+      "action": "Étudier un trajet accompagné ou un moyen de transport sûr et accessible",
+      "pilote": "Relais communautaire", "controle": "Solution utilisée régulièrement et jugée sûre",
+      "verifier": [], "sources": ["SCPB"], "avertissement": null,
+      "si": { "constats": ["trajet_difficile"], "reponses": [{ "question": "cl_noschool_why", "valeurs": ["4", "6"] }, { "question": "cl_missed_why", "valeurs": ["4", "12"] }] }
+    },
+    {
+      "code": "E08", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "FORMATION", "ageMin": 14,
+      "besoin": "Adolescent en rupture scolaire et intéressé par une formation",
+      "action": "Examiner avec lui une voie éducative ou une formation reconnue, adaptée à son âge et sans tâche interdite",
+      "pilote": "Conseiller éducatif", "controle": "Admission, présence et conditions vérifiées",
+      "verifier": [], "sources": ["SCPB", "ICI_51"], "avertissement": "L'âge minimum de 14 ans est à valider avec le programme de formation.",
+      "si": { "constats": ["formation_souhaitee"] }
+    },
+    {
+      "code": "M01", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": null,
+      "besoin": "Adulte sûr disponible, à informer sur les tâches constatées",
+      "action": "Discuter, dans une langue comprise, des tâches constatées et convenir d'autres solutions concrètes",
+      "pilote": "Agent SSRTE", "controle": "Engagement précis et pratique revue à la visite",
+      "verifier": [], "sources": ["SCPB", "ICI_CRITERES"], "avertissement": null,
+      "si": { "constats": ["contact_sur"] }
+    },
+    {
+      "code": "M02", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "AIDE_SOCIALE",
+      "besoin": "Difficulté économique qui contribue au travail",
+      "action": "Examiner le droit du ménage à une aide sociale, alimentaire ou monétaire existante",
+      "pilote": "Travailleur social", "controle": "Aide effectivement reçue et besoin réévalué",
+      "verifier": [], "sources": ["SCPB", "ICI_REVUE"], "avertissement": "Ne promettez pas une aide avant la réponse du service.",
+      "si": { "constats": ["difficulte_economique"], "reponses": [{ "question": "cl_missed_why", "valeurs": ["10"] }] }
+    },
+    {
+      "code": "M03", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "ECONOMIE",
+      "besoin": "Revenu du ménage qui dépend durablement du travail de l'enfant",
+      "action": "Proposer aux adultes une activité de revenu viable, une formation ou une association d'épargne volontaire",
+      "pilote": "Partenaire économique", "controle": "Participation et évolution de la charge de l'enfant",
+      "verifier": [], "sources": ["SCPB", "ICI_REVUE"], "avertissement": "Vérifiez que la nouvelle activité ne crée pas de travail pour l'enfant.",
+      "si": { "constats": ["revenu_dependant"] }
+    },
+    {
+      "code": "M04", "niveau": "CAUSE", "essentielle": false, "contact": true, "service": "GARDE",
+      "besoin": "Garde des plus jeunes qui empêche l'école, ou présence au champ faute de garde",
+      "action": "Organiser une garde adaptée avec des adultes de confiance",
+      "pilote": "Référent ménage", "controle": "Garde effective, sans transfert à une sœur ou un frère",
+      "verifier": [], "sources": ["SCPB"], "avertissement": null,
+      "si": { "constats": ["garde_enfants"], "motifs": [{ "regles": ["PE05"], "activites": ["MG"] }] }
+    },
+    {
+      "code": "C01", "niveau": "PREVENTION", "essentielle": false, "contact": false, "service": null,
+      "besoin": "Même danger observé dans plusieurs exploitations",
+      "action": "Organiser avec la coopérative une prévention ciblée avant la campagne et contrôler les pratiques",
+      "pilote": "Responsable Durabilité", "controle": "Pratiques réexaminées sur les sites concernés",
+      "verifier": [], "sources": ["SCPB"], "avertissement": "Une action collective ne remplace pas l'aide à cet enfant.",
+      "si": { "constats": ["danger_collectif"] }
+    },
+    {
+      "code": "C02", "niveau": "PREVENTION", "essentielle": false, "contact": false, "service": null,
+      "besoin": "Obstacle collectif établi (école trop éloignée, corvée d'eau)",
+      "action": "Monter avec les partenaires un projet d'accès à l'école, de classe ou de point d'eau, et prévoir une solution en attendant",
+      "pilote": "Responsable programme", "controle": "Service utilisable et bénéfice pour l'enfant établi",
+      "verifier": [], "sources": ["SCPB"], "avertissement": "Notez le lien réel entre ce projet et cet enfant.",
+      "si": { "constats": ["obstacle_collectif"] }
+    },
+    {
+      "code": "C03", "niveau": "PREVENTION", "essentielle": false, "contact": false, "service": "ETAT_CIVIL",
+      "besoin": "Plusieurs familles avec un problème d'état civil",
+      "action": "Étudier avec la commune une permanence d'information ou une opération mobile autorisée",
+      "pilote": "Relais communal", "controle": "Chaque démarche individuelle suivie de façon confidentielle",
+      "verifier": [], "sources": ["SCPB"], "avertissement": "Notez le lien réel entre cette opération et cet enfant.",
+      "si": { "constats": ["etat_civil_collectif"] }
+    }
+  ],
+  "revue": {
+    "code": "X01", "niveau": "ARRET", "essentielle": true, "contact": false, "service": null,
+    "besoin": "Activité interdite ou dangereuse qu'aucune mesure du catalogue ne couvre",
+    "action": "Faire examiner cette activité en priorité par le référent protection et décider comment l'arrêter",
+    "pilote": "Référent protection", "controle": "Décision écrite et arrêt de l'activité vérifié",
+    "verifier": [], "sources": ["SCPB"], "avertissement": null,
+    "si": {}
+  }
+}

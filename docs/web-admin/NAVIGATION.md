@@ -8,13 +8,21 @@ Trois profils entrent dans le portail :
 | Durabilité et traçabilité (28/12/2026) | `RESPONSABLE_DURABILITE` | Protection de l'enfant, Identités à vérifier, Planteurs et Cartographie GPS **en lecture** (migrations 027 et 028) |
 | Référent protection | `REFERENT_PROTECTION` | Protection de l'enfant, Identités à vérifier |
 
-Les autres rôles (Agent terrain, Responsable de site, Auditeur) sont refusés à la connexion **et** par
+Les autres rôles (Agent terrain, Responsable de site, Visiteur) sont refusés à la connexion **et** par
 chaque fonction serveur. Ils continuent d'utiliser l'application mobile.
+
+« Visiteur » est le nouveau nom de « Auditeur » (28/12/2026) : le rôle en base reste `AUDITEUR`.
 
 « Durabilité et traçabilité » est le nouveau nom de « Responsable durabilité » dans le portail : le rôle en
 base ne change pas, donc les comptes et les téléphones non plus. L'application affiche encore l'ancien nom.
 Pour ce profil, la page Planteurs n'a pas de bouton « Ouvrir » (les enquêtes lui restent fermées) et la page
 Cartographie GPS n'a ni contrôles ni réglages.
+
+## Protection de l'enfant (migration 029)
+
+`/protection` (compteurs, zones, liste), `/protection/:id` (dossier), `/protection/partage` (tableau masqué),
+`/protection/services` (annuaire). Les filtres sont dans l'adresse. Le site et la campagne du bandeau n'y servent
+pas et n'y sont pas affichés : la campagne en cours cacherait un ancien cas encore ouvert.
 
 ## Barre latérale (5 groupes au plus ; une entrée n'existe que si sa page existe)
 

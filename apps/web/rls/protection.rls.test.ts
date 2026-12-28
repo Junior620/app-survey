@@ -1,8 +1,9 @@
 /**
- * Child protection (migration 024) on the LOCAL test database, FICTIONAL data only.
+ * Child protection (migrations 024 and 029) on the LOCAL test database, FICTIONAL data only.
  * End to end: the phone's own code builds the submission (apps/mobile/src/protection), the
  * server stores it (protection_submit), replays it with the same engine (replayVisit, as the
- * Edge Function does), and the portal reads the queue. Each user step runs in a rolled-back
+ * Edge Function does), and the portal reads the board. The follow-up of the cases (figures, zones,
+ * plan, visits, closing rule) is in protection_remediation.rls.test.ts. Each user step runs in a rolled-back
  * transaction (db.ts); the shared rows are written and removed by the owner.
  *   npm run test:rls
  */
@@ -79,7 +80,9 @@ const submit = (q: AsUser, c: ProtectionContext, tweak?: (p: Json) => void) => {
   tweak?.(payload);
   return q<{ v: Json }>(`select public.protection_submit($1, $2::jsonb) as v`, [s.outbox.idempotencyKey, JSON.stringify(payload)]).then((r) => r[0].v);
 };
-const queue = async (q: AsUser) => (await q<{ v: Json[] }>(`select public.web_protection_queue(null, null, null, null) as v`))[0].v;
+const board = async (q: AsUser, view = 'TOUS', ref: string | null = null) =>
+  (await q<{ v: Json }>(`select public.web_protection_board($2::date, null, null, '{}'::jsonb, $1, 1) as v`, [view, ref]))[0]!.v;
+const queue = async (q: AsUser, view?: string) => (await board(q, view)).items as Json[];
 
 async function putResponse(id: string, account: string, site: string, template: string, version: string, payload: unknown, revision = 1) {
   await asOwner(
@@ -93,7 +96,12 @@ async function putResponse(id: string, account: string, site: string, template: 
 
 async function cleanUp() {
   await asOwner(
-    `delete from public.protection_case_events where cooperative_id in ('coop-demo', 'coop-autre');
+    `delete from public.protection_case_links where cooperative_id in ('coop-demo', 'coop-autre');
+     delete from public.protection_case_zones where cooperative_id in ('coop-demo', 'coop-autre');
+     delete from public.protection_case_facts where cooperative_id in ('coop-demo', 'coop-autre');
+     delete from public.protection_measures where cooperative_id in ('coop-demo', 'coop-autre');
+     update public.protection_cases set merged_into = null where merged_into is not null and cooperative_id in ('coop-demo', 'coop-autre');
+     delete from public.protection_case_events where cooperative_id in ('coop-demo', 'coop-autre');
      delete from public.protection_followups where cooperative_id in ('coop-demo', 'coop-autre');
      delete from public.protection_evaluations where cooperative_id in ('coop-demo', 'coop-autre');
      delete from public.protection_identity_checks where cooperative_id in ('coop-demo', 'coop-autre');
@@ -204,9 +212,11 @@ describe('Protection : recalcul serveur et portail', () => {
   it('file : Admin, Durabilité et Référent voient le dossier ; agent et auditeur refusés ; autre coopérative : rien', async () => {
     for (const who of [ADMIN, DURA, REFERENT]) {
       await asUser(who, async (q) => {
-        const items = await queue(q);
+        const b = await board(q);
+        const items = b.items as Json[];
         assert.equal(items.length, 2);
-        assert.equal(items[0]!.priority, 'ELEVEE', 'trié par urgence');
+        assert.deepEqual([b.stock.toConfirm, b.stock.social, b.stock.open, b.stock.resolved], [1, 1, 0, 0], 'Awa : à confirmer ; Koffi : besoin scolaire seul');
+        assert.equal((await queue(q, 'A_CONFIRMER'))[0]!.priority, 'ELEVEE');
         assert.match(items[0]!.childRef, /^E-[0-9A-F]{6}$/);
         assert.ok(!JSON.stringify(items).includes('Awa'), 'pas de prénom dans la file');
       });
@@ -223,9 +233,10 @@ describe('Protection : recalcul serveur et portail', () => {
 
   it('« Pourquoi ce signal ? » : motifs, âge aux faits, source ; la consultation est journalisée', async () => {
     await asUser(REFERENT, async (q) => {
-      const [first] = await queue(q);
+      const [first] = await queue(q, 'A_CONFIRMER');
       const [{ v }] = await q<{ v: Json }>(`select public.web_protection_case($1) as v`, [first!.id]);
       assert.equal(v.firstName, 'Awa');
+      assert.equal(v.identifiedOn, VISIT.slice(0, 10), 'date de la visite, pas de la saisie');
       const ev = v.evaluations[0];
       const pe02 = ev.mobile.motifs.find((m: Json) => m.regle === 'PE02');
       assert.deepEqual(pe02.ageAuxFaits, { min: 12, max: 13 });
@@ -240,9 +251,10 @@ describe('Protection : recalcul serveur et portail', () => {
 
   it('décision humaine motivée obligatoire ; aucune clôture automatique après une correction rassurante', async () => {
     await asUser(DURA, async (q) => {
-      const [first] = await queue(q);
-      await assert.rejects(q(`select public.web_protection_qualify($1, 'CONFIRME', 'ok')`, [first!.id]), /au moins 10/);
-      const [{ v }] = await q<{ v: Json }>(`select public.web_protection_qualify($1, 'EN_VERIFICATION', 'Visite à faire avec le référent.') as v`, [first!.id]);
+      const [first] = await queue(q, 'A_CONFIRMER');
+      const [{ v: c }] = await q<{ v: Json }>(`select public.web_protection_case($1) as v`, [first!.id]);
+      await assert.rejects(q(`select public.web_protection_decide($1, $2, 'CONFIRME', 'ok', null)`, [first!.id, c.version]), /au moins 10/);
+      const [{ v }] = await q<{ v: Json }>(`select public.web_protection_decide($1, $2, 'EN_VERIFICATION', 'Visite à faire avec le référent.', null) as v`, [first!.id, c.version]);
       assert.equal(v.status, 'EN_VERIFICATION');
       assert.equal(v.events[0].kind, 'qualification');
     });
@@ -288,13 +300,14 @@ describe('Protection : recalcul serveur et portail', () => {
     await putResponse('pe-rep-3', AGENT_N, 'site-nord', 'protection-enfant-travail', '6-draft', stored([v6('m-inconnu', { cl_work_12m: ['HK'] })], 'pe-hh-1'));
     await committedSubmit(ctx({ responseId: 'pe-rep-3', childPayload: stored([v6('m-inconnu', { cl_work_12m: ['HK'] })], 'pe-hh-1') }));
     await asUser(ADMIN, async (q) => {
-      const [{ v }] = await q<{ v: Json }>(`select public.web_protection_counters(null) as v`);
-      assert.equal(v.identityChecks, 1);
-      assert.ok(v.childrenWithIndices >= 1);
-      assert.equal(v.confirmedByPerson, 0, 'aucune confirmation sans décision humaine');
-      assert.ok(v.divergences >= 1);
+      const v = await board(q);
+      assert.equal(v.pending.identities, 1);
+      assert.ok(v.stock.toConfirm >= 1);
+      assert.equal(v.stock.open + v.stock.resolved, 0, 'aucune confirmation sans décision humaine');
+      assert.ok(v.pending.divergences >= 1);
       const [{ v: ids }] = await q<{ v: Json[] }>(`select public.web_protection_identities() as v`);
       assert.equal(ids[0]!.motif, 'MEMBRE_ABSENT_DU_MENAGE');
+      assert.equal(ids[0]!.age, null, 'âge jamais inventé');
       await q(`reset role`);
       const [{ n }] = await q<{ n: number }>(`select count(*)::int as n from public.protection_evaluations where member_row_id = 'm-inconnu'`);
       assert.equal(n, 0);

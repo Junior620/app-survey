@@ -1,3 +1,4 @@
+import type { ShareTable } from '../domain/protection';
 import type { ResponseRow } from '../domain/types';
 import { STATUS_LABELS } from '../domain/types';
 import { formatDateTime } from './format';
@@ -76,4 +77,17 @@ export function reportCsv(
     ...lines.map((l) => [l.siteName, titleOf(l.templateKey), l.finalized, l.inProgress, l.total]),
   ];
   return `\ufeff${rows.map((line) => line.map(csvCell).join(';')).join('\r\n')}\r\n`;
+}
+
+/** Child-labour figures by zone. « masqué » is what the server hid: the browser never knew the number. */
+export function protectionShareCsv(t: ShareTable): string {
+  const show = (n: number | null) => (n === null ? 'masqué' : n);
+  const line = (name: string, r: ShareTable['total']) => [name, show(r.toConfirm), show(r.open), show(r.resolved)];
+  const lines = [
+    ['Situation au', t.referenceDate],
+    ['Zone des faits', 'À confirmer', 'Confirmés ouverts', 'Résolus vérifiés'],
+    ...t.zones.map((z) => line(z.name, z)),
+    line('Total', t.total),
+  ];
+  return `\ufeff${lines.map((l) => l.map(csvCell).join(';')).join('\r\n')}\r\n`;
 }

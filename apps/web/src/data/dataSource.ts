@@ -16,14 +16,16 @@ import type { DeviceRow } from '../domain/devices';
 import type { MappedParcel } from '../domain/parcels';
 import type { PlanterProgress } from '../domain/planters';
 import type {
-  CaseStatus,
-  FollowupKind,
+  BoardQuery,
+  CaseAction,
   IdentityCheck,
+  ProtectionBoard,
   ProtectionCaseDetail,
-  ProtectionCaseRow,
-  ProtectionCounters,
-  ProtectionFilters,
+  ProtectionService,
+  ServiceInput,
+  ShareTable,
   StaffMember,
+  ZoneOption,
 } from '../domain/protection';
 
 /**
@@ -86,13 +88,17 @@ export interface PortalDataSource {
   devices(): Promise<DeviceRow[]>;
   forgetDevice(installationId: string): Promise<void>;
 
-  // Child protection (migration 024): ADMIN, RESPONSABLE_DURABILITE, REFERENT_PROTECTION.
-  protectionQueue(filters: ProtectionFilters): Promise<ProtectionCaseRow[]>;
-  protectionCounters(siteId: string | null): Promise<ProtectionCounters>;
+  // Child protection (migrations 024 and 029): ADMIN, RESPONSABLE_DURABILITE, REFERENT_PROTECTION.
+  /** Figures, zones and one page of the list, from one server query with the same filters. */
+  protectionBoard(query: BoardQuery): Promise<ProtectionBoard>;
+  /** Figures by zone, small numbers already hidden by the server. */
+  protectionShare(ref: string | null): Promise<ShareTable>;
+  protectionZones(): Promise<ZoneOption[]>;
+  protectionServices(): Promise<ProtectionService[]>;
+  protectionSaveService(id: string | null, input: ServiceInput): Promise<ProtectionService[]>;
   protectionCase(id: string): Promise<ProtectionCaseDetail>;
-  protectionQualify(id: string, status: CaseStatus, reason: string): Promise<ProtectionCaseDetail>;
-  protectionAssign(id: string, assigneeId: string | null, dueOn: string | null): Promise<ProtectionCaseDetail>;
-  protectionAddFollowup(id: string, input: { kind: FollowupKind; plannedOn: string | null; doneOn: string | null; note: string }): Promise<ProtectionCaseDetail>;
+  /** null: the case went to the specialised circuit and this account may no longer read it. */
+  protectionSave(id: string, version: number, action: CaseAction): Promise<ProtectionCaseDetail | null>;
   protectionStaff(): Promise<StaffMember[]>;
   protectionIdentities(): Promise<IdentityCheck[]>;
   protectionResolveIdentity(id: string, note: string): Promise<void>;
