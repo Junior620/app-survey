@@ -41,7 +41,7 @@ D en remédiation, E en suivi, F et G résolus, H non confirmé, I besoin social
 10. Ouvrir « Tableau à partager » : les nombres de 1 à 4 sont masqués, aussi dans le fichier téléchargé.
 11. Refaire les étapes 1 à 4 sur un téléphone.
 
-## Sur le téléphone (après la migration 030 et le nouvel APK, jamais fait à ce jour)
+## Sur le téléphone (après la migration 032 et le nouvel APK, jamais fait à ce jour)
 
 1. Dans le portail, confier deux dossiers fictifs à un compte Durabilité. Sur le téléphone, ouvrir « Mes dossiers de protection » :
    les deux dossiers sont là, et aucun autre.

@@ -128,7 +128,7 @@ seule transaction avec verrou. Les tables n'ont aucun droit client. Le journal n
 le contenu. `web_protection_share` masque les petits nombres côté serveur et n'accepte aucun filtre. Tests :
 `rls/protection_remediation.rls.test.ts`.
 
-## Dossiers sur le téléphone (migration 030, pas en production)
+## Dossiers sur le téléphone (migration 032, pas en production)
 
 Voir `docs/protection-enfant/HORS_CONNEXION.md`. Deux fonctions seulement, `web_protection_field_pull` et
 `web_protection_field_submit`, pour les dossiers confiés au compte. Elles passent par les règles de la 029 (rôle, coopérative,

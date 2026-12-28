@@ -84,7 +84,7 @@ and encrypted (or migrated again), with all rows present and no leftover files.
 - Background or auto sync after a reboot, before the first unlock: on Android the app
   can't run before the first unlock anyway. Check after the first unlock with the screen locked.
 
-## 8. Child-protection cases (`scpb_protection.db`, needs migration 030 on a test server)
+## 8. Child-protection cases (`scpb_protection.db`, needs migration 032 on a test server)
 
 Functional steps: « Sur le téléphone » in `docs/protection-enfant/RECETTE.md`. Fictional cases only.
 

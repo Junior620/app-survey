@@ -1,5 +1,5 @@
 /**
- * Work on the assigned cases from the phone (migration 030), on the LOCAL test database. The code of
+ * Work on the assigned cases from the phone (migration 032), on the LOCAL test database. The code of
  * the phone itself (apps/mobile/src/protectionCases) talks to the real functions here: same sending,
  * same rules, same conflict. FICTIONAL case, rolled back after each test.
  *   npm run test:rls
@@ -21,6 +21,7 @@ const REFERENT = uid('d3');
 const AGENT = uid('d4');
 const VISITOR = uid('d5');
 const OTHER = uid('d6');
+const READER = uid('d7');
 const COOP = 'coop-terrain';
 const CASE = '00000000-0000-4000-9000-0000000000a1';
 const CASE2 = '00000000-0000-4000-9000-0000000000a2';
@@ -54,7 +55,7 @@ const owner = async <T = Json>(q: AsUser, sql: string, params?: unknown[]) => {
 
 async function seed(q: AsUser) {
   await q('reset role');
-  for (const [who, role, coop] of [[ADMIN, 'ADMIN', COOP], [DURA, 'RESPONSABLE_DURABILITE', COOP], [REFERENT, 'REFERENT_PROTECTION', COOP], [AGENT, 'AGENT_TERRAIN', COOP], [VISITOR, 'AUDITEUR', COOP], [OTHER, 'RESPONSABLE_DURABILITE', 'coop-voisine']]) {
+  for (const [who, role, coop] of [[ADMIN, 'ADMIN', COOP], [DURA, 'RESPONSABLE_DURABILITE', COOP], [REFERENT, 'REFERENT_PROTECTION', COOP], [AGENT, 'AGENT_TERRAIN', COOP], [VISITOR, 'AUDITEUR', COOP], [OTHER, 'RESPONSABLE_DURABILITE', 'coop-voisine'], [READER, 'UTILISATEUR', COOP]]) {
     await q(`insert into auth.users (id, email, aud, role) values ($1::uuid, $1::text || '@terrain.test', 'authenticated', 'authenticated')`, [who]);
     await q(`alter table public.profiles disable trigger guard_profile_update`);
     await q(`insert into public.profiles (id, email, full_name, role, cooperative_id) values ($1::uuid, $1::text || '@terrain.test', 'Compte ' || $2, $2, $3)
@@ -115,7 +116,9 @@ describe('Téléphone : seulement les dossiers confiés à la personne', () => {
       assert.deepEqual((await pull(q)).cases, [], 'même un administrateur : seulement s’il en est chargé');
       await as(q, OTHER);
       assert.deepEqual((await pull(q)).cases, []);
-      for (const who of [AGENT, VISITOR]) {
+      // « Utilisateur » reads the portal; even a case left in its name opens nothing here.
+      await owner(q, `update public.protection_cases set assignee = '${READER}' where id = '${CASE}'`);
+      for (const who of [AGENT, VISITOR, READER]) {
         await as(q, who);
         await assert.rejects(pull(q), denied('42501', /reserved to child protection staff/));
         await assert.rejects(submit(q), denied('42501', /reserved to child protection staff/));

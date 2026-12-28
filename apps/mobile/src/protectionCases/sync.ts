@@ -2,7 +2,7 @@ import type { FieldEntry, FieldCase } from './types';
 import type { FieldStore, PulledCase } from './store';
 
 /**
- * Sends what was written on the phone, then downloads the cases (migration 030). Pure: the network is
+ * Sends what was written on the phone, then downloads the cases (migration 032). Pure: the network is
  * passed in. Every entry keeps its key from one attempt to the next, so a lost answer never makes a
  * second visit; nothing is ever written over a case that has changed.
  */
@@ -19,7 +19,7 @@ export interface FieldTransport {
 
 /**
  * RESEAU: try again later. SESSION: sign in again. INDISPONIBLE: the server does not have migration
- * 030 yet. EFFACER: the phone was forgotten. ROLE_RETIRE: the account no longer follows cases.
+ * 032 yet. EFFACER: the phone was forgotten. ROLE_RETIRE: the account no longer follows cases.
  */
 export type SyncOutcome = 'OK' | 'RESEAU' | 'SESSION' | 'INDISPONIBLE' | 'EFFACER' | 'ROLE_RETIRE';
 export type SyncReport = { outcome: SyncOutcome; sent: number; conflicts: number; refused: number };

@@ -1,10 +1,10 @@
-# Dossiers de protection sur le téléphone, sans réseau (migration 030)
+# Dossiers de protection sur le téléphone, sans réseau (migration 032)
 
-Écrit le 28 décembre 2026. **Pas en production** : il faut la migration `030_protection_field.sql`, puis un nouvel APK.
+Écrit le 28 décembre 2026. **Pas en production** : il faut la migration `032_protection_field.sql`, puis un nouvel APK.
 Testé sur la base locale et par des tests automatiques, **pas encore sur un vrai téléphone**.
 
 - Téléphone : `apps/mobile/src/protectionCases/`, écrans `app/(protected)/protection-*.tsx`
-- Serveur : `supabase/migrations/030_protection_field.sql`, posée sur les règles de la 029
+- Serveur : `supabase/migrations/032_protection_field.sql`, posée sur les règles de la 029
 - Mots communs au portail et au téléphone : `packages/shared/src/protection/followup.ts`
 - Questions à poser : le même moteur que le portail (`packages/clmrs-engine/src/individual/remediation.ts`)
 
@@ -15,7 +15,8 @@ sont confiés**. Le téléphone reçoit : prénom, référence, sexe, âge, plan
 visites. Il ne reçoit **jamais** : point GPS, téléphone, pièce d'identité, réponses d'enquête, notes, récit, historique, coûts.
 
 La personne peut enregistrer une visite faite, répondre à une question et faire avancer une mesure. Confirmer, confier, résoudre
-ou clore un cas reste dans le portail : le serveur n'offre pas ces actions au téléphone.
+ou clore un cas reste dans le portail : le serveur n'offre pas ces actions au téléphone. Les rôles Agent terrain, Responsable de site,
+Visiteur et Utilisateur ne reçoivent aucun dossier.
 
 ## Stockage et effacement
 
@@ -56,5 +57,5 @@ notification. L'administrateur voit seulement un nombre de saisies en attente pa
 
 ## Mise en service (demande un « oui » clair)
 
-1. Sauvegarder la base, puis appliquer la 030. Le portail ne change pas. Sans la 030, le nouvel APK dit que le serveur n'est pas prêt.
+1. Sauvegarder la base, puis appliquer la 032. Le portail ne change pas. Sans la 032, le nouvel APK dit que le serveur n'est pas prêt.
 2. Construire et installer le nouvel APK, puis faire le contrôle « Sur le téléphone » de `RECETTE.md`.

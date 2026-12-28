@@ -11,7 +11,7 @@ import type {
 } from '@appsurvey/shared/src/protection/followup';
 
 /**
- * Child-protection cases on the phone (migration 030): only those given to the signed-in person, with
+ * Child-protection cases on the phone (migration 032): only those given to the signed-in person, with
  * what a visit needs. No GPS point, telephone number, survey answer, note or history is ever sent here.
  */
 export type FieldMeasure = {

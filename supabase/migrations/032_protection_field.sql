@@ -1,8 +1,8 @@
--- 030 — Child protection: work on the assigned cases from the phone, without network
+-- 032 — Child protection: work on the assigned cases from the phone, without network
 -- (mission « Suivi des cas de travail des enfants et remédiation », part of the mobile app).
 --
 -- LOCAL ONLY until the user says yes: never apply to the production project without that.
--- Needs 029 first. Useful only with a mobile app of the same version (a new APK, not built).
+-- Needs 029 and 031 first (there is no 030). Useful only with a mobile app of the same version (a new APK, not built).
 --
 -- The phone gets two doors, both for the staff of 029 and only for the cases given to the person:
 --   * web_protection_field_pull: the open cases assigned to the caller, with the little a visit needs.
@@ -43,6 +43,8 @@ begin
   foreach t in array array['protection_field_receipts', 'protection_device_erasures'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
+    -- Rule of 031. No right is given on these tables: this also holds if one is given by mistake later.
+    perform public.close_to_portal_reader(format('public.%I', t)::regclass);
   end loop;
 end $$;
 

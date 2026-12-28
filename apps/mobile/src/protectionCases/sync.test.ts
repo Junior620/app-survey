@@ -11,7 +11,7 @@ const visit: EntryContent = { type: 'visit', itemId: 'f-1', data: visitData() };
 const answer = (key: string): EntryContent => ({ type: 'fact', itemId: null, data: { key, value: 'NON', factOn: '2026-12-20', origin: 'ENFANT' } });
 const measure: EntryContent = { type: 'measure', itemId: 'm-1', data: { status: 'REALISEE', effectiveOn: '2026-12-20' } };
 
-/** A server that applies the rules of migration 030: one record per key, a version check, an owner. */
+/** A server that applies the rules of migration 032: one record per key, a version check, an owner. */
 class FakeServer implements FieldTransport {
   cases = new Map<string, FieldCase>();
   received = new Map<string, number>();

@@ -12,7 +12,7 @@ import type { EntryContent } from './types';
 
 /**
  * Child-protection cases given to the signed-in person: read and written on the phone, sent as soon as
- * the network is back (server: migration 030). Nothing goes through the general sync queue, its
+ * the network is back (server: migration 032). Nothing goes through the general sync queue, its
  * activity log or its error messages.
  */
 const ANSWER_TIMEOUT_MS = 30_000;
