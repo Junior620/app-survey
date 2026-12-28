@@ -1,7 +1,6 @@
 import type {
   CampaignRef,
   DashboardData,
-  RemainingPlanter,
   ResponseDetail,
   ResponseFilters,
   ResponsePage,
@@ -14,6 +13,8 @@ import type {
 import type { ActivityLine, AdminUser, AssignmentInput, CooperativeReport, NewUserInput, UserInput } from '../domain/admin';
 import type { AdminSite, MappingQualityReport, SiteDetail, TrainingData } from '../domain/field';
 import type { DeviceRow } from '../domain/devices';
+import type { MappedParcel } from '../domain/parcels';
+import type { PlanterProgress } from '../domain/planters';
 import type {
   CaseStatus,
   FollowupKind,
@@ -42,9 +43,8 @@ export interface PortalDataSource {
   responses(scope: Scope, filters: ResponseFilters, page: number, pageSize: number): Promise<ResponsePage>;
   responseDetail(id: string): Promise<ResponseDetail>;
   exportResponses(scope: Scope, filters: ResponseFilters): Promise<ResponseRow[]>;
-  remainingPlanters(scope: Scope): Promise<RemainingPlanter[]>;
+  /** Every active planter of the site (the target flag of the campaign is no longer shown). */
   targetCandidates(campaignId: string, siteId: string): Promise<TargetCandidate[]>;
-  setTargets(campaignId: string, siteId: string, planteurIds: string[]): Promise<void>;
 
   // Administration (migration 021 + the admin-users server function). Administrator only.
   listUsers(): Promise<AdminUser[]>;
@@ -74,6 +74,13 @@ export interface PortalDataSource {
   trainings(siteId: string): Promise<TrainingData>;
   createTraining(siteId: string, theme: string, siteCooperativeId: string | null): Promise<void>;
   cancelTraining(id: string): Promise<void>;
+
+  // Planters and plots, read-only: ADMIN and RESPONSABLE_DURABILITE (migrations 027 and 028).
+  /** Sites and campaigns of the header, for a profile that may not call listSites/listCampaigns. */
+  fieldScope(): Promise<{ sites: SiteRef[]; campaigns: CampaignRef[] }>;
+  planters(scope: Scope): Promise<PlanterProgress[]>;
+  /** Mapped plots, of one site or of all; `outlines` false leaves the contours out. */
+  parcelMap(siteId: string | null, outlines: boolean): Promise<MappedParcel[]>;
 
   // Phones (migration 023, administrator only).
   devices(): Promise<DeviceRow[]>;

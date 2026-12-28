@@ -5,20 +5,19 @@ import { LoginPage } from '../features/login/LoginPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { ResponsesPage } from '../features/responses/ResponsesPage';
 import { ResponseDetailPage } from '../features/responses/ResponseDetailPage';
-import { TargetsPage } from '../features/targets/TargetsPage';
 import { PlantersPage } from '../features/planters/PlantersPage';
 import { UsersPage } from '../features/admin/UsersPage';
 import { CampaignsPage } from '../features/admin/CampaignsPage';
 import { ActivityPage } from '../features/admin/ActivityPage';
 import { ReportsPage } from '../features/admin/ReportsPage';
 import { SitesPage } from '../features/admin/SitesPage';
-import { MappingPage } from '../features/admin/MappingPage';
+import { MappingPage } from '../features/mapping/MappingPage';
 import { TrainingsPage } from '../features/admin/TrainingsPage';
 import { DevicesPage } from '../features/admin/DevicesPage';
 import { ProtectionPage } from '../features/protection/ProtectionPage';
 import { ProtectionCasePage } from '../features/protection/ProtectionCasePage';
 import { ProtectionIdentitiesPage } from '../features/protection/ProtectionIdentitiesPage';
-import { mayAdminister, mayEditTargets, mayProtect, protectionOnly } from '../security/sensitiveKeys';
+import { mayAdminister, mayProtect, mayReadField } from '../security/sensitiveKeys';
 
 export function App() {
   const { session, ready } = usePortal();
@@ -46,13 +45,20 @@ export function App() {
       <Route path="protection/:id" element={<ProtectionCasePage />} />
     </>
   );
-  if (protectionOnly(session.profile)) {
-    // Responsable Durabilité, Référent protection: the protection area and nothing else.
+  const fieldRoutes = mayReadField(session.profile) && (
+    <>
+      <Route path="planteurs" element={<PlantersPage />} />
+      <Route path="cartographie" element={<MappingPage />} />
+    </>
+  );
+  if (mayProtect(session.profile) && !mayAdminister(session.profile)) {
+    // Référent protection: the protection area only. Durabilité et traçabilité: the planters and plots too.
     return (
       <Routes>
         <Route path="/connexion" element={<Navigate to="/protection" replace />} />
         <Route element={<Shell />}>
           {protectionRoutes}
+          {fieldRoutes}
           <Route path="*" element={<Navigate to="/protection" replace />} />
         </Route>
       </Routes>
@@ -63,11 +69,10 @@ export function App() {
       <Route path="/connexion" element={<Navigate to="/" replace />} />
       <Route element={<Shell />}>
         {protectionRoutes}
+        {fieldRoutes}
         <Route index element={<DashboardPage />} />
         <Route path="reponses" element={<ResponsesPage />} />
         <Route path="reponses/:id" element={<ResponseDetailPage />} />
-        {mayEditTargets(session.profile) && <Route path="planteurs" element={<PlantersPage />} />}
-        {mayEditTargets(session.profile) && <Route path="cibles" element={<TargetsPage />} />}
         {mayAdminister(session.profile) && (
           <>
             <Route path="comptes" element={<UsersPage />} />
@@ -75,7 +80,6 @@ export function App() {
             <Route path="journal" element={<ActivityPage />} />
             <Route path="rapports" element={<ReportsPage />} />
             <Route path="sites" element={<SitesPage />} />
-            <Route path="cartographie" element={<MappingPage />} />
             <Route path="formations" element={<TrainingsPage />} />
             <Route path="appareils" element={<DevicesPage />} />
           </>

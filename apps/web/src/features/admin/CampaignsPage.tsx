@@ -209,7 +209,7 @@ export function CampaignsPage() {
       {closing && (
         <Dialog
           title={`Clôturer « ${closing.name} » ?`}
-          description="Les téléphones ne l'utiliseront plus pour les nouvelles enquêtes. Les réponses déjà reçues restent visibles. La clôture est définitive."
+          description="Les téléphones ne l'utiliseront plus pour les nouvelles enquêtes. Les enquêtes déjà reçues restent visibles. La clôture est définitive."
           onClose={() => setClosing(null)}
         >
           <div className="dialog-actions">

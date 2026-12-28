@@ -3,34 +3,23 @@ import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useScope } from '../../app/Shell';
 import { listQuery, readFilters, scopeQuery } from '../../app/urlState';
-import { cached, useAsync, usePortal } from '../../data/portal';
+import { useAsync, usePortal } from '../../data/portal';
 import type { ResponseFilters, StatusFilter } from '../../domain/types';
 import { STATUS_LABELS } from '../../domain/types';
 import { responsesCsv } from '../../lib/csv';
 import { formatDateTime, formatNumber } from '../../lib/format';
-import { mayEditTargets, mayExport } from '../../security/sensitiveKeys';
+import { mayExport } from '../../security/sensitiveKeys';
 import { questionnaireIds, questionnaireTitle, snapshotFor } from '../../survey/versionRegistry';
 
 const PAGE_SIZE = 25;
 
 export function ResponsesPage() {
-  const [params] = useSearchParams();
-  const remaining = params.get('vue') === 'restants';
-  const { scope } = useScope();
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Réponses reçues</h1>
+        <h1>Enquêtes reçues</h1>
       </div>
-      <nav className="tabs" aria-label="Vues">
-        <Link to={`/reponses${listQuery(scope, readFilters(params))}`} aria-current={remaining ? undefined : 'page'}>
-          Réponses
-        </Link>
-        <Link to={`/reponses${listQuery(scope, { vue: 'restants' })}`} aria-current={remaining ? 'page' : undefined}>
-          Planteurs ciblés restants
-        </Link>
-      </nav>
-      {remaining ? <RemainingView /> : <ResponsesView />}
+      <ResponsesView />
     </div>
   );
 }
@@ -74,7 +63,7 @@ function ResponsesView() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `reponses-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `enquetes-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (error) {
@@ -141,7 +130,7 @@ function ResponsesView() {
       <p role="status" aria-live="polite" className="muted" style={{ marginBottom: 12 }}>
         {result.loading
           ? 'Chargement…'
-          : `${formatNumber(total)} réponse${total > 1 ? 's' : ''}${filtered ? ' pour ces filtres' : ''}, de la plus récente à la plus ancienne`}
+          : `${formatNumber(total)} enquête${total > 1 ? 's' : ''}${filtered ? ' pour ces filtres' : ''}, de la plus récente à la plus ancienne`}
       </p>
       {result.error ? (
         <div className="notice error" role="alert">
@@ -150,7 +139,7 @@ function ResponsesView() {
       ) : (
         <div className="table-wrap">
           <table className="stack">
-            <caption className="sr-only">Réponses reçues, de la plus récente à la plus ancienne</caption>
+            <caption className="sr-only">Enquêtes reçues, de la plus récente à la plus ancienne</caption>
             <thead>
               <tr>
                 <th scope="col">Planteur</th>
@@ -187,7 +176,7 @@ function ResponsesView() {
                       {!scope.siteId && <div className="sub">{r.siteName}</div>}
                     </td>
                     <td className="go">
-                      <Link to={href} aria-label={`Ouvrir la réponse ${r.planterCode ?? ''} reçue le ${formatDateTime(r.receivedAt)}`}>
+                      <Link to={href} aria-label={`Ouvrir l'enquête ${r.planterCode ?? ''} reçue le ${formatDateTime(r.receivedAt)}`}>
                         <ChevronRight className="icon" aria-hidden="true" />
                       </Link>
                     </td>
@@ -197,7 +186,7 @@ function ResponsesView() {
               {result.data && result.data.rows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="empty">
-                    {filtered ? 'Aucune réponse pour ces filtres. Effacez-les pour tout revoir.' : 'Aucune réponse reçue pour ce périmètre.'}
+                    {filtered ? 'Aucune enquête pour ces filtres. Effacez-les pour tout revoir.' : 'Aucune enquête reçue pour ce périmètre.'}
                   </td>
                 </tr>
               )}
@@ -220,61 +209,6 @@ function ResponsesView() {
           </button>
         </nav>
       )}
-    </>
-  );
-}
-
-function RemainingView() {
-  const { source, session } = usePortal();
-  const { scope } = useScope();
-  const dash = useAsync(
-    () => (scope.campaignId ? cached(`dash:${scope.siteId}:${scope.campaignId}`, () => source.dashboard(scope)) : Promise.resolve(null)),
-    [source, scope.siteId, scope.campaignId]
-  );
-  const list = useAsync(() => (scope.campaignId ? source.remainingPlanters(scope) : Promise.resolve([])), [source, scope.siteId, scope.campaignId]);
-
-  if (list.error) return <div className="notice error" role="alert">{list.error.message}</div>;
-  if (!list.data || !dash.data) return <p role="status">Chargement…</p>;
-  if (dash.data.coverage.targetCount == null)
-    return (
-      <div className="notice warning">
-        Cible non renseignée : aucune liste de planteurs ciblés pour ce périmètre.{' '}
-        {session && mayEditTargets(session.profile) && <Link to={`/cibles${scopeQuery(scope)}`}>Définir la cible</Link>}
-      </div>
-    );
-  return (
-    <>
-      <p role="status" className="muted" style={{ marginBottom: 12 }}>
-        {list.data.length} planteur{list.data.length > 1 ? 's' : ''} ciblé{list.data.length > 1 ? 's' : ''} sans enquête annuelle finalisée.
-      </p>
-      <div className="table-wrap">
-        <table>
-          <caption className="sr-only">Planteurs ciblés restants</caption>
-          <thead>
-            <tr>
-              <th scope="col">Planteur</th>
-              <th scope="col">Code</th>
-              <th scope="col">Site</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.map((p) => (
-              <tr key={p.id}>
-                <td className="who">{p.name ?? <span className="muted">Nom masqué</span>}</td>
-                <td className="num">{p.code}</td>
-                <td>{p.siteName}</td>
-              </tr>
-            ))}
-            {list.data.length === 0 && (
-              <tr>
-                <td colSpan={3} className="empty">
-                  Tous les planteurs ciblés ont une enquête annuelle finalisée.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
     </>
   );
 }

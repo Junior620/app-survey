@@ -1,41 +1,65 @@
-# Dictionnaire des indicateurs (Accueil)
+# Dictionnaire des indicateurs (Accueil, Planteurs, Cartographie GPS)
 
-**Périmètre commun** : coopérative de l'administrateur ∩ site actif (ou tous ses sites) ∩ campagne choisie.
-Une seule fonction SQL de périmètre (`web_scope_responses`, migration 020) sert à l'indicateur, à la liste
-et à l'export : ils concordent par construction (tests « Concordance »).
+**Périmètre commun** : coopérative de l'administrateur ∩ site choisi (ou tous ses sites) ∩ campagne choisie.
+L'Accueil et la page Planteurs utilisent le **même calcul** (`src/data/planterRows.ts`,
+`src/domain/planters.ts`) : ils montrent toujours les mêmes chiffres.
 
-Enquête prise en compte : `template_key = 'enquete-annuelle-exploitation'`, cible de type planteur.
-Une réponse = une ligne distincte par `id` (un renvoi ne crée pas de doublon).
+**Enquête annuelle** : `template_key = 'enquete-annuelle-exploitation'`. **Finalisée** : `business_status = 'submitted'`.
+Une enquête reçue = une ligne distincte par `id` (un renvoi ne crée pas de doublon). Les brouillons reçus
+comptent dans « Enquêtes reçues » ; les aperçus de questionnaire n'y sont pas.
 
-| Indicateur | Définition | Si aucune cible | Clic |
-|---|---|---|---|
-| Couverture des planteurs ciblés | planteurs **distincts** ciblés ayant ≥ 1 enquête annuelle finalisée (`business_status = 'submitted'`) ÷ planteurs ciblés | « Cible non renseignée » (jamais 0 %) | liste filtrée finalisées |
-| Enquêtes annuelles finalisées | nombre de réponses finalisées | compteur conservé | liste filtrée finalisées |
-| Planteurs ciblés restants | ciblés − couverts | « Cible non renseignée » | onglet « Planteurs ciblés restants » |
-| Enquêtes annuelles en cours | réponses `draft` ou `in_progress` reçues | compteur conservé | liste filtrée en cours |
+Les planteurs ciblés (`campaign_targets`) ne sont plus affichés depuis le 28/12/2026. Les tables et les
+fonctions du serveur sont gardées, avec leurs données.
 
-**Cible** : liste de planteurs choisie par l'administrateur, par campagne et par site (`campaign_targets`).
-« Tous mes sites » = somme des listes existantes ; un site sans liste apparaît « Cible non renseignée » dans les barres.
+## Accueil
 
-## Scénario de référence (testé serveur, démo et navigateur)
+| Indicateur | Définition | Clic |
+|---|---|---|
+| Avancement | planteurs **distincts** ayant ≥ 1 enquête annuelle finalisée ÷ tous les planteurs du périmètre | page Planteurs |
+| Enquêtes reçues | toutes les enquêtes reçues, tous questionnaires | liste des enquêtes |
+| Enquêtes annuelles finalisées | nombre d'**enquêtes** finalisées (un planteur enquêté deux fois compte deux fois) | liste filtrée finalisées |
+| Enquêtes annuelles restantes | planteurs sans enquête annuelle finalisée | page Planteurs, « Restantes » |
+| Dernière réception | date et heure (Cameroun) de la dernière enquête reçue par le serveur | — |
 
-8 planteurs ciblés, 6 enquêtes finalisées pour 5 planteurs distincts (un planteur enquêté deux fois) →
-**62,5 %**, **6**, **3** restants. Site sans liste → couverture et restants à `null`, compteur conservé.
-Après retrait d'un planteur non couvert de la cible (démo) : 5/7 = 71,4 %, 2 restants.
+## Page Planteurs
+
+Les chiffres portent sur tout le périmètre. La recherche et les onglets filtrent le tableau, pas les chiffres.
+
+| Indicateur | Définition |
+|---|---|
+| Planteurs | planteurs actifs du périmètre |
+| Enquêtes annuelles finalisées | **planteurs** ayant ≥ 1 enquête annuelle finalisée, avec le pourcentage |
+| Enquêtes annuelles restantes | planteurs − finalisés, dont ceux qui ont une enquête en cours |
+| Sans parcelle cartographiée | planteurs sans aucune parcelle relevée ; « — » si la migration 027 manque |
+
+Finalisés + restants = planteurs, toujours. Les enquêtes sont lues par pages de 500 jusqu'à la dernière :
+aucun chiffre ne s'arrête à une limite du serveur (tests au-delà de 500 enquêtes et de 1 000 planteurs).
+
+## Page Cartographie GPS
+
+Dernier relevé actif de chaque parcelle active (même règle que le contrôle `mapping_quality_report`).
+
+| Indicateur | Définition |
+|---|---|
+| Cartographies effectuées | parcelles ayant un relevé (contour, point ou relevé illisible) |
+| Surface mesurée | somme des surfaces calculées par le serveur, contours **valides** seulement |
+| Planteurs cartographiés | planteurs distincts ayant au moins une parcelle relevée |
+| Dernière cartographie | date et heure (Cameroun) du relevé le plus récent, sur le téléphone |
+
+La surface déclarée n'est plus affichée. Le seuil d'écart enregistré pour les téléphones est gardé tel quel.
 
 ## Graphiques
 
 - **Collecte cumulée** : enquêtes annuelles finalisées cumulées par **jour de réception** à l'heure de
   Douala (23:30 UTC le 15/12 compte pour le 16/12). La date de finalisation n'existe pas encore sur le serveur.
   Une seule série, sans légende, tableau des données disponible.
-- **Couverture par site** : une barre par site, cliquable vers la liste du site.
+- **Avancement par site** : une barre par site, cliquable vers les planteurs du site.
 
 ## Tableau « À traiter »
 
 | Ligne | Règle | Clic |
 |---|---|---|
 | En cours depuis plus de 7 jours | `draft`/`in_progress` reçues il y a plus de 7 jours | liste `statut=en_cours&anciennete=7` |
-| Planteurs ciblés sans enquête finalisée | = Restants | onglet restants |
 | Version que le portail ne sait pas relire | versions absentes du registre | liste filtrée sur le questionnaire |
 
 ## Complétude d'une réponse (page détail)

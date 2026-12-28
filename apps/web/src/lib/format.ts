@@ -44,6 +44,12 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   return date ? `${dateFmt.format(date)} à ${timeFmt.format(date)}` : '—';
 }
 
+/** HH:MM (heure de Douala). */
+export function formatTime(value: string | Date | null | undefined): string {
+  const date = toDate(value);
+  return date ? timeFmt.format(date) : '—';
+}
+
 /** Calendar day (AAAA-MM-JJ) in Douala, used to group by day. */
 export function doualaDay(value: string | Date): string {
   const date = toDate(value);

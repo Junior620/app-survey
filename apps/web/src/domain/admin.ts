@@ -17,7 +17,7 @@ export const ASSIGNABLE_ROLES: ManagedRole[] = ['AGENT_TERRAIN', 'RESPONSABLE_DU
 export const ROLE_LABELS: Record<string, string> = {
   AGENT_TERRAIN: 'Agent terrain',
   RESPONSABLE_SITE: 'Responsable de site',
-  RESPONSABLE_DURABILITE: 'Responsable durabilité',
+  RESPONSABLE_DURABILITE: 'Durabilité et traçabilité',
   REFERENT_PROTECTION: 'Référent protection',
   ADMIN: 'Administrateur',
   AUDITEUR: 'Auditeur',

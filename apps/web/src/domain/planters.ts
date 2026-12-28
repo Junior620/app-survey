@@ -1,5 +1,5 @@
 import { ANNUAL_TEMPLATE_KEY } from './indicators';
-import type { ResponseRow, TargetCandidate } from './types';
+import type { ResponseRow, SiteRef, TargetCandidate } from './types';
 
 /** Where a planter stands for the annual survey of the campaign. */
 export type AnnualState = 'finalisee' | 'en_cours' | 'aucune';
@@ -10,29 +10,34 @@ export type PlanterRow = {
   name: string | null;
   siteId: string;
   siteName: string;
-  targeted: boolean;
   annual: AnnualState;
   /** Last annual survey received for this planter, whatever its status. */
   lastReceivedAt: string | null;
   agentName: string | null;
   /** The response to open: the latest finalized one, else the latest received. */
   openResponseId: string | null;
+  /** Mapped plots of the planter; null when the server cannot tell yet (migration 027). */
+  parcels: number | null;
 };
 
-export type PlanterSummary = { total: number; targeted: number; finalized: number; remaining: number };
+/** What web_planters gives (migration 028): a row without the survey to open nor the plots. */
+export type PlanterProgress = Omit<PlanterRow, 'openResponseId' | 'parcels'>;
 
 export type SitePlanters = { siteId: string; siteName: string; candidates: TargetCandidate[] };
 
 /**
  * One row per planter of the chosen sites, with the state of its annual survey.
- * Built from two existing reads (planters of each site with their target flag,
- * annual responses of the scope), so the server needs no new function.
+ * Built from two reads of the administrator (planters of each site, annual responses of the
+ * scope). web_planters (migration 028) repeats these rules in SQL for « Durabilité et
+ * traçabilité », who does not read the surveys; a test compares both.
  */
 export function buildPlanterRows(sites: SitePlanters[], responses: ResponseRow[]): PlanterRow[] {
   const byPlanter = new Map<string, ResponseRow[]>();
   for (const r of responses) {
     if (r.templateKey !== ANNUAL_TEMPLATE_KEY || !r.targetId) continue;
-    byPlanter.set(r.targetId, [...(byPlanter.get(r.targetId) ?? []), r]);
+    const mine = byPlanter.get(r.targetId);
+    if (mine) mine.push(r);
+    else byPlanter.set(r.targetId, [r]);
   }
   return sites.flatMap((site) =>
     site.candidates.map((c) => {
@@ -45,33 +50,69 @@ export function buildPlanterRows(sites: SitePlanters[], responses: ResponseRow[]
         name: c.name || null,
         siteId: site.siteId,
         siteName: site.siteName,
-        targeted: c.targeted,
         annual: finalized.length > 0 ? 'finalisee' : mine.length > 0 ? 'en_cours' : 'aucune',
         lastReceivedAt: mine[0]?.receivedAt ?? null,
-        agentName: (open ?? mine[0])?.agentName ?? null,
+        agentName: open?.agentName ?? null,
         openResponseId: open?.id ?? null,
+        parcels: null,
       } satisfies PlanterRow;
     })
   );
 }
 
+/** Adds the number of mapped plots; `counts` null when it could not be read. */
+export function withParcels(rows: PlanterRow[], counts: ReadonlyMap<string, number> | null): PlanterRow[] {
+  return rows.map((r) => ({ ...r, parcels: counts ? (counts.get(r.id) ?? 0) : null }));
+}
+
+/**
+ * Figures of the Planteurs page and of the Accueil. They count planters, not surveys: a planter
+ * surveyed twice counts once, so finalized + remaining = total.
+ */
+export type PlanterSummary = {
+  total: number;
+  /** Planters with at least one finalized annual survey in the campaign. */
+  finalized: number;
+  /** Planters without one, whether their survey is started or not. */
+  remaining: number;
+  /** Part of `remaining` whose survey is started. */
+  inProgress: number;
+  /** finalized ÷ total; null without any planter (never 0 % by default). */
+  rate: number | null;
+  /** Planters without a mapped plot; null when the server cannot tell yet. */
+  withoutParcel: number | null;
+};
+
 export function summarizePlanters(rows: PlanterRow[]): PlanterSummary {
+  const finalized = rows.filter((r) => r.annual === 'finalisee').length;
   return {
     total: rows.length,
-    targeted: rows.filter((r) => r.targeted).length,
-    finalized: rows.filter((r) => r.annual === 'finalisee').length,
-    remaining: rows.filter((r) => r.targeted && r.annual !== 'finalisee').length,
+    finalized,
+    remaining: rows.length - finalized,
+    inProgress: rows.filter((r) => r.annual === 'en_cours').length,
+    rate: rows.length > 0 ? finalized / rows.length : null,
+    withoutParcel: rows.some((r) => r.parcels == null) ? null : rows.filter((r) => r.parcels === 0).length,
   };
 }
 
-export type PlanterTab = 'tous' | 'cibles' | 'restants' | 'hors-cible';
-export const PLANTER_TABS: PlanterTab[] = ['tous', 'cibles', 'restants', 'hors-cible'];
+export type SiteProgress = { siteId: string; siteName: string; total: number; finalized: number; rate: number | null };
 
-export function inTab(row: PlanterRow, tab: PlanterTab): boolean {
-  if (tab === 'cibles') return row.targeted;
-  if (tab === 'restants') return row.targeted && row.annual !== 'finalisee';
-  if (tab === 'hors-cible') return !row.targeted;
-  return true;
+/** Progress of each site, in the order of the sites; a site without planters is kept (rate null). */
+export function progressBySite(sites: SiteRef[], rows: PlanterRow[]): SiteProgress[] {
+  return sites.map((s) => {
+    const { total, finalized, rate } = summarizePlanters(rows.filter((r) => r.siteId === s.id));
+    return { siteId: s.id, siteName: s.name, total, finalized, rate };
+  });
+}
+
+/** Views of the list. « restants » = « en_cours » + « aucune ». */
+export type PlanterView = 'tous' | 'finalisee' | 'restants' | 'en_cours' | 'aucune';
+export const PLANTER_VIEWS: PlanterView[] = ['tous', 'finalisee', 'restants', 'en_cours', 'aucune'];
+
+export function inView(row: PlanterRow, view: PlanterView): boolean {
+  if (view === 'tous') return true;
+  if (view === 'restants') return row.annual !== 'finalisee';
+  return row.annual === view;
 }
 
 /** Code or name, case and accents ignored. */
@@ -79,18 +120,4 @@ export function matchesSearch(row: PlanterRow, query: string): boolean {
   const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
   const q = fold(query.trim());
   return !q || fold(`${row.code} ${row.name ?? ''}`).includes(q);
-}
-
-/**
- * The target lists to save, site by site, when the selected planters are added to
- * or removed from the target. Sites without a change are left out.
- */
-export function targetChanges(rows: PlanterRow[], selected: ReadonlySet<string>, add: boolean): Map<string, string[]> {
-  const changes = new Map<string, string[]>();
-  const sites = new Set(rows.filter((r) => selected.has(r.id) && r.targeted !== add).map((r) => r.siteId));
-  for (const siteId of sites) {
-    const ids = rows.filter((r) => r.siteId === siteId && (selected.has(r.id) ? add : r.targeted)).map((r) => r.id);
-    changes.set(siteId, ids);
-  }
-  return changes;
 }

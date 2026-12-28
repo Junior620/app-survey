@@ -1,139 +1,107 @@
-import { useEffect, useId, useMemo, useState, type ComponentType } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleCheck, Download, Hourglass, Search, Target, Users } from 'lucide-react';
+import { useId, useMemo, useState, type ComponentType } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleCheck, Download, Hourglass, MapPinOff, Search, Users, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useScope } from '../../app/Shell';
-import { scopeQuery } from '../../app/urlState';
-import { clearCache, useAsync, usePortal } from '../../data/portal';
-import { ANNUAL_TEMPLATE_KEY } from '../../domain/indicators';
-import {
-  buildPlanterRows,
-  inTab,
-  matchesSearch,
-  PLANTER_TABS,
-  summarizePlanters,
-  targetChanges,
-  type AnnualState,
-  type PlanterRow,
-  type PlanterTab,
-} from '../../domain/planters';
+import { plantersQuery, scopeQuery } from '../../app/urlState';
+import { loadFieldPlanterRows, loadPlanterRows, planterRowsKey } from '../../data/planterRows';
+import { cached, useAsync, usePortal } from '../../data/portal';
+import { parcelsByPlanter } from '../../domain/parcels';
+import { inView, matchesSearch, PLANTER_VIEWS, summarizePlanters, withParcels, type AnnualState, type PlanterRow, type PlanterView } from '../../domain/planters';
 import { plantersCsv } from '../../lib/csv';
-import { formatDateTime, formatNumber } from '../../lib/format';
+import { formatDateTime, formatNumber, formatPercent } from '../../lib/format';
+import { mayAdminister } from '../../security/sensitiveKeys';
 
 const PAGE_SIZE = 20;
-const TAB_LABELS: Record<PlanterTab, string> = { tous: 'Tous', cibles: 'Ciblés', restants: 'Restants', 'hors-cible': 'Hors cible' };
+const VIEW_LABELS: Record<PlanterView, string> = {
+  tous: 'Tous',
+  finalisee: 'Finalisées',
+  restants: 'Restantes',
+  en_cours: 'En cours',
+  aucune: 'Pas commencées',
+};
 const ANNUAL: Record<AnnualState, { label: string; tone: string }> = {
   finalisee: { label: 'Finalisée', tone: 'ok' },
   en_cours: { label: 'En cours', tone: 'wait' },
   aucune: { label: 'Pas commencée', tone: '' },
 };
-const ANNUAL_FILTERS = ['finalisee', 'en_cours', 'aucune'] as const;
-type SortKey = 'name' | 'code' | 'annual' | 'last';
+type SortKey = 'name' | 'code' | 'annual' | 'last' | 'parcels';
 const ANNUAL_ORDER: Record<AnnualState, number> = { aucune: 0, en_cours: 1, finalisee: 2 };
 
 const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n > 1 ? many : one}`;
 
+type Kpi = {
+  label: string;
+  /** Null: not known (yet). */
+  value: number | null;
+  hint: string;
+  icon: ComponentType<{ className?: string }>;
+  to: string;
+  tone?: string;
+  active: boolean;
+};
+
 /**
  * Every planter of the chosen sites and where it stands for the annual survey of the campaign.
- * Layout of a classic users screen (figures in cards, tabs, search, filter, a selectable table),
- * in SCPB colours. The search stays in the page state, never in the URL.
+ * Layout of a classic users screen (figures in cards, tabs, search, table), in SCPB colours.
+ * The figures follow the site and the campaign of the header; the search and the tabs only
+ * narrow the list. The search stays in the page state, never in the URL.
  */
 export function PlantersPage() {
-  const { source } = usePortal();
+  const { source, session } = usePortal();
+  // « Durabilité et traçabilité » reads the same list without opening the surveys.
+  const admin = !!session && mayAdminister(session.profile);
   const { scope, sites, campaigns } = useScope();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'code', asc: true });
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const searchId = useId();
-  const filterId = useId();
 
-  const tab = (PLANTER_TABS as string[]).includes(params.get('onglet') ?? '') ? (params.get('onglet') as PlanterTab) : 'tous';
-  const annualFilter = (ANNUAL_FILTERS as readonly string[]).includes(params.get('enquete') ?? '') ? (params.get('enquete') as AnnualState) : null;
+  const view = (PLANTER_VIEWS as string[]).includes(params.get('enquete') ?? '') ? (params.get('enquete') as PlanterView) : 'tous';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
 
   const chosenSites = useMemo(() => (scope.siteId ? sites.filter((s) => s.id === scope.siteId) : sites), [sites, scope.siteId]);
-  const data = useAsync(async () => {
-    if (chosenSites.length === 0) return [];
-    // Without a campaign every planter is still listed, none of them targeted (the server
-    // finds no target for an empty campaign id), with its annual surveys of every campaign.
-    const campaignId = scope.campaignId ?? '';
-    const [lists, responses] = await Promise.all([
-      Promise.all(chosenSites.map(async (s) => ({ siteId: s.id, siteName: s.name, candidates: await source.targetCandidates(campaignId, s.id) }))),
-      source.exportResponses(scope, { status: 'toutes', questionnaire: ANNUAL_TEMPLATE_KEY, olderThanDays: null }),
-    ]);
-    return buildPlanterRows(lists, responses);
-  }, [source, scope.campaignId, chosenSites]);
+  const data = useAsync(
+    chosenSites.length > 0 ? () => cached(planterRowsKey(scope), () => (admin ? loadPlanterRows(source, chosenSites, scope) : loadFieldPlanterRows(source, scope))) : null,
+    [source, admin, scope.campaignId, chosenSites]
+  );
+  // Plots of every site: a planter may have a plot on another one. Without the server function
+  // (migration 027) the page works the same, only this figure is missing.
+  const plots = useAsync(() => cached('parcels-light', () => source.parcelMap(null, false)), [source]);
 
-  useEffect(() => setSelected(new Set()), [scope.siteId, scope.campaignId]);
-  useEffect(() => setMessage(null), [scope.siteId, scope.campaignId]);
-
-  const all = useMemo(() => data.data ?? [], [data.data]);
+  const all = useMemo(() => withParcels(data.data ?? [], plots.data ? parcelsByPlanter(plots.data) : null), [data.data, plots.data]);
   const summary = summarizePlanters(all);
+  const knowsPlots = plots.data != null;
+  const noPlotOnly = knowsPlots && params.get('parcelle') === 'aucune';
+  const base = useMemo(() => (noPlotOnly ? all.filter((r) => r.parcels === 0) : all), [all, noPlotOnly]);
   const shown = useMemo(() => {
-    const list = all.filter((r) => inTab(r, tab) && (!annualFilter || r.annual === annualFilter) && matchesSearch(r, search));
+    const list = base.filter((r) => inView(r, view) && matchesSearch(r, search));
     const dir = sort.asc ? 1 : -1;
-    const by = (r: PlanterRow): string | number =>
-      sort.key === 'name' ? (r.name ?? '').toLocaleLowerCase('fr') : sort.key === 'code' ? r.code : sort.key === 'annual' ? ANNUAL_ORDER[r.annual] : (r.lastReceivedAt ?? '');
+    const by = (r: PlanterRow): string | number => {
+      if (sort.key === 'name') return (r.name ?? '').toLocaleLowerCase('fr');
+      if (sort.key === 'annual') return ANNUAL_ORDER[r.annual];
+      if (sort.key === 'last') return r.lastReceivedAt ?? '';
+      if (sort.key === 'parcels') return r.parcels ?? -1;
+      return r.code;
+    };
     return list.sort((a, b) => {
       const x = by(a);
       const y = by(b);
       return (x < y ? -1 : x > y ? 1 : a.code.localeCompare(b.code)) * dir;
     });
-  }, [all, tab, annualFilter, search, sort]);
+  }, [base, view, search, sort]);
 
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const rows = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  const allOnPage = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const someOnPage = rows.some((r) => selected.has(r.id));
 
-  const setParam = (patch: Record<string, string | null>) => {
+  const setPage = (n: number) => {
     const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v);
-      else next.delete(k);
-    }
-    if (!('page' in patch)) next.delete('page');
+    if (n > 1) next.set('page', String(n));
+    else next.delete('page');
     setParams(next);
   };
-  const tabQuery = (t: PlanterTab, enquete: AnnualState | null = null) => {
-    const next = new URLSearchParams(scopeQuery(scope).slice(1));
-    if (t !== 'tous') next.set('onglet', t);
-    if (enquete) next.set('enquete', enquete);
-    const s = next.toString();
-    return `/planteurs${s ? `?${s}` : ''}`;
-  };
-  const toggle = (id: string, on: boolean) => {
-    setMessage(null);
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  };
+  const link = (enquete: PlanterView, sansParcelle = false) => `/planteurs${plantersQuery(scope, { enquete, sansParcelle })}`;
   const sortBy = (key: SortKey) => setSort((s) => ({ key, asc: s.key === key ? !s.asc : true }));
-
-  const applyTarget = async (add: boolean) => {
-    if (!scope.campaignId) return;
-    const changes = targetChanges(all, selected, add);
-    setBusy(true);
-    setMessage(null);
-    try {
-      for (const [siteId, ids] of changes) await source.setTargets(scope.campaignId, siteId, ids);
-      clearCache();
-      const n = [...selected].filter((id) => all.find((r) => r.id === id)?.targeted !== add).length;
-      setMessage({ kind: 'ok', text: `${plural(n, 'planteur', 'planteurs')} ${add ? 'ajouté' : 'retiré'}${n > 1 ? 's' : ''} ${add ? 'à' : 'de'} la cible.` });
-      setSelected(new Set());
-      data.reload();
-    } catch (error) {
-      setMessage({ kind: 'error', text: (error as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const onExport = () => {
     const blob = new Blob([plantersCsv(shown)], { type: 'text/csv;charset=utf-8' });
@@ -148,40 +116,37 @@ export function PlantersPage() {
   const siteLabel = scope.siteId ? (chosenSites[0]?.name ?? '') : 'Tous vos sites';
   const campaignName = campaigns.find((c) => c.id === scope.campaignId)?.name ?? '';
   const many = !scope.siteId && chosenSites.length > 1;
-  const selectedRows = all.filter((r) => selected.has(r.id));
-  const canAdd = scope.campaignId != null && selectedRows.some((r) => !r.targeted);
-  const canRemove = scope.campaignId != null && selectedRows.some((r) => r.targeted);
+  const columns = 5 + (many ? 1 : 0) + (knowsPlots ? 1 : 0);
+  const ready = data.data != null;
 
-  const kpis: Array<{ label: string; value: number; hint: string; icon: ComponentType<{ className?: string }>; to: string; tone?: string; faces: PlanterRow[]; active: boolean }> = [
-    { label: 'Planteurs', value: summary.total, hint: many ? 'sur vos sites' : 'inscrits sur le site', icon: Users, to: tabQuery('tous'), faces: all, active: tab === 'tous' && !annualFilter },
+  const kpis: Kpi[] = [
+    { label: 'Planteurs', value: ready ? summary.total : null, hint: many ? 'sur vos sites' : 'inscrits sur le site', icon: Users, to: link('tous'), active: view === 'tous' && !noPlotOnly },
     {
-      label: 'Ciblés',
-      value: summary.targeted,
-      hint: `sur ${plural(summary.total, 'planteur', 'planteurs')}`,
-      icon: Target,
-      to: tabQuery('cibles'),
-      faces: all.filter((r) => r.targeted),
-      active: tab === 'cibles' && !annualFilter,
-    },
-    {
-      label: 'Enquête annuelle finalisée',
-      value: summary.finalized,
-      hint: 'planteurs, ciblés ou non',
+      label: 'Enquêtes annuelles finalisées',
+      value: ready ? summary.finalized : null,
+      hint: summary.rate == null ? 'planteurs' : `${formatPercent(summary.rate)} des planteurs`,
       icon: CircleCheck,
       tone: 'ok',
-      to: tabQuery('tous', 'finalisee'),
-      faces: all.filter((r) => r.annual === 'finalisee'),
-      active: tab === 'tous' && annualFilter === 'finalisee',
+      to: link('finalisee'),
+      active: view === 'finalisee' && !noPlotOnly,
     },
     {
-      label: 'Restants',
-      value: summary.remaining,
-      hint: 'ciblés, sans enquête finalisée',
+      label: 'Enquêtes annuelles restantes',
+      value: ready ? summary.remaining : null,
+      hint: `planteurs, dont ${formatNumber(summary.inProgress)} en cours`,
       icon: Hourglass,
       tone: 'wait',
-      to: tabQuery('restants'),
-      faces: all.filter((r) => inTab(r, 'restants')),
-      active: tab === 'restants' && !annualFilter,
+      to: link('restants'),
+      active: view === 'restants' && !noPlotOnly,
+    },
+    {
+      label: 'Sans parcelle cartographiée',
+      value: ready ? summary.withoutParcel : null,
+      hint: plots.error ? 'chiffre indisponible pour le moment' : 'planteurs sans relevé GPS',
+      icon: MapPinOff,
+      tone: 'wait',
+      to: link('tous', knowsPlots),
+      active: noPlotOnly && view === 'tous',
     },
   ];
 
@@ -196,15 +161,11 @@ export function PlantersPage() {
             </p>
             {!scope.campaignId ? (
               <p className="sub">
-                Aucune campagne pour l'instant : la liste est complète, mais personne n'est ciblé.{' '}
-                <Link to={`/campagnes${scopeQuery(scope)}`}>Créer une campagne</Link> pour choisir la cible.
+                Aucune campagne pour l'instant : les enquêtes de toutes les campagnes sont comptées.{' '}
+                {admin && <Link to={`/campagnes${scopeQuery(scope)}`}>Créer une campagne</Link>}
               </p>
             ) : null}
           </div>
-          <Link className="button" to={`/cibles${scopeQuery(scope)}`}>
-            <Target className="icon" aria-hidden="true" />
-            Gérer la cible
-          </Link>
         </div>
 
         {data.error ? (
@@ -220,10 +181,7 @@ export function PlantersPage() {
                     <k.icon className="icon" aria-hidden="true" />
                   </span>
                   <span className="kpi-label">{k.label}</span>
-                  <span className="kpi-row">
-                    <span className="kpi-value">{data.data ? formatNumber(k.value) : '—'}</span>
-                    <Faces rows={k.faces} />
-                  </span>
+                  <span className="kpi-value">{k.value == null ? '—' : formatNumber(k.value)}</span>
                   <span className="kpi-hint">{k.hint}</span>
                 </Link>
               ))}
@@ -233,10 +191,10 @@ export function PlantersPage() {
               <h2 id="liste-planteurs" className="sr-only">
                 Liste des planteurs
               </h2>
-              <nav className="tabs panel-tabs" aria-label="Vues">
-                {PLANTER_TABS.map((t) => (
-                  <Link key={t} to={tabQuery(t, annualFilter)} aria-current={tab === t ? 'page' : undefined}>
-                    {TAB_LABELS[t]} <span className="count">{all.filter((r) => inTab(r, t)).length}</span>
+              <nav className="tabs panel-tabs" aria-label="État de l'enquête annuelle">
+                {PLANTER_VIEWS.map((v) => (
+                  <Link key={v} to={link(v, noPlotOnly)} aria-current={view === v ? 'page' : undefined}>
+                    {VIEW_LABELS[v]} <span className="count">{formatNumber(base.filter((r) => inView(r, v)).length)}</span>
                   </Link>
                 ))}
               </nav>
@@ -253,97 +211,48 @@ export function PlantersPage() {
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value);
-                      if (page > 1) setParam({ page: null });
+                      if (page > 1) setPage(1);
                     }}
                     autoComplete="off"
                     placeholder="Rechercher par code ou nom"
                   />
                 </div>
+                {noPlotOnly && (
+                  <Link className="chip wait filter-chip" to={link(view)} aria-label="Retirer le filtre « sans parcelle cartographiée »">
+                    Sans parcelle cartographiée <X className="icon" aria-hidden="true" />
+                  </Link>
+                )}
                 <span className="spacer" />
-                <div className="field inline">
-                  <label htmlFor={filterId}>Enquête annuelle</label>
-                  <select id={filterId} value={annualFilter ?? ''} onChange={(e) => setParam({ enquete: e.target.value || null })}>
-                    <option value="">Tous les états</option>
-                    {ANNUAL_FILTERS.map((a) => (
-                      <option key={a} value={a}>
-                        {ANNUAL[a].label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
                 <button type="button" className="button ghost" onClick={onExport} disabled={shown.length === 0}>
                   <Download className="icon" aria-hidden="true" />
                   Exporter (CSV)
                 </button>
               </div>
 
-              {(selected.size > 0 || message) && (
-                <div className="bulkbar" role="status" aria-live="polite">
-                  {message ? (
-                    <span className={message.kind === 'error' ? 'bulk-error' : 'status ok'}>{message.text}</span>
-                  ) : (
-                    <>
-                      <b>{plural(selected.size, 'planteur sélectionné', 'planteurs sélectionnés')}</b>
-                      <span className="bulk-actions">
-                        <button type="button" className="button small" onClick={() => applyTarget(true)} disabled={busy || !canAdd}>
-                          Ajouter à la cible
-                        </button>
-                        <button type="button" className="button ghost small" onClick={() => applyTarget(false)} disabled={busy || !canRemove}>
-                          Retirer de la cible
-                        </button>
-                        <button type="button" className="link-button" onClick={() => setSelected(new Set())}>
-                          Tout désélectionner
-                        </button>
-                      </span>
-                    </>
-                  )}
-                  {message && (
-                    <button type="button" className="link-button" onClick={() => setMessage(null)}>
-                      Fermer
-                    </button>
-                  )}
-                </div>
-              )}
-
               <div className="table-wrap panel-table">
                 <table>
                   <caption className="sr-only">Planteurs et état de leur enquête annuelle</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="pick">
-                        <input
-                          type="checkbox"
-                          checked={allOnPage}
-                          ref={(el) => {
-                            if (el) el.indeterminate = someOnPage && !allOnPage;
-                          }}
-                          onChange={(e) => rows.forEach((r) => toggle(r.id, e.target.checked))}
-                          aria-label={`Sélectionner les ${rows.length} planteurs de cette page`}
-                          disabled={rows.length === 0}
-                        />
-                      </th>
                       <SortHeader label="Planteur" k="name" sort={sort} onSort={sortBy} />
                       <SortHeader label="Code" k="code" sort={sort} onSort={sortBy} />
                       {many && <th scope="col">Site</th>}
-                      <th scope="col">Cible</th>
                       <SortHeader label="Enquête annuelle" k="annual" sort={sort} onSort={sortBy} />
-                      <SortHeader label="Dernière réception" k="last" sort={sort} onSort={sortBy} />
+                      <SortHeader label="Dernière réception (date et heure)" k="last" sort={sort} onSort={sortBy} />
                       <th scope="col">Agent</th>
+                      {knowsPlots && <SortHeader label="Parcelles GPS" k="parcels" sort={sort} onSort={sortBy} />}
                     </tr>
                   </thead>
                   <tbody>
-                    {!data.data && (
+                    {!ready && (
                       <tr>
-                        <td colSpan={many ? 8 : 7} className="empty">
-                          Chargement des planteurs…
+                        <td colSpan={columns} className="empty">
+                          {data.loading ? 'Chargement des planteurs…' : 'Aucun site dans ce périmètre.'}
                         </td>
                       </tr>
                     )}
                     {rows.map((r) => (
-                      <tr key={r.id} className={selected.has(r.id) ? 'picked' : undefined}>
-                        <td className="pick">
-                          <input type="checkbox" checked={selected.has(r.id)} onChange={(e) => toggle(r.id, e.target.checked)} aria-label={`Sélectionner ${r.name ?? r.code}`} />
-                        </td>
+                      <tr key={r.id}>
                         <td>
                           <span className="person">
                             <span className="initials" aria-hidden="true">
@@ -360,21 +269,19 @@ export function PlantersPage() {
                         <td className="num">{r.code}</td>
                         {many && <td>{r.siteName}</td>}
                         <td>
-                          <span className={`badge${r.targeted ? ' olive' : ''}`}>{r.targeted ? 'Ciblé' : 'Hors cible'}</span>
-                        </td>
-                        <td>
                           <span className={`badge ${ANNUAL[r.annual].tone}`}>
                             {r.annual === 'finalisee' && <CircleCheck className="icon" aria-hidden="true" />}
                             {ANNUAL[r.annual].label}
                           </span>
                         </td>
-                        <td className="num">{r.lastReceivedAt ? formatDateTime(r.lastReceivedAt) : <span className="muted">—</span>}</td>
+                        <td className="num">{r.lastReceivedAt ? formatDateTime(r.lastReceivedAt) : <span className="muted">Rien reçu</span>}</td>
                         <td>{r.agentName ?? <span className="muted">—</span>}</td>
+                        {knowsPlots && <td className="num">{r.parcels ? formatNumber(r.parcels) : <span className="muted">Aucune</span>}</td>}
                       </tr>
                     ))}
-                    {data.data && rows.length === 0 && (
+                    {ready && rows.length === 0 && (
                       <tr>
-                        <td colSpan={many ? 8 : 7} className="empty">
+                        <td colSpan={columns} className="empty">
                           {all.length === 0 ? 'Aucun planteur inscrit sur ce périmètre.' : 'Aucun planteur pour cette recherche ou ce filtre.'}
                         </td>
                       </tr>
@@ -384,15 +291,15 @@ export function PlantersPage() {
               </div>
 
               <div className="panel-foot">
-                <span className="muted">{plural(shown.length, 'résultat', 'résultats')}</span>
+                <span className="muted">{plural(shown.length, 'planteur', 'planteurs')}. Heures du Cameroun.</span>
                 <nav className="pager" aria-label="Pages">
-                  <button type="button" className="icon-button" onClick={() => setParam({ page: current > 2 ? String(current - 1) : null })} disabled={current <= 1} aria-label="Page précédente">
+                  <button type="button" className="icon-button" onClick={() => setPage(current - 1)} disabled={current <= 1} aria-label="Page précédente">
                     <ChevronLeft className="icon" aria-hidden="true" />
                   </button>
                   <span>
                     <span className="page-box">{current}</span> sur {pages}
                   </span>
-                  <button type="button" className="icon-button" onClick={() => setParam({ page: String(current + 1) })} disabled={current >= pages} aria-label="Page suivante">
+                  <button type="button" className="icon-button" onClick={() => setPage(current + 1)} disabled={current >= pages} aria-label="Page suivante">
                     <ChevronRight className="icon" aria-hidden="true" />
                   </button>
                 </nav>
@@ -415,22 +322,6 @@ function SortHeader({ label, k, sort, onSort }: { label: string; k: SortKey; sor
         <Icon className="icon" aria-hidden="true" />
       </button>
     </th>
-  );
-}
-
-/** Up to three initials of the group, then « +n ». Decorative: the number beside it says the same. */
-function Faces({ rows }: { rows: PlanterRow[] }) {
-  if (rows.length === 0) return null;
-  const rest = rows.length - 3;
-  return (
-    <span className="faces" aria-hidden="true">
-      {rows.slice(0, 3).map((r) => (
-        <span key={r.id} className="initials">
-          {initials(r.name, r.code)}
-        </span>
-      ))}
-      {rest > 0 && <span className="initials more">+{rest}</span>}
-    </span>
   );
 }
 

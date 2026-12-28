@@ -24,7 +24,7 @@ type RoleTab = 'tous' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' 
 const TABS: Array<{ value: RoleTab; label: string }> = [
   { value: 'tous', label: 'Tous' },
   { value: 'AGENT_TERRAIN', label: 'Agents terrain' },
-  { value: 'RESPONSABLE_DURABILITE', label: 'Durabilité' },
+  { value: 'RESPONSABLE_DURABILITE', label: 'Durabilité et traçabilité' },
   { value: 'AUDITEUR', label: 'Auditeurs' },
   { value: 'ADMIN', label: 'Administrateurs' },
 ];
@@ -409,6 +409,7 @@ function UserDialog({
               ))}
             </select>
             {isSelf && <small className="help">Vous ne pouvez pas changer votre propre rôle.</small>}
+            {role === 'RESPONSABLE_DURABILITE' && <small className="help">Sur le portail : la protection de l’enfant, et la lecture des planteurs et des parcelles.</small>}
           </div>
           <div className="field">
             <label htmlFor={ids.region}>Région (facultatif)</label>

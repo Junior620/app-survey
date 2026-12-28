@@ -79,6 +79,7 @@ export function sensitiveEntries(
 export const ALLOWED_CATEGORIES: Record<PortalProfile, ReadonlySet<SensitiveCategory>> = {
   admin: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite', 'gps']),
   durabilite: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite']),
+  protection: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite']),
   agent: new Set<SensitiveCategory>(['identite']),
   auditeur: new Set<SensitiveCategory>(),
 };
@@ -97,22 +98,22 @@ export function mayExport(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite' || profile === 'auditeur';
 }
 
-/** Choosing the targeted planters of a campaign. */
-export function mayEditTargets(profile: PortalProfile): boolean {
-  return profile === 'admin';
+/** Child protection area (migration 024): administrator, Durabilité et traçabilité, Référent protection. */
+export function mayProtect(profile: PortalProfile): boolean {
+  return profile === 'admin' || profile === 'durabilite' || profile === 'protection';
 }
 
-/** Child protection area (migration 024): administrator and protection staff. */
-export function mayProtect(profile: PortalProfile): boolean {
+/** The Référent protection opens nothing but the protection area; the server enforces the same. */
+export function protectionOnly(profile: PortalProfile): boolean {
+  return profile === 'protection';
+}
+
+/** Planters and mapped plots, read-only (migrations 027 and 028). */
+export function mayReadField(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite';
 }
 
-/** Protection staff open nothing but the protection area; the server enforces the same. */
-export function protectionOnly(profile: PortalProfile): boolean {
-  return profile === 'durabilite';
-}
-
-/** Accounts, campaigns, activity log and reports (migration 021): administrator only. */
+/** Surveys, accounts, campaigns, sites, settings, activity log and reports: administrator only. */
 export function mayAdminister(profile: PortalProfile): boolean {
   return profile === 'admin';
 }

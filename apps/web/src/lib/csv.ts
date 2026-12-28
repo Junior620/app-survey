@@ -42,17 +42,17 @@ export function responsesCsv(rows: ResponseRow[], titleOf: (key: string) => stri
 const ANNUAL_LABELS = { finalisee: 'Finalisée', en_cours: 'En cours', aucune: 'Pas commencée' } as const;
 
 export function plantersCsv(
-  rows: ReadonlyArray<{ code: string; name: string | null; siteName: string; targeted: boolean; annual: keyof typeof ANNUAL_LABELS; lastReceivedAt: string | null; agentName: string | null }>
+  rows: ReadonlyArray<{ code: string; name: string | null; siteName: string; parcels: number | null; annual: keyof typeof ANNUAL_LABELS; lastReceivedAt: string | null; agentName: string | null }>
 ): string {
-  const head = ['Code planteur', 'Nom du planteur', 'Site', 'Cible', 'Enquête annuelle', 'Dernière réception (heure de Douala)', 'Agent'];
+  const head = ['Code planteur', 'Nom du planteur', 'Site', 'Enquête annuelle', 'Dernière réception (heure de Douala)', 'Agent', 'Parcelles cartographiées'];
   const lines = [head, ...rows.map((r) => [
     r.code,
     r.name ?? 'Masqué',
     r.siteName,
-    r.targeted ? 'Ciblé' : 'Hors cible',
     ANNUAL_LABELS[r.annual],
     r.lastReceivedAt ? formatDateTime(r.lastReceivedAt) : '',
     r.agentName,
+    r.parcels,
   ])];
   return `\ufeff${lines.map((line) => line.map(csvCell).join(';')).join('\r\n')}\r\n`;
 }

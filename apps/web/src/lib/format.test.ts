@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatDate, formatDateTime, formatDayKey, formatFcfa, formatHa, formatKg, formatPercent } from './format';
+import { formatDate, formatDateTime, formatDayKey, formatFcfa, formatHa, formatKg, formatPercent, formatTime } from './format';
 
 describe('Formats français, heure de Douala', () => {
   it('JJ/MM/AAAA dans le fuseau Africa/Douala (UTC+1)', () => {
     assert.equal(formatDate('2026-12-15T23:30:00Z'), '16/12/2026');
     assert.equal(formatDateTime('2026-12-15T23:30:00Z'), '16/12/2026 à 00:30');
+    assert.equal(formatTime('2026-12-15T23:30:00Z'), '00:30');
+    assert.equal(formatTime(null), '—');
     assert.equal(formatDayKey('2026-12-03'), '03/12/2026');
     assert.equal(formatDate(null), '—');
   });

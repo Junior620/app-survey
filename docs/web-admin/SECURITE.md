@@ -2,9 +2,11 @@
 
 ## Principes
 
-- **Réservé à l'administrateur.** `web_profile()` (migration 020) ne renvoie `admin` que pour le rôle
-  `ADMIN` ; tout autre rôle reçoit `web_forbidden` (code 42501) sur **chaque** fonction, export compris.
-  Le client refuse aussi la connexion et ferme la session Supabase de l'onglet.
+- **Réservé à l'administrateur, avec deux exceptions nommées.** `web_profile()` (migration 020) ne renvoie
+  `admin` que pour le rôle `ADMIN` ; tout autre rôle reçoit `web_forbidden` (code 42501), export compris.
+  Exceptions : la protection de l'enfant (`web_protection_*`, migration 024) et la lecture des planteurs et des
+  parcelles par « Durabilité et traçabilité » (migration 028). Pour un rôle sans aucun accès, le client refuse
+  aussi la connexion et ferme la session Supabase de l'onglet.
 - **Droits appliqués par le serveur.** Le portail ne lit **aucune table directement** : uniquement les
   fonctions `web_*` (`security definer`), qui appliquent la coopérative (`my_cooperative_id()`), les sites
   (`can_see_site()`) et le rôle. Les fonctions internes (`web_scope_responses`, `web_mask_*`) ne sont pas
@@ -27,7 +29,8 @@
 | Réponses | lister | ✔ | ✘ |
 | Réponse | ouvrir le détail | ✔ journalisé | ✘ |
 | Réponses | exporter CSV | ✔ journalisé | ✘ |
-| Cible de campagne | lire / remplacer | ✔ journalisé | ✘ |
+| Cible de campagne | lire / remplacer | fonctions gardées, plus appelées par le portail | ✘ |
+| Planteurs, parcelles (carte) | lire | ✔ ses sites | Durabilité et traçabilité ✔ ; autres ✘ |
 | Journal `web_access_log` | lire | ✔ | ✘ (0 ligne) |
 | Journal `web_access_log` | écrire / modifier / supprimer | ✘ (seules les fonctions écrivent) | ✘ |
 | Autre coopérative | quoi que ce soit | ✘ | ✘ |
@@ -70,6 +73,39 @@ En service en production depuis le 2026-12-27. Ordre suivi, à reprendre pour un
 `protection-replay`, puis enregistrement de l'adresse. Les commandes de mise en service, de suivi et d'arrêt sont
 en tête de la migration.
 
+## Profil « Durabilité et traçabilité » (migration 028)
+
+Le rôle `RESPONSABLE_DURABILITE` lit, pour sa coopérative et sans rien modifier :
+
+| Fonction | Contenu |
+|---|---|
+| `web_field_scope()` | sites et campagnes du bandeau |
+| `web_planters(site, campagne)` | code, nom, site, état de l'enquête annuelle, dernière réception, agent ; **jamais** l'enquête, ses réponses, le téléphone ni la CNI |
+| `web_parcel_map(site, contours)` | parcelles, planteur, surface mesurée (027) |
+
+Tout le reste lui est refusé par le serveur : enquêtes, exports d'enquêtes, accueil, comptes, campagnes, sites,
+réglages, journal, appareils. Le Référent protection n'a aucune de ces trois fonctions. Tests :
+`rls/durability_access.rls.test.ts`, qui compare aussi la liste avec celle de l'administrateur.
+
+En service en production depuis le 2026-12-28 (elle demande la 027 avant). Sur une base qui ne l'a pas, ce profil
+ouvre la protection de l'enfant, et les pages Planteurs et Cartographie GPS lui affichent un message. Pour
+revenir en arrière : supprimer `web_planters` et `web_field_scope`, puis relancer la 027.
+
+## Carte des parcelles (migration 027)
+
+`web_parcel_map(site, contours)` est en **lecture seule** et réservée à l'administrateur (la 028 y ajoute
+« Durabilité et traçabilité ») : dernier relevé de
+chaque parcelle active de ses sites, avec le planteur, la surface mesurée et le contour. Elle ne modifie aucune
+table et les téléphones ne l'appellent pas. En service en production depuis le 2026-12-28. Sur une base qui ne
+l'a pas, la page Cartographie GPS affiche un message à la place de la carte et le reste du portail fonctionne.
+
+- **Fond satellite** : Esri World Imagery (`server.arcgisonline.com`), comme dans l'application, sans clé. Le
+  navigateur demande les images de la zone affichée : Esri voit donc quelle zone est regardée, jamais les
+  contours ni les noms. L'attribution affichée sur la carte est obligatoire.
+- **Changer de fournisseur** (service avec clé), dans `apps/web/.env.local` : `VITE_MAP_SATELLITE_TILES`
+  (adresse des images, avec `{z}`, `{x}`, `{y}`) et `VITE_MAP_SATELLITE_ATTRIBUTION`. Une clé de carte est
+  visible dans le navigateur : la limiter au domaine du portail chez le fournisseur.
+
 ## Écart existant hors portail (P0)
 
 Depuis la migration 019, **tout compte de la coopérative peut lire directement** `planteurs` (téléphone, CNI),
@@ -82,4 +118,4 @@ lectures, mais la faille reste ouverte pour l'application mobile et l'API. Un te
 Tests serveur sur un conteneur Postgres **local** dédié (`appsurvey-web-rls`, `127.0.0.1:56322`), pas sur
 Supabase CLI (ports 54321-54324 déjà pris par un autre projet). `rls/db.ts` refuse tout hôte non local.
 Le jeu de données fictif est `apps/web/rls/seed_web_test.sql` (généré par `scripts/gen-seed.ts`).
-La migration 020 **n'est pas appliquée en production**.
+La production est à la migration 028 (2026-12-28).

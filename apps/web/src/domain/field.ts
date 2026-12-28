@@ -108,9 +108,12 @@ export function resolveMappingSettings(raw: unknown): MappingSettings {
   };
 }
 
-/** The numbers of the form, with their unit and the bounds the phone applies. */
+/**
+ * The numbers of the form, with their unit and the bounds the phone applies. areaGapPct (gap with
+ * the declared area) is not shown in the portal: saving keeps the stored value.
+ */
 export const MAPPING_FIELDS: Array<{
-  key: Exclude<keyof MappingSettings, 'autoKind' | 'allowExternalGnss'>;
+  key: Exclude<keyof MappingSettings, 'autoKind' | 'allowExternalGnss' | 'areaGapPct'>;
   label: string;
   unit: string;
   min: number;
@@ -172,14 +175,6 @@ export const MAPPING_FIELDS: Array<{
     min: 0,
     max: 50,
     help: 'Part de la plus petite parcelle ignorée (bord commun).',
-  },
-  {
-    key: 'areaGapPct',
-    label: 'Écart de surface signalé au-delà de',
-    unit: '%',
-    min: 5,
-    max: 200,
-    help: 'Entre la surface mesurée et la surface déclarée.',
   },
 ];
 

@@ -1,38 +1,50 @@
 # Navigation du portail web
 
-**Le portail web est réservé au profil Administrateur** (décision du 17/12/2026). Les autres rôles
-(Responsable Durabilité, Référent protection, Agent terrain, Responsable de site, Auditeur) sont
-refusés à la connexion **et** par chaque fonction serveur (`web_profile()` ne renvoie un profil que
-pour `ADMIN`). Ils continuent d'utiliser l'application mobile.
+Trois profils entrent dans le portail :
+
+| Profil | Rôle en base | Pages |
+|---|---|---|
+| Administrateur | `ADMIN` | tout |
+| Durabilité et traçabilité (28/12/2026) | `RESPONSABLE_DURABILITE` | Protection de l'enfant, Identités à vérifier, Planteurs et Cartographie GPS **en lecture** (migrations 027 et 028) |
+| Référent protection | `REFERENT_PROTECTION` | Protection de l'enfant, Identités à vérifier |
+
+Les autres rôles (Agent terrain, Responsable de site, Auditeur) sont refusés à la connexion **et** par
+chaque fonction serveur. Ils continuent d'utiliser l'application mobile.
+
+« Durabilité et traçabilité » est le nouveau nom de « Responsable durabilité » dans le portail : le rôle en
+base ne change pas, donc les comptes et les téléphones non plus. L'application affiche encore l'ancien nom.
+Pour ce profil, la page Planteurs n'a pas de bouton « Ouvrir » (les enquêtes lui restent fermées) et la page
+Cartographie GPS n'a ni contrôles ni réglages.
 
 ## Barre latérale (5 groupes au plus ; une entrée n'existe que si sa page existe)
 
 | Groupe | Entrée | Page | Livrée |
 |---|---|---|---|
 | Pilotage | Accueil | `/` | ✔ |
-| Enquêtes | Réponses reçues | `/reponses` (onglets Réponses / Planteurs ciblés restants) → `/reponses/:id` | ✔ |
-| Enquêtes | Cibles de campagne | `/cibles` | ✔ |
-| Terrain | Planteurs, parcelles, carte | — | étape 2 (non affichée) |
+| Enquêtes | Enquêtes reçues | `/reponses` → `/reponses/:id` | ✔ |
+| Terrain | Planteurs | `/planteurs` | ✔ |
+| Terrain | Cartographie GPS (carte satellite, contrôles, réglages) | `/cartographie` | ✔ |
 | Durabilité | Signalements, remédiation | — | attend une table serveur (non affichée) |
 | Administration | Comptes, sites, campagnes, modèles, journal | — | étape 2 (non affichée) |
 
 ## Bandeau
 
 Site actif (seuls les sites permis ; « Tous mes sites » s'il y en a plusieurs), campagne (active par défaut),
-dates de la campagne, « Dernière donnée reçue le JJ/MM/AAAA à HH:MM (heure de Douala) », nom et profil,
+dates de la campagne, « Dernière réception : JJ/MM/AAAA à HH:MM (heure du Cameroun) », nom et profil,
 « Se déconnecter ». En mode Démonstration, un bandeau permanent le signale.
 
 ## Premier parcours
 
-Connexion → choix du site → Accueil (couverture) → clic sur la tuile → `/reponses` filtrée
-(même filtre que l'indicateur) → « Ouvrir » → détail en lecture seule (relu avec sa version, complétude,
+Connexion → choix du site → Accueil (avancement) → clic sur un chiffre → `/planteurs` ou `/reponses`
+filtrée (même filtre que l'indicateur) → « Ouvrir » → détail en lecture seule (relu avec sa version, complétude,
 lecture journalisée).
 
 ## URL
 
 Seuls des identifiants techniques et des mots de filtre : `site`, `campagne`, `statut`, `questionnaire`,
-`anciennete`, `vue`, `page`, et l'identifiant opaque de la réponse. **Jamais** de nom, de code planteur,
-de téléphone ni de réponse. La recherche par nom (page Cibles) reste dans l'état de la page.
+`anciennete`, `enquete`, `parcelle`, `page`, et l'identifiant opaque de la réponse. **Jamais** de nom, de code planteur,
+de téléphone ni de réponse. La recherche par nom (pages Planteurs et Cartographie GPS) et la parcelle choisie sur la carte restent
+dans l'état de la page.
 
 ## Clavier et petits écrans
 

@@ -35,7 +35,7 @@ export function ResponseDetailPage() {
   const back = (
     <p className="crumbs">
       <ArrowLeft className="icon" style={{ width: 16, height: 16 }} aria-hidden="true" />
-      <Link to={`/reponses${scopeQuery(scope)}`}>Réponses reçues</Link>
+      <Link to={`/reponses${scopeQuery(scope)}`}>Enquêtes reçues</Link>
     </p>
   );
   if (detail.error)
@@ -50,7 +50,7 @@ export function ResponseDetailPage() {
   if (!detail.data || !view)
     return (
       <div className="page" role="status">
-        Chargement de la réponse…
+        Chargement de l'enquête…
       </div>
     );
 

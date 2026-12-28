@@ -1,4 +1,4 @@
-/** Server roles (profiles.role) and the four profiles the portal shows. */
+/** Server roles (profiles.role) and the profiles the portal knows. */
 export type ServerRole =
   | 'ADMIN'
   | 'RESPONSABLE_DURABILITE'
@@ -8,26 +8,28 @@ export type ServerRole =
   | 'AUDITEUR';
 
 /**
- * The web portal: the administrator sees everything; the child-protection staff (Responsable
- * Durabilité, Référent protection) see only « Protection de l'enfant » (migration 024).
+ * The web portal: the administrator sees everything; « Durabilité et traçabilité »
+ * (RESPONSABLE_DURABILITE) sees child protection (migration 024) and reads the planters and the
+ * plots (migration 028); the Référent protection sees child protection only.
  * Every other role is refused (server and client).
  */
 export const PORTAL_ROLES: readonly ServerRole[] = ['ADMIN', 'RESPONSABLE_DURABILITE', 'REFERENT_PROTECTION'];
-export const PORTAL_REFUSED_MESSAGE = 'Le portail web est réservé aux administrateurs et à l’équipe de protection de l’enfant.';
+export const PORTAL_REFUSED_MESSAGE = 'Le portail web est réservé aux administrateurs, au profil Durabilité et traçabilité et à l’équipe de protection de l’enfant.';
 
 export function hasPortalAccess(role: string | null | undefined): boolean {
   return (PORTAL_ROLES as readonly string[]).includes(role ?? '');
 }
 
-export type PortalProfile = 'admin' | 'durabilite' | 'agent' | 'auditeur';
+export type PortalProfile = 'admin' | 'durabilite' | 'protection' | 'agent' | 'auditeur';
 
 export function portalProfileOf(role: string | null | undefined): PortalProfile | null {
   switch (role) {
     case 'ADMIN':
       return 'admin';
     case 'RESPONSABLE_DURABILITE':
-    case 'REFERENT_PROTECTION':
       return 'durabilite';
+    case 'REFERENT_PROTECTION':
+      return 'protection';
     case 'AGENT_TERRAIN':
     case 'RESPONSABLE_SITE':
       return 'agent';
@@ -40,7 +42,8 @@ export function portalProfileOf(role: string | null | undefined): PortalProfile 
 
 export const PROFILE_LABELS: Record<PortalProfile, string> = {
   admin: 'Administrateur',
-  durabilite: 'Responsable Durabilité',
+  durabilite: 'Durabilité et traçabilité',
+  protection: 'Référent protection',
   agent: 'Agent terrain',
   auditeur: 'Consultant / Auditeur',
 };
@@ -126,8 +129,6 @@ export type DashboardData = {
   staleInProgress: number;
   lastReceivedAt: string | null;
 };
-
-export type RemainingPlanter = { id: string; code: string; name: string | null; siteName: string };
 
 export type ResponsePage = { rows: ResponseRow[]; total: number };
 

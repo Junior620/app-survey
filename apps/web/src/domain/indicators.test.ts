@@ -115,7 +115,5 @@ describe('Source de démonstration = mêmes chiffres que le serveur', () => {
     const exp = await source.exportResponses({ siteId: 'site-nord', campaignId: 'camp-2026' }, { status: 'finalisee', questionnaire: 'enquete-annuelle-exploitation', olderThanDays: null });
     assert.equal(list.total, 6);
     assert.equal(exp.length, 6);
-    const rest = await source.remainingPlanters({ siteId: 'site-nord', campaignId: 'camp-2026' });
-    assert.deepEqual(rest.map((r) => r.code), ['N-0006', 'N-0007', 'N-0008']);
   });
 });
