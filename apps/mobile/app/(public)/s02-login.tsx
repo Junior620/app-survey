@@ -233,7 +233,7 @@ export default function S02LoginScreen() {
                       ? 'Durabilité'
                       : role === 'ADMIN'
                         ? 'Admin'
-                        : 'Auditeur'}
+                        : 'Visiteur'}
                 </Chip>
               )
             )}

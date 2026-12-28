@@ -8,6 +8,7 @@ import {
 } from '../services/secureStore';
 import { isSupabaseConfigured } from '../services/supabaseConfig';
 import { prepareDeviceForAccount } from '../data/accountSwitch';
+import { claimFieldCases, eraseFieldCases, finishFieldErasure } from '../protectionCases/device';
 
 /** Without a session saved on this phone, how long to wait for the server before showing the login page. */
 const REMOTE_RESTORE_TIMEOUT_MS = 6000;
@@ -61,6 +62,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   error: null,
 
   initialize: async () => {
+    // Signed out just before the phone stopped: the protection cases must still go.
+    finishFieldErasure();
     try {
       set({ error: null });
       // 1. A session saved on this phone opens the app at once, whatever its age and with or
@@ -143,6 +146,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const { user, profile, session } = await AuthService.login(credentials, !isOnline);
       await prepareDeviceForAccount(user.id);
+      await claimFieldCases(user.id);
 
       const userRole = profile.role || (user.role as UserRole) || 'AGENT_TERRAIN';
 
@@ -169,6 +173,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // First, and without network: the cases of the person leave the phone with them.
+    await eraseFieldCases();
     try {
       await AuthService.logout();
     } catch (e) {

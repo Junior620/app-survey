@@ -84,5 +84,17 @@ and encrypted (or migrated again), with all rows present and no leftover files.
 - Background or auto sync after a reboot, before the first unlock: on Android the app
   can't run before the first unlock anyway. Check after the first unlock with the screen locked.
 
+## 8. Child-protection cases (`scpb_protection.db`, needs migration 030 on a test server)
+
+Functional steps: « Sur le téléphone » in `docs/protection-enfant/RECETTE.md`. Fictional cases only.
+
+- After the first download, the header of `files/SQLite/scpb_protection.db` is random, and
+  `strings` on the file (and its `-wal`) shows no first name.
+- Sign out, in plane mode too: the file, `-wal` and `-shm` are gone. Sign in as someone else: no file until
+  that account opens its own cases.
+- Force-stop right after tapping « Déconnexion », relaunch: the file is gone.
+- `adb logcat -s ReactNativeJS` during a download, a visit, a conflict and a sign-out: no first name, no
+  reference of a child, no note.
+
 Pass = every scenario above, plus: pending counts are never lower after the upgrade,
 and no `.cipher-tmp` / `.plain-bak` survives a successful launch.

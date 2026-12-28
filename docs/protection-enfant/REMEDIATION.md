@@ -163,6 +163,7 @@ Elles étaient dans la liste, mais aucune valeur n'a été fournie. Rien n'est i
 
 ## Pas encore fait
 
-- Travail **hors connexion** sur les dossiers et procédure d'urgence dans l'application mobile (demande un nouvel APK).
+- Travail **hors connexion** sur les dossiers : écrit et testé en local (migration 030, voir `HORS_CONNEXION.md`), **pas en
+  service** : il manque l'accord, l'essai sur un vrai téléphone et le nouvel APK. L'écran d'urgence attend les numéros et consignes.
 - Carte par zone, version anglaise du portail, indicateurs ICI 3.1 à 3.5.
 - Limite par zone pour l'équipe de protection : elle lit toute sa coopérative, comme décidé le 27 décembre 2026.

@@ -38,6 +38,10 @@ export const en = {
       '{{count}} entry has not been sent yet. It stays on this phone, but you will need network to sign in again and send it.',
     logoutPendingBody_other:
       '{{count}} entries have not been sent yet. They stay on this phone, but you will need network to sign in again and send them.',
+    logoutProtectionBody_one:
+      'Warning: {{count}} entry on a protection case has not been sent. It will be erased from this phone.',
+    logoutProtectionBody_other:
+      'Warning: {{count}} entries on protection cases have not been sent. They will be erased from this phone.',
     settings: 'Settings',
     profile: 'Profile',
     help: 'Help',
@@ -590,7 +594,7 @@ export const en = {
     RESPONSABLE_DURABILITE: 'Sustainability manager',
     REFERENT_PROTECTION: 'Protection focal point',
     ADMIN: 'Administrator',
-    AUDITEUR: 'Auditor',
+    AUDITEUR: 'Visitor',
     undefined: 'Role not defined',
   },
   clmrs: {

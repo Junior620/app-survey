@@ -104,6 +104,10 @@ export default function ProtectedLayout() {
       <Stack.Screen name="s71-post-recolte" />
       <Stack.Screen name="s72-mouvements" />
       <Stack.Screen name="s73-observation" />
+      <Stack.Screen name="protection-dossiers" />
+      <Stack.Screen name="protection-dossier" />
+      <Stack.Screen name="protection-saisie" />
+      <Stack.Screen name="protection-urgence" />
     </Stack>
   );
 }

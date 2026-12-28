@@ -41,7 +41,7 @@ const ROLE_TABS: Array<{ value: RoleFilter; label: string }> = [
   { value: 'all', label: 'Tous' },
   { value: 'AGENT_TERRAIN', label: 'Agents terrain' },
   { value: 'RESPONSABLE_DURABILITE', label: 'Durabilité' },
-  { value: 'AUDITEUR', label: 'Auditeurs' },
+  { value: 'AUDITEUR', label: 'Visiteurs' },
   { value: 'ADMIN', label: 'Administrateurs' },
 ];
 

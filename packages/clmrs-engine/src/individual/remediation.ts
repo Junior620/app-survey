@@ -3,7 +3,8 @@
  * Deterministic, explainable, no free-text search, no network. The catalogue was approved in writing on
  * 2026-12-28 (docs/protection-enfant/REMEDIATION.md): any change needs a new version and a new approval. A person keeps, adapts or sets aside each
  * proposal (portal, migration 029): this file never confirms, notifies, sanctions or closes anything.
- * Not exported by ./index on purpose: the phone does not need it.
+ * Not exported by ./index on purpose: the survey does not need it. The portal uses all of it; the phone
+ * only asks the open questions of the cases given to the person (apps/mobile/src/protectionCases).
  */
 import catalogue from '../../packs/cm_pe_remediation_2026.json';
 

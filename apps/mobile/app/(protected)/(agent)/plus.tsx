@@ -8,7 +8,7 @@ import { colors, radius, spacing, typography } from '../../../src/theme';
 import { useDemoModeStore } from '../../../src/stores/useDemoModeStore';
 import { useSiteContext } from '../../../src/stores/useSiteContext';
 import { useMyAssignment } from '../../../src/data/siteAccess';
-import { useSmartNavigation } from '../../../src/navigation';
+import { Routes, useSmartNavigation } from '../../../src/navigation';
 import { haptics } from '../../../src/utils/haptics';
 
 type LinkItem = {
@@ -66,6 +66,14 @@ export default function PlusScreen() {
       icon: 'parcel',
       available: true,
       onPress: () => void nav.openMapping(currentSiteId, { origin: 'terrain' }),
+    },
+    {
+      id: 'emergency',
+      title: 'Urgence',
+      subtitle: 'Enfant en danger : numéros et consignes, même sans réseau',
+      icon: 'priorityHigh',
+      available: true,
+      onPress: () => router.push(Routes.protectionUrgence as never),
     },
   ];
 

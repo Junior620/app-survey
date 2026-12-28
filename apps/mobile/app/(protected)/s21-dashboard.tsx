@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { SemanticIcon } from '../../src/components/common';
 import { colors, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
+import { confirmProtectionLoss } from '../../src/utils/confirmLogout';
 import { formatRoleLabel } from '../../src/utils/roleLabels';
 
 export default function S21DashboardScreen() {
@@ -12,6 +13,7 @@ export default function S21DashboardScreen() {
   const { profile, userRole, logout, isOffline } = useAuthStore();
 
   const handleLogout = async () => {
+    if (!(await confirmProtectionLoss())) return;
     await logout();
     router.replace('/(public)/s02-login');
   };

@@ -38,6 +38,10 @@ export const fr = {
       '{{count}} saisie n’est pas encore envoyée. Elle reste sur ce téléphone, mais il faudra du réseau pour vous reconnecter et l’envoyer.',
     logoutPendingBody_other:
       '{{count}} saisies ne sont pas encore envoyées. Elles restent sur ce téléphone, mais il faudra du réseau pour vous reconnecter et les envoyer.',
+    logoutProtectionBody_one:
+      'Attention : {{count}} saisie sur un dossier de protection n’est pas envoyée. Elle sera effacée de ce téléphone.',
+    logoutProtectionBody_other:
+      'Attention : {{count}} saisies sur des dossiers de protection ne sont pas envoyées. Elles seront effacées de ce téléphone.',
     settings: 'Paramètres',
     profile: 'Profil',
     help: 'Aide',
@@ -590,7 +594,7 @@ export const fr = {
     RESPONSABLE_DURABILITE: 'Responsable durabilité',
     REFERENT_PROTECTION: 'Référent protection',
     ADMIN: 'Administrateur',
-    AUDITEUR: 'Auditeur',
+    AUDITEUR: 'Visiteur',
     undefined: 'Rôle non défini',
   },
   clmrs: {

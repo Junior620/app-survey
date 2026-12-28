@@ -19,6 +19,13 @@
  *   to `<name>.unreadable-<ms>` (kept, never deleted) and a new empty one is created; its
  *   unsent rows are unrecoverable without the old key.
  *
+ * CHILD-PROTECTION CASES (scpb_protection.db, src/protectionCases) — SQLCipher, required.
+ * - Its own file and its own key (`scpb_protection_key_v1`): without SQLCipher or the key store the
+ *   cases are not downloaded at all, there is no plain fallback.
+ * - Deleted (key first, then file) at sign-out, when another account signs in, when an administrator
+ *   forgets the phone and when the account no longer follows cases. An erasure cut short is marked and
+ *   finished at the next start. Key lost: the file is deleted and the cases are downloaded again.
+ *
  * THREAT MODEL
  * Already in place without SQLCipher: Android app sandbox (other apps cannot read
  * filesDir), file-based encryption of the data partition (mandatory on Android 10+), and

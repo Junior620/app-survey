@@ -28,6 +28,7 @@
   "exclude": [
     "**/*.test.ts",
     "src/survey/surveyEngine.selftest.ts",
+    "src/protectionCases/testing.ts",
     "node_modules"
   ]
 }
