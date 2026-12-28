@@ -91,7 +91,7 @@ En service en production depuis le 2026-12-28 (elle demande la 027 avant). Sur u
 ouvre la protection de l'enfant, et les pages Planteurs et Cartographie GPS lui affichent un message. Pour
 revenir en arrière : supprimer `web_planters` et `web_field_scope`, puis relancer la 027.
 
-## Rôle « Utilisateur », lecture seule (migration 031, PAS en production)
+## Rôle « Utilisateur », lecture seule (migration 031, en production depuis le 28/12/2026)
 
 Décision de l'utilisateur du 28/12/2026 : ce rôle **voit** les enfants, les dossiers de protection, le détail des enquêtes et les comptes,
 et **ne modifie rien**. Pour sa coopérative seulement, il lit :
@@ -128,7 +128,7 @@ seule transaction avec verrou. Les tables n'ont aucun droit client. Le journal n
 le contenu. `web_protection_share` masque les petits nombres côté serveur et n'accepte aucun filtre. Tests :
 `rls/protection_remediation.rls.test.ts`.
 
-## Dossiers sur le téléphone (migration 032, pas en production)
+## Dossiers sur le téléphone (migration 032, en production depuis le 28/12/2026)
 
 Voir `docs/protection-enfant/HORS_CONNEXION.md`. Deux fonctions seulement, `web_protection_field_pull` et
 `web_protection_field_submit`, pour les dossiers confiés au compte. Elles passent par les règles de la 029 (rôle, coopérative,
@@ -162,4 +162,4 @@ lectures, mais la faille reste ouverte pour l'application mobile et l'API. Un te
 Tests serveur sur un conteneur Postgres **local** dédié (`appsurvey-web-rls`, `127.0.0.1:56322`), pas sur
 Supabase CLI (ports 54321-54324 déjà pris par un autre projet). `rls/db.ts` refuse tout hôte non local.
 Le jeu de données fictif est `apps/web/rls/seed_web_test.sql` (généré par `scripts/gen-seed.ts`).
-La production est à la migration 029 (2026-12-28).
+La production est à la migration 032 (2026-12-28) ; la 030 n'existe pas, son numéro est resté libre.

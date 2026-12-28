@@ -61,7 +61,7 @@
     ],
     "android": {
       "package": "com.scpb.survey",
-      "versionCode": 5,
+      "versionCode": 7,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "permissions": [

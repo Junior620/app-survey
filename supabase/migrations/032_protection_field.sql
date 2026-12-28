@@ -1,8 +1,8 @@
 -- 032 — Child protection: work on the assigned cases from the phone, without network
 -- (mission « Suivi des cas de travail des enfants et remédiation », part of the mobile app).
 --
--- LOCAL ONLY until the user says yes: never apply to the production project without that.
--- Needs 029 and 031 first (there is no 030). Useful only with a mobile app of the same version (a new APK, not built).
+-- Applied to the production project on 2026-12-28, with the user's agreement.
+-- Needs 029 and 031 first (there is no 030). Useful only with a mobile app of the same version (APK version 7 or later).
 --
 -- The phone gets two doors, both for the staff of 029 and only for the cases given to the person:
 --   * web_protection_field_pull: the open cases assigned to the caller, with the little a visit needs.

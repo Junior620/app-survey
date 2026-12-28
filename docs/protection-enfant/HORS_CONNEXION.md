@@ -1,7 +1,8 @@
 # Dossiers de protection sur le téléphone, sans réseau (migration 032)
 
-Écrit le 28 décembre 2026. **Pas en production** : il faut la migration `032_protection_field.sql`, puis un nouvel APK.
-Testé sur la base locale et par des tests automatiques, **pas encore sur un vrai téléphone**.
+Écrit le 28 décembre 2026. La migration `032_protection_field.sql` est **en production** depuis ce jour. Il faut l'APK version 7
+ou plus. Testé sur la base locale et par des tests automatiques ;
+**le parcours complet n'a pas encore été essayé sur un vrai téléphone.**
 
 - Téléphone : `apps/mobile/src/protectionCases/`, écrans `app/(protected)/protection-*.tsx`
 - Serveur : `supabase/migrations/032_protection_field.sql`, posée sur les règles de la 029
@@ -55,7 +56,8 @@ rien ne s'affiche. L'ancien texte du bouton « Procédure de protection » des e
 Aucun nom d'enfant, point GPS ou récit dans les journaux, notifications ou messages d'erreur. Le téléphone n'envoie aucune
 notification. L'administrateur voit seulement un nombre de saisies en attente par téléphone.
 
-## Mise en service (demande un « oui » clair)
+## Mise en service
 
-1. Sauvegarder la base, puis appliquer la 032. Le portail ne change pas. Sans la 032, le nouvel APK dit que le serveur n'est pas prêt.
-2. Construire et installer le nouvel APK, puis faire le contrôle « Sur le téléphone » de `RECETTE.md`.
+1. Fait le 28/12/2026 : sauvegarde, puis migration 032. Le portail ne change pas.
+2. Fait le 28/12/2026 : APK version 7 construit, signé avec la clé officielle et installé sur un premier téléphone ; il démarre.
+3. À faire : installer cette version sur les téléphones des personnes chargées de dossiers, et faire le contrôle « Sur le téléphone » de `RECETTE.md`.
