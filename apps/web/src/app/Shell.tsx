@@ -30,38 +30,33 @@ function navGroups(profile: PortalProfile) {
   const planters = { to: '/planteurs', label: 'Planteurs', end: false, icon: Users };
   const mapping = { to: '/cartographie', label: 'Cartographie GPS', end: false, icon: MapIcon };
   if (mayProtect(profile) && !mayAdminister(profile)) return [protection, ...(mayReadField(profile) ? [{ title: 'Terrain', links: [planters, mapping] }] : [])];
+  const home = { title: 'Pilotage', links: [{ to: '/', label: 'Accueil', end: true, icon: LayoutDashboard }] };
+  const surveys = { to: '/reponses', label: 'Enquêtes reçues', end: false, icon: Inbox };
+  const accounts = { to: '/comptes', label: 'Comptes', end: false, icon: UserCog };
+  // Utilisateur: read-only.
+  if (!mayAdminister(profile)) return [home, { title: 'Enquêtes', links: [surveys, planters] }, protection, { title: 'Terrain', links: [mapping] }, { title: 'Administration', links: [accounts] }];
   return [
-    { title: 'Pilotage', links: [{ to: '/', label: 'Accueil', end: true, icon: LayoutDashboard }] },
+    home,
+    { title: 'Enquêtes', links: [surveys, planters] },
+    protection,
     {
-      title: 'Enquêtes',
+      title: 'Terrain',
       links: [
-        { to: '/reponses', label: 'Enquêtes reçues', end: false, icon: Inbox },
-        ...(mayAdminister(profile) ? [planters] : []),
+        { to: '/sites', label: 'Sites', end: false, icon: MapPin },
+        mapping,
+        { to: '/formations', label: 'Formations', end: false, icon: GraduationCap },
       ],
     },
-    ...(mayProtect(profile) ? [protection] : []),
-    ...(mayAdminister(profile)
-      ? [
-          {
-            title: 'Terrain',
-            links: [
-              { to: '/sites', label: 'Sites', end: false, icon: MapPin },
-              mapping,
-              { to: '/formations', label: 'Formations', end: false, icon: GraduationCap },
-            ],
-          },
-          {
-            title: 'Administration',
-            links: [
-              { to: '/comptes', label: 'Comptes', end: false, icon: UserCog },
-              { to: '/appareils', label: 'Appareils', end: false, icon: Smartphone },
-              { to: '/campagnes', label: 'Campagnes', end: false, icon: CalendarRange },
-              { to: '/journal', label: 'Journal des opérations', end: false, icon: History },
-              { to: '/rapports', label: 'Rapports', end: false, icon: FileBarChart },
-            ],
-          },
-        ]
-      : []),
+    {
+      title: 'Administration',
+      links: [
+        accounts,
+        { to: '/appareils', label: 'Appareils', end: false, icon: Smartphone },
+        { to: '/campagnes', label: 'Campagnes', end: false, icon: CalendarRange },
+        { to: '/journal', label: 'Journal des opérations', end: false, icon: History },
+        { to: '/rapports', label: 'Rapports', end: false, icon: FileBarChart },
+      ],
+    },
   ];
 }
 
@@ -76,7 +71,7 @@ export function Shell() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   // Server rule: the Référent protection reads neither sites nor campaigns; Durabilité et
-  // traçabilité reads them for the planters and the plots, but not the dashboard.
+  // traçabilité and Utilisateur read them for the planters and the plots, but not the dashboard.
   const limited = !!session && protectionOnly(session.profile);
   const fieldOnly = !!session && mayReadField(session.profile) && !mayAdminister(session.profile);
   const fieldScope = () => cached('field-scope', () => source.fieldScope());
@@ -165,7 +160,7 @@ export function Shell() {
   // Child protection does not use the site and campaign of the header: it stays open without them.
   // Its cases stay open over several campaigns: a campaign chosen here must never hide them.
   const ownFilters = /^\/(protection|identites-a-verifier)/.test(location.pathname);
-  const scopeError = fieldOnly && !/^\/(planteurs|cartographie)/.test(location.pathname) ? null : (sites.error ?? campaigns.error);
+  const scopeError = ownFilters && fieldOnly ? null : (sites.error ?? campaigns.error);
 
   return (
     <ScopeContext.Provider value={value}>

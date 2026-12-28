@@ -263,6 +263,31 @@ export function Deadlines({ c }: { c: ProtectionCaseDetail }) {
   );
 }
 
+/** What the zone and « Dates et accès » forms say, for an account that changes nothing. */
+export function ReadOnlyDetails({ c }: { c: ProtectionCaseDetail }) {
+  const day = (d: string | null) => (d ? formatDayKey(d) : '—');
+  return (
+    <section className="panel form-panel" aria-labelledby="dates">
+      <h2 id="dates" className="section-title">
+        Zone et dates
+      </h2>
+      <ul className="plain-list">
+        <li>Zone des faits : {zoneText(c.zones[0] ?? { name: null })}</li>
+        {c.zones[0]?.otherPlaces && <li>Autres lieux : {c.zones[0].otherPlaces}</li>}
+        {c.zones.slice(1).map((z) => (
+          <li key={z.at}>
+            Zone précédente, choisie le {formatDate(z.at)} : {zoneText(z)}
+          </li>
+        ))}
+        <li>Enfant identifié le : {day(c.identifiedOn)}</li>
+        <li>Plainte reçue le : {day(c.complaintOn)}</li>
+        <li>Dernier jour de l’audit : {day(c.auditLastDay)}</li>
+        <li>État du suivi : {FOLLOWUP_STATE_LABELS[c.followupState]}</li>
+      </ul>
+    </section>
+  );
+}
+
 /** Dates kept apart, follow-up impossible or transferred, restricted access. */
 export function DetailsPanel({ c, onChange }: Props) {
   const [v, setV] = useState({ identifiedOn: c.identifiedOn ?? '', complaintOn: c.complaintOn ?? '', auditLastDay: c.auditLastDay ?? '' });

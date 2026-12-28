@@ -3,6 +3,7 @@ import { usePortal } from '../data/portal';
 import { Shell } from './Shell';
 import { LoginPage } from '../features/login/LoginPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
+import { ReaderHomePage } from '../features/dashboard/ReaderHomePage';
 import { ResponsesPage } from '../features/responses/ResponsesPage';
 import { ResponseDetailPage } from '../features/responses/ResponseDetailPage';
 import { PlantersPage } from '../features/planters/PlantersPage';
@@ -19,7 +20,7 @@ import { ProtectionCasePage } from '../features/protection/ProtectionCasePage';
 import { ProtectionIdentitiesPage } from '../features/protection/ProtectionIdentitiesPage';
 import { ProtectionServicesPage } from '../features/protection/ProtectionServicesPage';
 import { ProtectionSharePage } from '../features/protection/ProtectionSharePage';
-import { mayAdminister, mayProtect, mayReadField } from '../security/sensitiveKeys';
+import { mayAdminister, mayProtect, mayReadField, mayReadProtection, mayReadSurveysAndAccounts } from '../security/sensitiveKeys';
 
 export function App() {
   const { session, ready } = usePortal();
@@ -40,7 +41,7 @@ export function App() {
       </Routes>
     );
   }
-  const protectionRoutes = mayProtect(session.profile) && (
+  const protectionRoutes = mayReadProtection(session.profile) && (
     <>
       <Route path="protection" element={<ProtectionPage />} />
       <Route path="identites-a-verifier" element={<ProtectionIdentitiesPage />} />
@@ -53,6 +54,13 @@ export function App() {
     <>
       <Route path="planteurs" element={<PlantersPage />} />
       <Route path="cartographie" element={<MappingPage />} />
+    </>
+  );
+  const surveyRoutes = mayReadSurveysAndAccounts(session.profile) && (
+    <>
+      <Route path="reponses" element={<ResponsesPage />} />
+      <Route path="reponses/:id" element={<ResponseDetailPage />} />
+      <Route path="comptes" element={<UsersPage />} />
     </>
   );
   if (mayProtect(session.profile) && !mayAdminister(session.profile)) {
@@ -68,6 +76,21 @@ export function App() {
       </Routes>
     );
   }
+  if (!mayAdminister(session.profile)) {
+    // Utilisateur: home, surveys, child protection, planters, plots and accounts, read-only.
+    return (
+      <Routes>
+        <Route path="/connexion" element={<Navigate to="/" replace />} />
+        <Route element={<Shell />}>
+          <Route index element={<ReaderHomePage />} />
+          {surveyRoutes}
+          {protectionRoutes}
+          {fieldRoutes}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
   return (
     <Routes>
       <Route path="/connexion" element={<Navigate to="/" replace />} />
@@ -75,19 +98,13 @@ export function App() {
         {protectionRoutes}
         {fieldRoutes}
         <Route index element={<DashboardPage />} />
-        <Route path="reponses" element={<ResponsesPage />} />
-        <Route path="reponses/:id" element={<ResponseDetailPage />} />
-        {mayAdminister(session.profile) && (
-          <>
-            <Route path="comptes" element={<UsersPage />} />
-            <Route path="campagnes" element={<CampaignsPage />} />
-            <Route path="journal" element={<ActivityPage />} />
-            <Route path="rapports" element={<ReportsPage />} />
-            <Route path="sites" element={<SitesPage />} />
-            <Route path="formations" element={<TrainingsPage />} />
-            <Route path="appareils" element={<DevicesPage />} />
-          </>
-        )}
+        {surveyRoutes}
+        <Route path="campagnes" element={<CampaignsPage />} />
+        <Route path="journal" element={<ActivityPage />} />
+        <Route path="rapports" element={<ReportsPage />} />
+        <Route path="sites" element={<SitesPage />} />
+        <Route path="formations" element={<TrainingsPage />} />
+        <Route path="appareils" element={<DevicesPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -17,7 +17,7 @@ import {
   type ProtectionCaseDetail,
 } from '../../domain/protection';
 import { formatDate, formatDateTime, formatDayKey } from '../../lib/format';
-import { Assign, Deadlines, Decision, DetailsPanel, Links, Questions, Visits, ZonePanel } from './CasePanels';
+import { Assign, Deadlines, Decision, DetailsPanel, Links, Questions, ReadOnlyDetails, Visits, ZonePanel } from './CasePanels';
 import { CasePlan } from './CasePlan';
 import { PriorityChip, ReasonCard, StatusChip } from './ProtectionBits';
 import { useBackToList } from './ProtectionPage';
@@ -115,6 +115,7 @@ function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: OnCase }
   const eff = latest ? effectiveEvaluation(latest) : null;
   // The forms of the side start again from the saved case after each change.
   const fresh = `${c.id}:${c.version}`;
+  const readOnly = !c.may.qualify && !c.may.support && !c.may.close;
   return (
     <>
       <div className="page-head">
@@ -244,9 +245,9 @@ function CaseBody({ c, onChange }: { c: ProtectionCaseDetail; onChange: OnCase }
         <div className="case-side">
           <Decision key={`d${fresh}`} c={c} onChange={onChange} />
           {c.may.support && <Assign key={`a${fresh}`} c={c} onChange={onChange} />}
-          <ZonePanel key={`z${fresh}`} c={c} onChange={onChange} />
+          {!readOnly && <ZonePanel key={`z${fresh}`} c={c} onChange={onChange} />}
           <Deadlines c={c} />
-          <DetailsPanel key={`p${fresh}`} c={c} onChange={onChange} />
+          {readOnly ? <ReadOnlyDetails c={c} /> : <DetailsPanel key={`p${fresh}`} c={c} onChange={onChange} />}
         </div>
       </div>
     </>

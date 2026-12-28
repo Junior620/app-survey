@@ -91,7 +91,9 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
     } catch (error) {
       if (!(error instanceof AccessDeniedError)) throw error;
       // Not an administrator: child-protection staff (024), Durabilité et traçabilité included.
-      const me = await rpc<{ role: Session['role']; fullName: string } | null>('web_protection_me').catch(() => null);
+      // Else a read-only account (031). Without the migration, the call fails and the account is refused.
+      type Me = { role: Session['role']; fullName: string } | null;
+      const me = (await rpc<Me>('web_protection_me').catch(() => null)) ?? (await rpc<Me>('web_reader_me').catch(() => null));
       if (!me) {
         // A role without portal access must not keep a signed-in session in this tab.
         await client.auth.signOut();
@@ -156,7 +158,10 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       if (problem) throw new Error(problem);
       const login = resolveLoginEmail(input.login);
       if (!login.ok) throw new Error(login.message);
-      const created = await adminUsers({ action: 'create', email: login.email, password: input.password, fullName: input.fullName.trim(), role: input.role });
+      // admin-users only checks this role against its own list, older than UTILISATEUR, and never
+      // stores it: the real role is written just below, by web_user_save.
+      const known = input.role === 'UTILISATEUR' ? 'AUDITEUR' : input.role;
+      const created = await adminUsers({ action: 'create', email: login.email, password: input.password, fullName: input.fullName.trim(), role: known });
       if (!created.userId) throw new Error('Création du compte impossible.');
       return rpc<AdminUser>('web_user_save', saveArgs(created.userId, input));
     },

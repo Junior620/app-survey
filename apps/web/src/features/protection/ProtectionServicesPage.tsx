@@ -4,11 +4,13 @@ import { Dialog } from '../../components/Dialog';
 import { useAsync, usePortal } from '../../data/portal';
 import { SERVICE_LABELS, type ProtectionService, type ServiceInput, type ServiceKind } from '../../domain/protection';
 import { doualaDay, formatDayKey } from '../../lib/format';
+import { mayProtect } from '../../security/sensitiveKeys';
 import { Actions, Text } from './CasePlan';
 
 /** Services a person has really checked. Without one, a proposal says « Partenaire à rechercher ». */
 export function ProtectionServicesPage() {
-  const { source } = usePortal();
+  const { source, session } = usePortal();
+  const canEdit = !!session && mayProtect(session.profile);
   const loaded = useAsync(() => source.protectionServices(), [source]);
   const [saved, setSaved] = useState<ProtectionService[] | null>(null);
   const [editing, setEditing] = useState<ProtectionService | 'new' | null>(null);
@@ -24,11 +26,13 @@ export function ProtectionServicesPage() {
         <div className="page-head">
           <div>
             <h1>Annuaire des services vérifiés</h1>
-            <p className="sub">N’inscrivez un service que si vous avez vérifié qu’il existe et qu’il peut recevoir un enfant.</p>
+            {canEdit && <p className="sub">N’inscrivez un service que si vous avez vérifié qu’il existe et qu’il peut recevoir un enfant.</p>}
           </div>
-          <button type="button" className="button" onClick={() => setEditing('new')}>
-            Ajouter un service
-          </button>
+          {canEdit && (
+            <button type="button" className="button" onClick={() => setEditing('new')}>
+              Ajouter un service
+            </button>
+          )}
         </div>
         {loaded.error ? (
           <div className="notice error" role="alert">
@@ -70,9 +74,11 @@ export function ProtectionServicesPage() {
                         {s.checkedBy && <div className="sub">par {s.checkedBy}</div>}
                       </td>
                       <td className="actions">
-                        <button type="button" className="button ghost small" onClick={() => setEditing(s)}>
-                          Modifier<span className="sr-only"> {s.name}</span>
-                        </button>
+                        {canEdit && (
+                          <button type="button" className="button ghost small" onClick={() => setEditing(s)}>
+                            Modifier<span className="sr-only"> {s.name}</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

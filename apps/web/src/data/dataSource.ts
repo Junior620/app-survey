@@ -77,7 +77,7 @@ export interface PortalDataSource {
   createTraining(siteId: string, theme: string, siteCooperativeId: string | null): Promise<void>;
   cancelTraining(id: string): Promise<void>;
 
-  // Planters and plots, read-only: ADMIN and RESPONSABLE_DURABILITE (migrations 027 and 028).
+  // Planters and plots, read-only: ADMIN, RESPONSABLE_DURABILITE, UTILISATEUR (migrations 027, 028, 031).
   /** Sites and campaigns of the header, for a profile that may not call listSites/listCampaigns. */
   fieldScope(): Promise<{ sites: SiteRef[]; campaigns: CampaignRef[] }>;
   planters(scope: Scope): Promise<PlanterProgress[]>;
