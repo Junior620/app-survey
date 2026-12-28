@@ -3,16 +3,19 @@
 -- LOCAL ONLY until the user says yes: never apply to the production project without that.
 -- Needs 025, 028 and 029 first. Independent of 030.
 --
--- What it may read, for its own cooperative: web_reader_me() (who am I), web_field_scope(),
--- web_planters() and web_parcel_map(). No child, no survey, no phone number, no CNI, no account.
--- Everything else is closed. The older policies only stop « AUDITEUR » by name, so any new role
+-- Decided by the user on 2026-12-28: it SEES the planters, the plots, the surveys received and their
+-- detail, the child-protection files and the accounts of its cooperative, and changes nothing.
+-- It reads through the functions of section 3 only; opening a survey or a file is logged as for
+-- anybody. A restricted file stays with the specialised circuit (029). Export, campaigns, sites,
+-- devices, activity log and settings stay closed. Direct access to the tables is closed too: the older policies only stop « AUDITEUR » by name, so any new role
 -- would read almost every table and write into many: a RESTRICTIVE policy closes them all for
 -- this role, whatever the other policies allow. The other roles are not concerned.
 --
 -- !! A later migration that creates a table a signed-in user may reach must close it too, with
 --    select public.close_to_portal_reader('public.my_table'); a test checks that none is forgotten.
 -- Re-runnable. To undo: give another role to these accounts, drop the policies named
--- « portal_reader_closed », then re-run 028 (guard) and 024 to 026 (web_user_save, field_team).
+-- « portal_reader_closed », delete the
+-- UTILISATEUR row of protection_permissions, then re-run 021 to 029 in order (guards and functions).
 
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check check (role in (
@@ -116,30 +119,6 @@ as $$
   where a.cooperative_id = public.my_cooperative_id() and not public.is_portal_reader();
 $$;
 
-create or replace function public.agent_assignment_json(p_profile uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select jsonb_build_object(
-    'siteId', a.site_id,
-    'siteName', (select s.name from public.sites s where s.id = a.site_id),
-    'secteurId', a.secteur_id,
-    'secteurName', (select coalesce(nullif(x.payload ->> 'name', ''), x.payload ->> 'code', 'Secteur') from public.secteurs x where x.id = a.secteur_id),
-    'isChef', a.is_chef,
-    'cooperatives', coalesce((
-      select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by lower(c.name))
-      from public.site_cooperatives c
-      where c.site_id = a.site_id and c.cooperative_id = a.cooperative_id and c.status = 'active'
-        and (a.is_chef or exists (select 1 from public.agent_assignment_cooperatives ac
-                                  where ac.profile_id = a.profile_id and ac.site_cooperative_id = c.id))
-    ), '[]'::jsonb)
-  )
-  from public.agent_assignments a
-  where a.profile_id = p_profile and a.cooperative_id = public.my_cooperative_id() and not public.is_portal_reader();
-$$;
 
 -- 3. What it may read ----------------------------------------------------------------------------------
 
@@ -160,6 +139,137 @@ begin
   return v_coop;
 end;
 $$;
+
+-- « utilisateur » reads the surveys as the administrator does; web_require_profile() goes on guarding
+-- everything else (dashboard, export, targets, campaigns, sites) for the administrator alone.
+create or replace function public.web_profile()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case public.my_role()
+    when 'ADMIN' then 'admin'
+    when 'UTILISATEUR' then 'utilisateur'
+    else null
+  end
+  where public.my_cooperative_id() is not null;
+$$;
+
+create or replace function public.web_require_profile()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_profile text := public.web_profile();
+begin
+  if v_profile is null or v_profile = 'utilisateur' then
+    raise exception 'web_forbidden: no portal profile' using errcode = '42501';
+  end if;
+  return v_profile;
+end;
+$$;
+
+create or replace function public.web_may_read(p_profile text, p_category text)
+returns boolean
+language sql
+immutable
+as $$
+  select case p_profile
+    when 'admin' then p_category in ('enfant', 'revenu', 'identite', 'gps')
+    when 'utilisateur' then p_category in ('enfant', 'revenu', 'identite', 'gps')
+    when 'durabilite' then p_category in ('enfant', 'revenu', 'identite')
+    when 'agent' then p_category in ('identite')
+    else false
+  end;
+$$;
+
+-- Guards of the READ functions. The guards of the writes do not change.
+create or replace function public.web_require_survey_reader()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.is_portal_reader() and public.my_cooperative_id() is not null then
+    return 'utilisateur';
+  end if;
+  return public.web_require_profile();
+end;
+$$;
+
+create or replace function public.web_require_account_reader()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.is_portal_reader() and public.my_cooperative_id() is not null then
+    return public.my_cooperative_id();
+  end if;
+  return public.web_require_admin();
+end;
+$$;
+
+create or replace function public.web_require_protection_reader()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.is_portal_reader() and public.my_cooperative_id() is not null then
+    return public.my_cooperative_id();
+  end if;
+  return public.web_require_protection();
+end;
+$$;
+revoke all on function public.web_require_survey_reader() from public, anon, authenticated;
+revoke all on function public.web_require_account_reader() from public, anon, authenticated;
+revoke all on function public.web_require_protection_reader() from public, anon, authenticated;
+
+-- The read functions keep their text (021, 024, 029); only their guard is replaced. It stops if a
+-- guard is not there exactly once. A later migration that redefines one of them must use the new guard,
+-- otherwise the role loses that page (never the opposite).
+do $$
+declare
+  f record;
+  v_oid oid;
+  v_def text;
+begin
+  for f in select * from (values
+      ('web_responses', 'web_require_profile()', 'web_require_survey_reader()'),
+      ('web_response_detail', 'web_require_profile()', 'web_require_survey_reader()'),
+      ('web_users', 'web_require_admin()', 'web_require_account_reader()'),
+      ('web_protection_board', 'web_require_protection()', 'web_require_protection_reader()'),
+      ('web_protection_case', 'web_require_protection()', 'web_require_protection_reader()'),
+      ('web_protection_identities', 'web_require_protection()', 'web_require_protection_reader()'),
+      ('web_protection_services', 'web_require_protection()', 'web_require_protection_reader()'),
+      ('web_protection_staff', 'web_require_protection()', 'web_require_protection_reader()'),
+      ('web_protection_zone_options', 'web_require_protection()', 'web_require_protection_reader()')
+    ) as x(name, was, becomes)
+  loop
+    select p.oid into strict v_oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f.name;
+    v_def := pg_get_functiondef(v_oid);
+    continue when position(f.becomes in v_def) > 0;
+    if (length(v_def) - length(replace(v_def, f.was, ''))) / length(f.was) <> 1 then
+      raise exception '031: guard % not found exactly once in %', f.was, f.name;
+    end if;
+    execute replace(v_def, f.was, f.becomes);
+  end loop;
+end $$;
+
+-- The table by zone with its small numbers hidden: figures only.
+insert into public.protection_permissions (action, role) values ('AGREGE', 'UTILISATEUR') on conflict do nothing;
 
 -- For the sign-in of the portal: nobody but a reader gets a row.
 create or replace function public.web_reader_me()

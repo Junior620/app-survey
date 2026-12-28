@@ -31,39 +31,32 @@ function navGroups(profile: PortalProfile) {
   const mapping = { to: '/cartographie', label: 'Cartographie GPS', end: false, icon: MapIcon };
   if (mayProtect(profile) && !mayAdminister(profile)) return [protection, ...(mayReadField(profile) ? [{ title: 'Terrain', links: [planters, mapping] }] : [])];
   const home = { title: 'Pilotage', links: [{ to: '/', label: 'Accueil', end: true, icon: LayoutDashboard }] };
-  if (mayReadField(profile) && !mayAdminister(profile)) return [home, { title: 'Terrain', links: [planters, mapping] }];
+  const surveys = { to: '/reponses', label: 'Enquêtes reçues', end: false, icon: Inbox };
+  const accounts = { to: '/comptes', label: 'Comptes', end: false, icon: UserCog };
+  // Utilisateur: read-only.
+  if (!mayAdminister(profile)) return [home, { title: 'Enquêtes', links: [surveys, planters] }, protection, { title: 'Terrain', links: [mapping] }, { title: 'Administration', links: [accounts] }];
   return [
     home,
+    { title: 'Enquêtes', links: [surveys, planters] },
+    protection,
     {
-      title: 'Enquêtes',
+      title: 'Terrain',
       links: [
-        { to: '/reponses', label: 'Enquêtes reçues', end: false, icon: Inbox },
-        ...(mayAdminister(profile) ? [planters] : []),
+        { to: '/sites', label: 'Sites', end: false, icon: MapPin },
+        mapping,
+        { to: '/formations', label: 'Formations', end: false, icon: GraduationCap },
       ],
     },
-    ...(mayProtect(profile) ? [protection] : []),
-    ...(mayAdminister(profile)
-      ? [
-          {
-            title: 'Terrain',
-            links: [
-              { to: '/sites', label: 'Sites', end: false, icon: MapPin },
-              mapping,
-              { to: '/formations', label: 'Formations', end: false, icon: GraduationCap },
-            ],
-          },
-          {
-            title: 'Administration',
-            links: [
-              { to: '/comptes', label: 'Comptes', end: false, icon: UserCog },
-              { to: '/appareils', label: 'Appareils', end: false, icon: Smartphone },
-              { to: '/campagnes', label: 'Campagnes', end: false, icon: CalendarRange },
-              { to: '/journal', label: 'Journal des opérations', end: false, icon: History },
-              { to: '/rapports', label: 'Rapports', end: false, icon: FileBarChart },
-            ],
-          },
-        ]
-      : []),
+    {
+      title: 'Administration',
+      links: [
+        accounts,
+        { to: '/appareils', label: 'Appareils', end: false, icon: Smartphone },
+        { to: '/campagnes', label: 'Campagnes', end: false, icon: CalendarRange },
+        { to: '/journal', label: 'Journal des opérations', end: false, icon: History },
+        { to: '/rapports', label: 'Rapports', end: false, icon: FileBarChart },
+      ],
+    },
   ];
 }
 

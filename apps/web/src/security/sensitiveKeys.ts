@@ -80,7 +80,7 @@ export const ALLOWED_CATEGORIES: Record<PortalProfile, ReadonlySet<SensitiveCate
   admin: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite', 'gps']),
   durabilite: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite']),
   protection: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite']),
-  utilisateur: new Set<SensitiveCategory>(),
+  utilisateur: new Set<SensitiveCategory>(['enfant', 'revenu', 'identite', 'gps']),
   agent: new Set<SensitiveCategory>(['identite']),
   auditeur: new Set<SensitiveCategory>(),
 };
@@ -99,9 +99,14 @@ export function mayExport(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite' || profile === 'auditeur';
 }
 
-/** Child protection area (migration 024): administrator, Durabilité et traçabilité, Référent protection. */
+/** Works on the child protection files (migration 024): administrator, Durabilité et traçabilité, Référent protection. */
 export function mayProtect(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite' || profile === 'protection';
+}
+
+/** Opens the child protection area; « Utilisateur » reads it and changes nothing (migration 031). */
+export function mayReadProtection(profile: PortalProfile): boolean {
+  return mayProtect(profile) || profile === 'utilisateur';
 }
 
 /** The Référent protection opens nothing but the protection area; the server enforces the same. */
@@ -114,7 +119,12 @@ export function mayReadField(profile: PortalProfile): boolean {
   return profile === 'admin' || profile === 'durabilite' || profile === 'utilisateur';
 }
 
-/** Surveys, accounts, campaigns, sites, settings, activity log and reports: administrator only. */
+/** Surveys received and their detail, list of the accounts; « Utilisateur » changes nothing there (migration 031). */
+export function mayReadSurveysAndAccounts(profile: PortalProfile): boolean {
+  return profile === 'admin' || profile === 'utilisateur';
+}
+
+/** Changes to accounts, and campaigns, sites, settings, activity log and reports: administrator only. */
 export function mayAdminister(profile: PortalProfile): boolean {
   return profile === 'admin';
 }

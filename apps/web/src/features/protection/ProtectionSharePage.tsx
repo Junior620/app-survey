@@ -5,13 +5,15 @@ import { useAsync, usePortal } from '../../data/portal';
 import type { ShareTable } from '../../domain/protection';
 import { protectionShareCsv } from '../../lib/csv';
 import { formatDayKey, formatNumber } from '../../lib/format';
+import { mayProtect } from '../../security/sensitiveKeys';
 
 /**
  * Figures that may leave the protection team: by zone, with small numbers already hidden by the
  * server (never here). No filter on purpose: comparing two tables would give hidden numbers back.
  */
 export function ProtectionSharePage() {
-  const { source } = usePortal();
+  const { source, session } = usePortal();
+  const canDownload = !!session && mayProtect(session.profile);
   const [ref, setRef] = useState('');
   const table = useAsync(() => source.protectionShare(ref || null), [source, ref]);
   const id = useId();
@@ -45,10 +47,12 @@ export function ProtectionSharePage() {
               <label htmlFor={id}>Situation au</label>
               <input id={id} type="date" value={ref || (t?.referenceDate ?? '')} onChange={(e) => setRef(e.target.value)} />
             </div>
-            <button type="button" className="button" disabled={!t} onClick={() => t && download(t)}>
-              <Download className="icon" aria-hidden="true" />
-              Télécharger (CSV)
-            </button>
+            {canDownload && (
+              <button type="button" className="button" disabled={!t} onClick={() => t && download(t)}>
+                <Download className="icon" aria-hidden="true" />
+                Télécharger (CSV)
+              </button>
+            )}
           </div>
         </div>
         {table.error ? (

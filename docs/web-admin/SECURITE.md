@@ -93,9 +93,21 @@ revenir en arrière : supprimer `web_planters` et `web_field_scope`, puis relanc
 
 ## Rôle « Utilisateur », lecture seule (migration 031, PAS en production)
 
-`UTILISATEUR` lit, pour sa coopérative : `web_reader_me()`, `web_field_scope()`, `web_planters()` et `web_parcel_map()`.
-Il voit donc le nom et le code des planteurs, l'agent et la carte ; **jamais** un enfant, une enquête, un téléphone, une CNI ou un compte.
+Décision de l'utilisateur du 28/12/2026 : ce rôle **voit** les enfants, les dossiers de protection, le détail des enquêtes et les comptes,
+et **ne modifie rien**. Pour sa coopérative seulement, il lit :
 
+- `web_field_scope()`, `web_planters()`, `web_parcel_map()` : sites, planteurs, parcelles ;
+- `web_responses()`, `web_response_detail()` : les enquêtes, avec les mêmes réponses que l'administrateur (téléphone, CNI, revenus et enfants compris) ;
+- `web_protection_board()`, `web_protection_case()`, `web_protection_identities()`, `web_protection_share()`, `_services()`, `_staff()`, `_zone_options()` ;
+- `web_users()` : la liste des comptes.
+
+Chaque ouverture d'une enquête ou d'un dossier est notée dans `web_access_log`, comme pour les autres rôles.
+
+- **Dossier à accès restreint** : reste réservé au circuit spécialisé et à la personne en charge (règle de la migration 029). Les réponses de
+  l'enquête elle-même restent lisibles dans « Enquêtes reçues », comme pour l'administrateur.
+- **Fermés** : export, tableau de bord de l'administrateur, campagnes, sites, formations, appareils, journal, rapports, réglages.
+- **Gardes** : les lectures ouvertes passent par `web_require_survey_reader()`, `web_require_account_reader()` et
+  `web_require_protection_reader()`. Une migration qui réécrit une de ces fonctions doit garder cette garde, sinon le rôle perd la page.
 - **Tables fermées** : les anciennes règles ne bloquent que `AUDITEUR` par son nom, donc un nouveau rôle aurait pu lire presque tout
   et écrire. Une règle restrictive `portal_reader_closed` ferme toutes les tables et les fichiers à ce rôle.
 - **Nouvelle table** : si un compte connecté peut y accéder, sa migration doit appeler

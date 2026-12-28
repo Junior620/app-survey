@@ -2,7 +2,7 @@ import { AccessDeniedError, type PortalDataSource } from '../data/dataSource';
 import { buildDashboard, scopeResponses } from '../domain/indicators';
 import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf, type ResponseFilters, type ResponseRow, type Scope, type Session, type SiteRef } from '../domain/types';
 import { maskPayload } from '../security/masking';
-import { mayAdminister, mayExport, mayProtect, mayReadField, mayReadPlanterName, sensitiveKeyList } from '../security/sensitiveKeys';
+import { mayAdminister, mayExport, mayProtect, mayReadField, mayReadPlanterName, mayReadProtection, mayReadSurveysAndAccounts, sensitiveKeyList } from '../security/sensitiveKeys';
 import { createProtectionDemo } from './protectionDemo';
 import { builtInSnapshots } from '../survey/versionRegistry';
 import {
@@ -104,6 +104,17 @@ export function createDemoSource(): PortalDataSource {
     if (!mayAdminister(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé aux administrateurs.');
     return p;
   };
+  /** Surveys received and list of the accounts, read-only for « Utilisateur » (migration 031). */
+  const requireReader = () => {
+    const p = signedIn();
+    if (!mayReadSurveysAndAccounts(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé aux administrateurs.');
+    return p;
+  };
+  const requireProtectionReader = () => {
+    const p = signedIn();
+    if (!mayReadProtection(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé à l’équipe de protection de l’enfant.');
+    return p;
+  };
   const requireProtection = () => {
     const p = signedIn();
     if (!mayProtect(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé à l’équipe de protection de l’enfant.');
@@ -118,7 +129,7 @@ export function createDemoSource(): PortalDataSource {
   };
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? null;
   const protection = createProtectionDemo(DEMO_NOW.toISOString(), (id) => profiles.find((p) => p.id === id)?.fullName ?? null, siteName);
-  const profileOf = () => portalProfileOf(require().role)!;
+  const profileOf = () => portalProfileOf(requireReader().role)!;
   const requireAdmin = () => {
     const p = require();
     if (p.role !== 'ADMIN') throw new AccessDeniedError('Réservé aux administrateurs.');
@@ -159,7 +170,7 @@ export function createDemoSource(): PortalDataSource {
     if (p.role !== 'AGENT_TERRAIN') assignments.delete(p.id);
   };
   const visibleSites = (): SiteRef[] => {
-    const p = require();
+    const p = requireReader();
     const scoped = p.role === 'AGENT_TERRAIN' || p.role === 'RESPONSABLE_SITE';
     return sites.filter((s) => s.status === 'active' && s.cooperativeId === p.cooperativeId && (!scoped || p.sites.includes(s.id))).map(({ id, code, name }) => ({ id, code, name }));
   };
@@ -168,7 +179,7 @@ export function createDemoSource(): PortalDataSource {
     return scope;
   };
   const rows = (): ResponseRow[] => {
-    const p = require();
+    const p = requireReader();
     return responseRows(p.cooperativeId, new Set(visibleSites().map((s) => s.id)), mayReadPlanterName(profileOf()));
   };
   const responseRows = (cooperativeId: string, siteIds: ReadonlySet<string>, showName: boolean): ResponseRow[] =>
@@ -219,12 +230,14 @@ export function createDemoSource(): PortalDataSource {
       me = null;
     },
     async listSites() {
+      require();
       return delay(visibleSites());
     },
     async listCampaigns() {
       return delay(campaignRefs(require().cooperativeId));
     },
     async dashboard(scope) {
+      require();
       allowedScope(scope);
       return delay(buildDashboard({ rows: rows(), sites: visibleSites(), scope, targetsBySite: targetsBySite(scope.campaignId), now: DEMO_NOW }));
     },
@@ -259,8 +272,8 @@ export function createDemoSource(): PortalDataSource {
       );
     },
     async listUsers() {
-      const admin = requireAdmin();
-      return delay(profiles.filter((p) => p.cooperativeId === admin.cooperativeId).map(userOf).sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr')));
+      const reader = requireReader();
+      return delay(profiles.filter((p) => p.cooperativeId === reader.cooperativeId).map(userOf).sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr')));
     },
     async createUser(input) {
       const problem = newUserInputError(input);
@@ -547,36 +560,40 @@ export function createDemoSource(): PortalDataSource {
       await delay(null);
     },
     async protectionBoard(query) {
-      return delay(protection.board(requireProtection().cooperativeId, query));
+      return delay(protection.board(requireProtectionReader().cooperativeId, query));
     },
     async protectionShare() {
-      requireProtection();
+      requireProtectionReader();
       return delay(protection.share());
     },
     async protectionZones() {
-      requireProtection();
+      requireProtectionReader();
       return delay(protection.zones());
     },
     async protectionServices() {
-      requireProtection();
+      requireProtectionReader();
       return delay(protection.services());
     },
     async protectionSaveService(id, input) {
       return delay(protection.saveService(id, input, requireProtection().id));
     },
     async protectionCase(id) {
-      return delay(protection.detail(requireProtection().cooperativeId, id));
+      const p = requireProtectionReader();
+      const c = protection.detail(p.cooperativeId, id);
+      if (mayProtect(portalProfileOf(p.role)!)) return delay(c);
+      if (c.restricted) throw new AccessDeniedError('Dossier à accès restreint.');
+      return delay({ ...c, may: { qualify: false, support: false, close: false } });
     },
     async protectionSave(id, version, action) {
       const p = requireProtection();
       return delay(protection.save(p.cooperativeId, id, version, action, p.id));
     },
     async protectionStaff() {
-      const p = requireProtection();
+      const p = requireProtectionReader();
       return delay(protection.staff(profiles.filter((x) => x.cooperativeId === p.cooperativeId).map((x) => ({ id: x.id, fullName: x.fullName, role: x.role }))));
     },
     async protectionIdentities() {
-      return delay(protection.identities(requireProtection().cooperativeId));
+      return delay(protection.identities(requireProtectionReader().cooperativeId));
     },
     async protectionResolveIdentity(id, note) {
       const p = requireProtection();

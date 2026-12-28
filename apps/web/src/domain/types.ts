@@ -12,7 +12,7 @@ export type ServerRole =
  * The web portal: the administrator sees everything; « Durabilité et traçabilité »
  * (RESPONSABLE_DURABILITE) sees child protection (migration 024) and reads the planters and the
  * plots (migration 028); the Référent protection sees child protection only.
- * « Utilisateur » (UTILISATEUR, migration 031) reads the home figures, the planters and the plots.
+ * « Utilisateur » (UTILISATEUR, migration 031) sees the planters, the plots, the surveys, the child protection files and the accounts, and changes nothing.
  * Every other role is refused (server and client).
  */
 export const PORTAL_ROLES: readonly ServerRole[] = ['ADMIN', 'RESPONSABLE_DURABILITE', 'REFERENT_PROTECTION', 'UTILISATEUR'];

@@ -1,6 +1,7 @@
 /**
- * Role UTILISATEUR (« Utilisateur », migration 031): reads the planters and the plots, and nothing
- * else, neither through the portal functions nor straight from the tables. LOCAL test database.
+ * Role UTILISATEUR (« Utilisateur », migration 031): sees the planters, the plots, the surveys, the
+ * child-protection files and the accounts, and changes nothing, neither through the portal functions
+ * nor straight from the tables. LOCAL test database, FICTIONAL data.
  *   npm run test:rls
  */
 import assert from 'node:assert/strict';
@@ -14,9 +15,20 @@ const DURA = id('durabilite@demo.test');
 const AGENT_N = id('agent.nord@demo.test');
 const AUDITOR = id('auditeur@demo.test');
 const READER = '00000000-0000-4000-8000-0000000000c1';
+const CASE = '00000000-0000-4000-8000-0000000000d1';
+const RESTRICTED = '00000000-0000-4000-8000-0000000000d2';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const one = async (q: AsUser, sql: string): Promise<Json> => (await q<{ v: Json }>(`select ${sql} as v`))[0].v;
+
+const removeCases = () =>
+  asOwner(`do $$ begin
+    if to_regclass('public.protection_case_events') is not null then
+      delete from public.protection_case_events where case_id in ('${CASE}', '${RESTRICTED}');
+      delete from public.protection_cases where id in ('${CASE}', '${RESTRICTED}');
+      delete from public.web_access_log where account_id = '${READER}';
+    end if;
+  end $$;`);
 
 /** Before 024 runs again: its role check does not know UTILISATEUR. */
 const removeReader = () =>
@@ -32,6 +44,7 @@ const removeReader = () =>
   );
 
 before(async () => {
+  await removeCases();
   await removeReader();
   await prepareDatabase();
   await asOwner(
@@ -39,10 +52,16 @@ before(async () => {
      alter table public.profiles disable trigger guard_profile_update;
      insert into public.profiles (id, email, full_name, role, cooperative_id) values ('${READER}', 'utilisateur@demo.test', 'Utilisateur Démo', 'UTILISATEUR', 'coop-demo')
        on conflict (id) do update set role = excluded.role, cooperative_id = excluded.cooperative_id, full_name = excluded.full_name;
-     alter table public.profiles enable trigger guard_profile_update;`
+     alter table public.profiles enable trigger guard_profile_update;
+     insert into public.protection_cases (id, cooperative_id, site_id, household_response_id, member_row_id, status, priority, restricted) values
+       ('${CASE}', 'coop-demo', 'site-nord', 'lecteur-menage', 'm-1', 'CONFIRME', 'ELEVEE', false),
+       ('${RESTRICTED}', 'coop-demo', 'site-nord', 'lecteur-menage', 'm-2', 'CONFIRME', 'ELEVEE', true);`
   );
 });
-after(removeReader);
+after(async () => {
+  await removeCases();
+  await removeReader();
+});
 
 /** Every table a signed-in user has some right on. */
 const reachable = () =>
@@ -104,8 +123,60 @@ describe('Utilisateur (031)', () => {
     });
   });
 
+  it('voit les enquêtes et leur détail comme l’administrateur ; chaque ouverture est notée', async () => {
+    const list = `public.web_responses(null, 'camp-2026', 'toutes', null, null, 500, 0)`;
+    const mine = await asUser(READER, (q) => one(q, list));
+    assert.ok(mine.total > 0);
+    assert.deepEqual(mine, await asUser(ADMIN, (q) => one(q, list)));
+    for (const row of mine.rows as Json[]) {
+      const sql = `public.web_response_detail('${row.id}')`;
+      assert.deepEqual(await asUser(READER, (q) => one(q, sql)), await asUser(ADMIN, (q) => one(q, sql)));
+    }
+    const other = await asOwner<{ id: string }>(`select id from public.survey_responses_remote where cooperative_id = 'coop-autre' limit 1`);
+    assert.ok(other[0]);
+    await assert.rejects(() => asUser(READER, (q) => q(`select public.web_response_detail('${other[0]!.id}')`)), /web_forbidden/);
+  });
+
+  it('voit les comptes de sa coopérative comme l’administrateur', async () => {
+    const mine = (await asUser(READER, (q) => one(q, 'public.web_users()'))) as unknown as Json[];
+    assert.ok(mine.length >= 5);
+    assert.deepEqual(mine, await asUser(ADMIN, (q) => one(q, 'public.web_users()')));
+    assert.ok(!mine.some((u) => u.email === 'admin@autre.test'));
+  });
+
+  it('voit la protection de l’enfant sans aucun droit d’action ; un dossier restreint reste fermé', async () => {
+    await asUser(READER, async (q) => {
+      const board = await one(q, `public.web_protection_board(null, null, null, '{}'::jsonb, 'TOUS', 1)`);
+      const items = board.items as Json[];
+      assert.equal(items.find((i) => i.id === CASE)?.canOpen, true);
+      assert.equal(items.find((i) => i.id === RESTRICTED)?.canOpen, false);
+      const c = await one(q, `public.web_protection_case('${CASE}')`);
+      assert.deepEqual(c.may, { qualify: false, support: false, close: false });
+      await one(q, 'public.web_protection_identities()');
+      await one(q, 'public.web_protection_share(null)');
+      for (const f of ['services', 'staff', 'zone_options']) assert.ok(Array.isArray(await one(q, `public.web_protection_${f}()`)), f);
+    });
+    await assert.rejects(() => asUser(READER, (q) => q(`select public.web_protection_case('${RESTRICTED}')`)), /restricted case/);
+  });
+
+  it('ouvrir une enquête ou un dossier laisse une trace avec son rôle', async () => {
+    await asOwner(
+      `begin;
+       select set_config('request.jwt.claim.sub', '${READER}', true), set_config('request.jwt.claims', '{"sub":"${READER}","role":"authenticated"}', true);
+       set local role authenticated;
+       select public.web_protection_case('${CASE}');
+       select public.web_response_detail((public.web_responses(null, null, 'toutes', null, null, 1, 0) -> 'rows' -> 0 ->> 'id'));
+       commit;`
+    );
+    const log = await asOwner<{ action: string; role: string }>(`select action, role from public.web_access_log where account_id = '${READER}' order by action`);
+    assert.deepEqual(log, [{ action: 'protection_case_viewed', role: 'UTILISATEUR' }, { action: 'response_detail', role: 'UTILISATEUR' }]);
+  });
+
   it('toute autre fonction refuse, ou ne rend rien', async () => {
-    const open = new Set(['web_reader_me', 'web_field_scope', 'web_planters', 'web_parcel_map']);
+    const open = new Set([
+      'web_reader_me', 'web_field_scope', 'web_planters', 'web_parcel_map', 'web_responses', 'web_response_detail', 'web_users', 'agent_assignment_json',
+      'web_protection_board', 'web_protection_case', 'web_protection_identities', 'web_protection_share', 'web_protection_services', 'web_protection_staff', 'web_protection_zone_options',
+    ]);
     // Who am I, and small checks that return no data of the cooperative.
     const harmless = new Set(['my_role', 'my_cooperative_id', 'is_admin', 'is_portal_reader', 'is_site_scoped', 'can_see_site', 'can_act_on_cooperative', 'can_act_on_planteur', 'can_act_on_parcelle', 'can_act_on_formation', 'can_act_on_seance']);
     const all = await asOwner<{ name: string; args: string }>(
@@ -120,15 +191,20 @@ describe('Utilisateur (031)', () => {
         const empty = got === null || got === '' || (Array.isArray(got) && got.length === 0);
         assert.ok(got instanceof Error || empty, `${f.name} rend ${JSON.stringify(got)}`);
       }
-      // With real arguments, for the ones that show children, surveys or people.
+      // With real arguments: every change, and what stays closed.
       for (const call of [
-        `web_response_detail('rep-01')`, `web_responses(null, null, 'toutes', null, null, 500, 0)`, `web_export_responses(null, 'camp-2026', 'toutes', null, null)`,
-        `web_dashboard(null, 'camp-2026')`, `web_users()`, `web_user_save('${READER}', 'X', 'ADMIN', null, null)`, `web_protection_identities()`, `web_protection_share(null)`,
-        `web_protection_board(null, null, null, '{}'::jsonb, 'A_CONFIRMER', 1)`, `web_protection_services()`,
+        `web_user_save('${READER}', 'X', 'ADMIN', null, null)`, `web_campaign_create('X', '2027-01-01', '2027-12-31')`, `web_campaign_close('camp-2026')`,
+        `web_set_targets('camp-2026', 'site-nord', '{}')`, `web_site_save(null, 'X', 'X', 'X')`, `web_site_archive('site-nord')`, `web_mapping_settings_save('{}'::jsonb)`,
+        `web_protection_decide('${CASE}', 1, 'EN_REMEDIATION', 'Une raison assez longue.', '{}'::jsonb)`, `web_protection_assign('${CASE}', 1, '${ADMIN}', null)`,
+        `web_protection_zone_set('${CASE}', 1, null, null)`, `web_protection_fact_save('${CASE}', 1, '{}'::jsonb)`, `web_protection_details_save('${CASE}', 1, '{}'::jsonb)`,
+        `web_protection_measure_save('${CASE}', 1, null, '{}'::jsonb)`, `web_protection_visit_save('${CASE}', 1, null, '{}'::jsonb)`, `web_protection_link_resolve('${CASE}', 1, '${CASE}', 'DISTINCT', 'Note')`,
+        `web_protection_service_save(null, '{}'::jsonb)`, `web_protection_identity_resolve('${CASE}', 'Une note assez longue')`,
+        `web_export_responses(null, 'camp-2026', 'toutes', null, null)`, `web_dashboard(null, 'camp-2026')`, `web_activity(null, 50)`, `web_devices()`, `web_report()`, `web_admin_sites()`, `web_session()`,
       ]) await assert.rejects(() => q(`select public.${call}`), /web_forbidden/, call);
       assert.deepEqual(await one(q, 'public.field_team()'), []);
-      assert.equal(await one(q, `public.agent_assignment_json('${AGENT_N}')`), null);
     });
+    const [{ v }] = await asOwner<{ v: number }>(`select version as v from public.protection_cases where id = '${CASE}'`);
+    assert.equal(v, 1);
   });
 
   it('l’administrateur donne et retire ce rôle ; un autre profil ne peut pas', async () => {
