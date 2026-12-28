@@ -16,15 +16,17 @@ import {
   userInputError,
   type AdminUser,
 } from '../../domain/admin';
+import { mayAdminister } from '../../security/sensitiveKeys';
 import { countByAccount } from '../../domain/devices';
 import type { SiteRef } from '../../domain/types';
 import { formatNumber } from '../../lib/format';
 
-type RoleTab = 'tous' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'ADMIN';
+type RoleTab = 'tous' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'UTILISATEUR' | 'ADMIN';
 const TABS: Array<{ value: RoleTab; label: string }> = [
   { value: 'tous', label: 'Tous' },
   { value: 'AGENT_TERRAIN', label: 'Agents terrain' },
   { value: 'RESPONSABLE_DURABILITE', label: 'Durabilité et traçabilité' },
+  { value: 'UTILISATEUR', label: 'Utilisateurs' },
   { value: 'AUDITEUR', label: 'Visiteurs' },
   { value: 'ADMIN', label: 'Administrateurs' },
 ];
@@ -43,10 +45,12 @@ const initials = (name: string) =>
  */
 export function UsersPage() {
   const { source, session } = usePortal();
+  // « Utilisateur » reads the list and changes nothing; the phones are not open to this role.
+  const canEdit = !!session && mayAdminister(session.profile);
   const { sites } = useScope();
   const users = useAsync(() => source.listUsers(), [source]);
   // Phones per account (migration 023). If the list cannot be read, the column stays empty.
-  const devices = useAsync(() => source.devices().catch(() => null), [source]);
+  const devices = useAsync(canEdit ? () => source.devices().catch(() => null) : null, [source, canEdit]);
   const phones = useMemo(() => (devices.data ? countByAccount(devices.data) : null), [devices.data]);
   const [tab, setTab] = useState<RoleTab>('tous');
   const [search, setSearch] = useState('');
@@ -72,10 +76,12 @@ export function UsersPage() {
             <h1>Comptes</h1>
             <p className="sub">Les personnes qui se connectent à l'application mobile et au portail, dans votre coopérative.</p>
           </div>
-          <button type="button" className="button" onClick={() => setEditing('new')}>
-            <UserPlus className="icon" aria-hidden="true" />
-            Nouveau compte
-          </button>
+          {canEdit && (
+            <button type="button" className="button" onClick={() => setEditing('new')}>
+              <UserPlus className="icon" aria-hidden="true" />
+              Nouveau compte
+            </button>
+          )}
         </div>
 
         {message && (
@@ -129,16 +135,20 @@ export function UsersPage() {
                     <th scope="col">Rôle</th>
                     <th scope="col">Affectation</th>
                     <th scope="col">Région</th>
-                    <th scope="col">Appareils</th>
-                    <th scope="col">
-                      <span className="sr-only">Actions</span>
-                    </th>
+                    {canEdit && (
+                      <>
+                        <th scope="col">Appareils</th>
+                        <th scope="col">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {!users.data && (
                     <tr>
-                      <td colSpan={7} className="empty">
+                      <td colSpan={canEdit ? 7 : 5} className="empty">
                         Chargement des comptes…
                       </td>
                     </tr>
@@ -183,29 +193,33 @@ export function UsersPage() {
                         )}
                       </td>
                       <td>{u.region ?? <span className="muted">—</span>}</td>
-                      <td>
-                        {!phones ? (
-                          <span className="muted">—</span>
-                        ) : (phones.get(u.id) ?? 0) > 0 ? (
-                          <Link to={`/appareils?compte=${encodeURIComponent(u.id)}`} aria-label={`Voir les téléphones de ${u.fullName}`}>
-                            <Smartphone className="icon" aria-hidden="true" />
-                            {' '}
-                            {formatNumber(phones.get(u.id)!)} {phones.get(u.id)! > 1 ? 'téléphones' : 'téléphone'}
-                          </Link>
-                        ) : (
-                          <span className="muted">Aucun</span>
-                        )}
-                      </td>
-                      <td className="actions">
-                        <button type="button" className="button ghost small" onClick={() => setEditing(u)} aria-label={`Modifier le compte de ${u.fullName}`}>
-                          Modifier
-                        </button>
-                      </td>
+                      {canEdit && (
+                        <>
+                          <td>
+                            {!phones ? (
+                              <span className="muted">—</span>
+                            ) : (phones.get(u.id) ?? 0) > 0 ? (
+                              <Link to={`/appareils?compte=${encodeURIComponent(u.id)}`} aria-label={`Voir les téléphones de ${u.fullName}`}>
+                                <Smartphone className="icon" aria-hidden="true" />
+                                {' '}
+                                {formatNumber(phones.get(u.id)!)} {phones.get(u.id)! > 1 ? 'téléphones' : 'téléphone'}
+                              </Link>
+                            ) : (
+                              <span className="muted">Aucun</span>
+                            )}
+                          </td>
+                          <td className="actions">
+                            <button type="button" className="button ghost small" onClick={() => setEditing(u)} aria-label={`Modifier le compte de ${u.fullName}`}>
+                              Modifier
+                            </button>
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                   {users.data && shown.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="empty">
+                      <td colSpan={canEdit ? 7 : 5} className="empty">
                         {all.length === 0 ? 'Aucun compte dans votre coopérative.' : 'Aucun compte pour cette recherche ou ce rôle.'}
                       </td>
                     </tr>
@@ -410,6 +424,8 @@ function UserDialog({
             </select>
             {isSelf && <small className="help">Vous ne pouvez pas changer votre propre rôle.</small>}
             {role === 'RESPONSABLE_DURABILITE' && <small className="help">Sur le portail : la protection de l’enfant, et la lecture des planteurs et des parcelles.</small>}
+            {role === 'UTILISATEUR' && <small className="help">Portail seulement : voit les enquêtes, les planteurs, les parcelles, la protection de l’enfant et les comptes. Ne modifie rien et ne télécharge rien. Ne marche pas sur le téléphone.</small>}
+            {role === 'AUDITEUR' && <small className="help">Application mobile seulement : ce rôle n’ouvre pas le portail.</small>}
           </div>
           <div className="field">
             <label htmlFor={ids.region}>Région (facultatif)</label>

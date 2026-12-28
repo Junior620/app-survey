@@ -9,7 +9,7 @@ import { parcelsByPlanter } from '../../domain/parcels';
 import { inView, matchesSearch, PLANTER_VIEWS, summarizePlanters, withParcels, type AnnualState, type PlanterRow, type PlanterView } from '../../domain/planters';
 import { plantersCsv } from '../../lib/csv';
 import { formatDateTime, formatNumber, formatPercent } from '../../lib/format';
-import { mayAdminister } from '../../security/sensitiveKeys';
+import { mayAdminister, mayExport } from '../../security/sensitiveKeys';
 
 const PAGE_SIZE = 20;
 const VIEW_LABELS: Record<PlanterView, string> = {
@@ -48,8 +48,9 @@ type Kpi = {
  */
 export function PlantersPage() {
   const { source, session } = usePortal();
-  // « Durabilité et traçabilité » reads the same list without opening the surveys.
+  // « Durabilité et traçabilité » and « Utilisateur » read the same list without opening the surveys.
   const admin = !!session && mayAdminister(session.profile);
+  const canExport = !!session && mayExport(session.profile);
   const { scope, sites, campaigns } = useScope();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -223,10 +224,12 @@ export function PlantersPage() {
                   </Link>
                 )}
                 <span className="spacer" />
-                <button type="button" className="button ghost" onClick={onExport} disabled={shown.length === 0}>
-                  <Download className="icon" aria-hidden="true" />
-                  Exporter (CSV)
-                </button>
+                {canExport && (
+                  <button type="button" className="button ghost" onClick={onExport} disabled={shown.length === 0}>
+                    <Download className="icon" aria-hidden="true" />
+                    Exporter (CSV)
+                  </button>
+                )}
               </div>
 
               <div className="table-wrap panel-table">

@@ -1,12 +1,13 @@
 # Navigation du portail web
 
-Trois profils entrent dans le portail :
+Quatre profils entrent dans le portail :
 
 | Profil | Rôle en base | Pages |
 |---|---|---|
 | Administrateur | `ADMIN` | tout |
 | Durabilité et traçabilité (28/12/2026) | `RESPONSABLE_DURABILITE` | Protection de l'enfant, Identités à vérifier, Planteurs et Cartographie GPS **en lecture** (migrations 027 et 028) |
 | Référent protection | `REFERENT_PROTECTION` | Protection de l'enfant, Identités à vérifier |
+| Utilisateur (28/12/2026, migration 031) | `UTILISATEUR` | Accueil simple, Enquêtes reçues et leur détail, Planteurs, Protection de l'enfant, Identités à vérifier, Cartographie GPS, Comptes : **tout en lecture**, sans bouton de modification ni téléchargement |
 
 Les autres rôles (Agent terrain, Responsable de site, Visiteur) sont refusés à la connexion **et** par
 chaque fonction serveur. Ils continuent d'utiliser l'application mobile.

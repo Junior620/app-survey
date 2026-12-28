@@ -792,6 +792,7 @@ td .dd-sub { display: block; color: var(--ink-2); font-size: 0.875rem; }
 .sub.late { color: var(--error); font-weight: 600; }
 .after-list { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 20px; }
 summary { cursor: pointer; min-height: 32px; padding: 4px 0; }
+.reader-sites { padding: 20px 24px 8px; }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 20; margin: 0; padding: 12px 20px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; max-width: calc(100vw - 32px); }
 .toast:empty { display: none; }
 #plan, #liste { scroll-margin-top: 88px; }

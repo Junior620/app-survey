@@ -4,6 +4,7 @@ import { Dialog } from '../../components/Dialog';
 import { useAsync, usePortal } from '../../data/portal';
 import { IDENTITY_LABELS, livesWithLabel, schoolingLabel, sexLabel, type IdentityCheck } from '../../domain/protection';
 import { formatDate } from '../../lib/format';
+import { mayProtect } from '../../security/sensitiveKeys';
 
 /**
  * Children the engine could not tie to exactly one active member of the household roster. No
@@ -12,7 +13,8 @@ import { formatDate } from '../../lib/format';
  * Opening this page is logged (migration 029).
  */
 export function ProtectionIdentitiesPage() {
-  const { source } = usePortal();
+  const { source, session } = usePortal();
+  const canResolve = !!session && mayProtect(session.profile);
   const list = useAsync(() => source.protectionIdentities(), [source]);
   const [resolving, setResolving] = useState<IdentityCheck | null>(null);
   const [note, setNote] = useState('');
@@ -109,7 +111,7 @@ export function ProtectionIdentitiesPage() {
                         )}
                       </td>
                       <td className="actions">
-                        {i.status === 'A_VERIFIER' && (
+                        {canResolve && i.status === 'A_VERIFIER' && (
                           <button type="button" className="button ghost small" onClick={() => setResolving(i)}>
                             Marquer résolue
                           </button>
