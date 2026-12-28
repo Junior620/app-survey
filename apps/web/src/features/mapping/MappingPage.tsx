@@ -13,6 +13,7 @@ import {
 } from '../../domain/field';
 import { summarizeParcels } from '../../domain/parcels';
 import { formatDate, formatDateTime, formatNumber, formatTime } from '../../lib/format';
+import { mayAdminister } from '../../security/sensitiveKeys';
 import { ParcelPanel } from './ParcelPanel';
 
 const ha = (v: number) => `${formatNumber(v, 2)} ha`;
@@ -20,13 +21,14 @@ const ha = (v: number) => `${formatNumber(v, 2)} ha`;
 /**
  * GPS mapping: how many plots are mapped and where they are (satellite map, site of the header),
  * then, as on the phone, the server checks of the contours and the capture settings, which
- * concern the whole cooperative.
+ * concern the whole cooperative and are the administrator's only.
  */
 export function MappingPage() {
-  const { source } = usePortal();
+  const { source, session } = usePortal();
+  const admin = !!session && mayAdminister(session.profile);
   const { scope, sites } = useScope();
   const parcels = useAsync(() => source.parcelMap(scope.siteId, true), [source, scope.siteId]);
-  const report = useAsync(() => source.mappingQualityReport(), [source]);
+  const report = useAsync(admin ? () => source.mappingQualityReport() : null, [source, admin]);
 
   const summary = parcels.data ? summarizeParcels(parcels.data) : null;
   // Without the map function, the checks still give the number of plots, for the whole cooperative.
@@ -52,7 +54,9 @@ export function MappingPage() {
         <div className="page-head">
           <div>
             <h1>Cartographie GPS</h1>
-            <p className="sub">Les parcelles relevées par les agents, les contrôles des contours et les règles de capture des téléphones.</p>
+            <p className="sub">
+              {admin ? 'Les parcelles relevées par les agents, les contrôles des contours et les règles de capture des téléphones.' : 'Les parcelles relevées par les agents, avec leur planteur et leur surface mesurée.'}
+            </p>
           </div>
         </div>
         <ul className="kpis static" aria-label={`Cartographie, ${siteLabel}`}>
@@ -68,10 +72,12 @@ export function MappingPage() {
           ))}
         </ul>
         <ParcelPanel parcels={parcels} siteLabel={siteLabel} many={!scope.siteId && sites.length > 1} />
-        <div className="admin-cols wide-side">
-          <QualityPanel report={report} />
-          <SettingsPanel />
-        </div>
+        {admin && (
+          <div className="admin-cols wide-side">
+            <QualityPanel report={report} />
+            <SettingsPanel />
+          </div>
+        )}
       </div>
     </div>
   );

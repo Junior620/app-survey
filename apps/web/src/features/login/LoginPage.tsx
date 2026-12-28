@@ -3,11 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { usePortal } from '../../data/portal';
 import logo from '../../assets/scpb-logo.png';
 
-/** The portal is reserved to the administrator: one fictional account. */
+/** One fictional account per kind of access. */
 const DEMO_ACCOUNTS: ReadonlyArray<readonly [string, string]> = import.meta.env.DEV
   ? [
       ['admin@demo.test', 'Administrateur (fictif)'],
-      ['durabilite@demo.test', 'Responsable Durabilité (fictif)'],
+      ['durabilite@demo.test', 'Durabilité et traçabilité (fictif)'],
     ]
   : [];
 
@@ -46,7 +46,7 @@ export function LoginPage() {
           <h1>SCPB Survey</h1>
           <p>Suivi des enquêtes de terrain auprès des planteurs de cacao : avancement des campagnes, enquêtes reçues, parcelles cartographiées.</p>
         </div>
-        <small>Portail réservé aux administrateurs et à l’équipe de protection de l’enfant</small>
+        <small>Portail réservé aux administrateurs, au profil Durabilité et traçabilité et à l’équipe de protection de l’enfant</small>
       </aside>
       <main className="login-main">
         <div className="login-form">

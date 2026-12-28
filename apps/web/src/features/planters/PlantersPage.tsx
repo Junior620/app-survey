@@ -3,12 +3,13 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleCheck
 import { Link, useSearchParams } from 'react-router-dom';
 import { useScope } from '../../app/Shell';
 import { plantersQuery, scopeQuery } from '../../app/urlState';
-import { loadPlanterRows, planterRowsKey } from '../../data/planterRows';
+import { loadFieldPlanterRows, loadPlanterRows, planterRowsKey } from '../../data/planterRows';
 import { cached, useAsync, usePortal } from '../../data/portal';
 import { parcelsByPlanter } from '../../domain/parcels';
 import { inView, matchesSearch, PLANTER_VIEWS, summarizePlanters, withParcels, type AnnualState, type PlanterRow, type PlanterView } from '../../domain/planters';
 import { plantersCsv } from '../../lib/csv';
 import { formatDateTime, formatNumber, formatPercent } from '../../lib/format';
+import { mayAdminister } from '../../security/sensitiveKeys';
 
 const PAGE_SIZE = 20;
 const VIEW_LABELS: Record<PlanterView, string> = {
@@ -46,7 +47,9 @@ type Kpi = {
  * narrow the list. The search stays in the page state, never in the URL.
  */
 export function PlantersPage() {
-  const { source } = usePortal();
+  const { source, session } = usePortal();
+  // « Durabilité et traçabilité » reads the same list without opening the surveys.
+  const admin = !!session && mayAdminister(session.profile);
   const { scope, sites, campaigns } = useScope();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -58,8 +61,8 @@ export function PlantersPage() {
 
   const chosenSites = useMemo(() => (scope.siteId ? sites.filter((s) => s.id === scope.siteId) : sites), [sites, scope.siteId]);
   const data = useAsync(
-    chosenSites.length > 0 ? () => cached(planterRowsKey(scope), () => loadPlanterRows(source, chosenSites, scope)) : null,
-    [source, scope.campaignId, chosenSites]
+    chosenSites.length > 0 ? () => cached(planterRowsKey(scope), () => (admin ? loadPlanterRows(source, chosenSites, scope) : loadFieldPlanterRows(source, scope))) : null,
+    [source, admin, scope.campaignId, chosenSites]
   );
   // Plots of every site: a planter may have a plot on another one. Without the server function
   // (migration 027) the page works the same, only this figure is missing.
@@ -159,7 +162,7 @@ export function PlantersPage() {
             {!scope.campaignId ? (
               <p className="sub">
                 Aucune campagne pour l'instant : les enquêtes de toutes les campagnes sont comptées.{' '}
-                <Link to={`/campagnes${scopeQuery(scope)}`}>Créer une campagne</Link>
+                {admin && <Link to={`/campagnes${scopeQuery(scope)}`}>Créer une campagne</Link>}
               </p>
             ) : null}
           </div>

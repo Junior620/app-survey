@@ -39,4 +39,9 @@ export async function loadPlanterRows(source: Pick<PortalDataSource, 'responses'
   return buildPlanterRows(lists, responses);
 }
 
+/** The same rows for « Durabilité et traçabilité »: computed by the server, without any survey to open. */
+export async function loadFieldPlanterRows(source: Pick<PortalDataSource, 'planters'>, scope: Scope): Promise<PlanterRow[]> {
+  return (await source.planters(scope)).map((r) => ({ ...r, openResponseId: null, parcels: null }));
+}
+
 export const planterRowsKey = (scope: Scope): string => `planters:${scope.siteId}:${scope.campaignId}`;

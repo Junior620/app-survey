@@ -17,7 +17,7 @@ import { DevicesPage } from '../features/admin/DevicesPage';
 import { ProtectionPage } from '../features/protection/ProtectionPage';
 import { ProtectionCasePage } from '../features/protection/ProtectionCasePage';
 import { ProtectionIdentitiesPage } from '../features/protection/ProtectionIdentitiesPage';
-import { mayAdminister, mayProtect, protectionOnly } from '../security/sensitiveKeys';
+import { mayAdminister, mayProtect, mayReadField } from '../security/sensitiveKeys';
 
 export function App() {
   const { session, ready } = usePortal();
@@ -45,13 +45,20 @@ export function App() {
       <Route path="protection/:id" element={<ProtectionCasePage />} />
     </>
   );
-  if (protectionOnly(session.profile)) {
-    // Responsable Durabilité, Référent protection: the protection area and nothing else.
+  const fieldRoutes = mayReadField(session.profile) && (
+    <>
+      <Route path="planteurs" element={<PlantersPage />} />
+      <Route path="cartographie" element={<MappingPage />} />
+    </>
+  );
+  if (mayProtect(session.profile) && !mayAdminister(session.profile)) {
+    // Référent protection: the protection area only. Durabilité et traçabilité: the planters and plots too.
     return (
       <Routes>
         <Route path="/connexion" element={<Navigate to="/protection" replace />} />
         <Route element={<Shell />}>
           {protectionRoutes}
+          {fieldRoutes}
           <Route path="*" element={<Navigate to="/protection" replace />} />
         </Route>
       </Routes>
@@ -62,18 +69,17 @@ export function App() {
       <Route path="/connexion" element={<Navigate to="/" replace />} />
       <Route element={<Shell />}>
         {protectionRoutes}
+        {fieldRoutes}
         <Route index element={<DashboardPage />} />
         <Route path="reponses" element={<ResponsesPage />} />
         <Route path="reponses/:id" element={<ResponseDetailPage />} />
         {mayAdminister(session.profile) && (
           <>
-            <Route path="planteurs" element={<PlantersPage />} />
             <Route path="comptes" element={<UsersPage />} />
             <Route path="campagnes" element={<CampaignsPage />} />
             <Route path="journal" element={<ActivityPage />} />
             <Route path="rapports" element={<ReportsPage />} />
             <Route path="sites" element={<SitesPage />} />
-            <Route path="cartographie" element={<MappingPage />} />
             <Route path="formations" element={<TrainingsPage />} />
             <Route path="appareils" element={<DevicesPage />} />
           </>

@@ -1,9 +1,20 @@
 # Navigation du portail web
 
-**Le portail web est réservé au profil Administrateur** (décision du 17/12/2026). Les autres rôles
-(Responsable Durabilité, Référent protection, Agent terrain, Responsable de site, Auditeur) sont
-refusés à la connexion **et** par chaque fonction serveur (`web_profile()` ne renvoie un profil que
-pour `ADMIN`). Ils continuent d'utiliser l'application mobile.
+Trois profils entrent dans le portail :
+
+| Profil | Rôle en base | Pages |
+|---|---|---|
+| Administrateur | `ADMIN` | tout |
+| Durabilité et traçabilité (28/12/2026) | `RESPONSABLE_DURABILITE` | Protection de l'enfant, Identités à vérifier, Planteurs et Cartographie GPS **en lecture** (migrations 027 et 028) |
+| Référent protection | `REFERENT_PROTECTION` | Protection de l'enfant, Identités à vérifier |
+
+Les autres rôles (Agent terrain, Responsable de site, Auditeur) sont refusés à la connexion **et** par
+chaque fonction serveur. Ils continuent d'utiliser l'application mobile.
+
+« Durabilité et traçabilité » est le nouveau nom de « Responsable durabilité » dans le portail : le rôle en
+base ne change pas, donc les comptes et les téléphones non plus. L'application affiche encore l'ancien nom.
+Pour ce profil, la page Planteurs n'a pas de bouton « Ouvrir » (les enquêtes lui restent fermées) et la page
+Cartographie GPS n'a ni contrôles ni réglages.
 
 ## Barre latérale (5 groupes au plus ; une entrée n'existe que si sa page existe)
 

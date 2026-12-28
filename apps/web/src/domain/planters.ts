@@ -20,12 +20,16 @@ export type PlanterRow = {
   parcels: number | null;
 };
 
+/** What web_planters gives (migration 028): a row without the survey to open nor the plots. */
+export type PlanterProgress = Omit<PlanterRow, 'openResponseId' | 'parcels'>;
+
 export type SitePlanters = { siteId: string; siteName: string; candidates: TargetCandidate[] };
 
 /**
  * One row per planter of the chosen sites, with the state of its annual survey.
- * Built from two existing reads (planters of each site, annual responses of the scope),
- * so the server needs no new function.
+ * Built from two reads of the administrator (planters of each site, annual responses of the
+ * scope). web_planters (migration 028) repeats these rules in SQL for « Durabilité et
+ * traçabilité », who does not read the surveys; a test compares both.
  */
 export function buildPlanterRows(sites: SitePlanters[], responses: ResponseRow[]): PlanterRow[] {
   const byPlanter = new Map<string, ResponseRow[]>();

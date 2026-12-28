@@ -4,6 +4,7 @@ import type { CampaignRef, DashboardData, ResponseFilters, ResponseRow, Scope, S
 import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf } from '../domain/types';
 import type { DeviceRow } from '../domain/devices';
 import { parseParcelMap } from '../domain/parcels';
+import type { PlanterProgress } from '../domain/planters';
 import { parseMappingQualityReport, siteInputError, type AdminSite, type SiteDetail, type TrainingData } from '../domain/field';
 import { newUserInputError, passwordError, resolveLoginEmail, userInputError, type ActivityLine, type AdminUser, type CooperativeReport, type UserInput } from '../domain/admin';
 
@@ -21,6 +22,7 @@ function migrationOf(name: string): string {
   if (name === 'mapping_quality_report') return '015';
   if (name === 'agent_assignment_save') return '025';
   if (name === 'web_parcel_map') return '027';
+  if (name === 'web_field_scope' || name === 'web_planters') return '028';
   if (name.startsWith('web_protection')) return '024';
   if (name.startsWith('web_device')) return '023';
   if (LOT_2.some((p) => name.startsWith(p))) return '022';
@@ -63,14 +65,14 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       s = await rpc('web_session');
     } catch (error) {
       if (!(error instanceof AccessDeniedError)) throw error;
-      // Not an administrator: the child-protection staff open the protection area only (024).
+      // Not an administrator: child-protection staff (024), Durabilité et traçabilité included.
       const me = await rpc<{ role: Session['role']; fullName: string } | null>('web_protection_me').catch(() => null);
       if (!me) {
         // A role without portal access must not keep a signed-in session in this tab.
         await client.auth.signOut();
         throw new AccessDeniedError(PORTAL_REFUSED_MESSAGE);
       }
-      s = { userId: data.session.user.id, fullName: me.fullName, role: me.role, profile: 'durabilite' };
+      s = { userId: data.session.user.id, fullName: me.fullName, role: me.role, profile: '' };
     }
     if (!s) return null;
     const profile = portalProfileOf(s.role);
@@ -183,6 +185,8 @@ export function createSupabaseSource(url: string, anonKey: string): PortalDataSo
       await rpc('web_mapping_settings_save', { p_settings: settings });
     },
     mappingQualityReport: async () => parseMappingQualityReport(await rpc('mapping_quality_report')),
+    fieldScope: () => rpc<{ sites: SiteRef[]; campaigns: CampaignRef[] }>('web_field_scope'),
+    planters: (scope) => rpc<PlanterProgress[]>('web_planters', { p_site: scope.siteId, p_campaign: scope.campaignId }),
     parcelMap: async (siteId, outlines) => parseParcelMap(await rpc('web_parcel_map', { p_site: siteId, p_outlines: outlines })),
     trainings: (siteId) => rpc<TrainingData>('web_trainings', { p_site: siteId }),
     async createTraining(siteId, theme, siteCooperativeId) {

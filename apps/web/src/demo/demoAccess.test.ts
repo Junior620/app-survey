@@ -3,17 +3,26 @@ import { describe, it } from 'node:test';
 import { AccessDeniedError } from '../data/dataSource';
 import { hasPortalAccess } from '../domain/types';
 import { NO_PROTECTION_FILTERS } from '../domain/protection';
-import { mayProtect, protectionOnly } from '../security/sensitiveKeys';
+import { portalProfileOf } from '../domain/types';
+import { mayAdminister, mayProtect, mayReadField, protectionOnly } from '../security/sensitiveKeys';
+import { loadFieldPlanterRows, loadPlanterRows } from '../data/planterRows';
 import { createDemoSource } from './demoSource';
 
 describe('Accès au portail', () => {
-  it('Administrateur, Responsable Durabilité et Référent protection ; personne d’autre', () => {
+  it('Administrateur, Durabilité et traçabilité, Référent protection ; personne d’autre', () => {
     for (const role of ['ADMIN', 'RESPONSABLE_DURABILITE', 'REFERENT_PROTECTION']) assert.equal(hasPortalAccess(role), true, role);
     for (const role of ['AGENT_TERRAIN', 'RESPONSABLE_SITE', 'AUDITEUR', null]) assert.equal(hasPortalAccess(role), false, String(role));
     assert.equal(mayProtect('admin'), true);
     assert.equal(protectionOnly('admin'), false);
-    assert.equal(protectionOnly('durabilite'), true);
     assert.equal(mayProtect('agent'), false);
+  });
+
+  it('Durabilité et traçabilité lit planteurs et parcelles ; le Référent protection, non', () => {
+    const dura = portalProfileOf('RESPONSABLE_DURABILITE')!;
+    const referent = portalProfileOf('REFERENT_PROTECTION')!;
+    assert.deepEqual([mayProtect(dura), mayReadField(dura), mayAdminister(dura), protectionOnly(dura)], [true, true, false, false]);
+    assert.deepEqual([mayProtect(referent), mayReadField(referent), mayAdminister(referent), protectionOnly(referent)], [true, false, false, true]);
+    for (const p of ['agent', 'auditeur'] as const) assert.equal(mayReadField(p), false);
   });
 
   it('la démonstration refuse l’agent et l’auditeur', async () => {
@@ -26,16 +35,44 @@ describe('Accès au portail', () => {
     assert.equal(admin.profile, 'admin');
   });
 
-  it('Durabilité : seulement la protection de l’enfant', async () => {
+  it('Durabilité et traçabilité : ni enquêtes, ni export, ni administration', async () => {
     const source = createDemoSource();
     const s = await source.signIn('durabilite@demo.test', '');
     assert.equal(s.profile, 'durabilite');
     await assert.rejects(() => source.listSites(), AccessDeniedError);
     await assert.rejects(() => source.dashboard({ siteId: null, campaignId: null }), AccessDeniedError);
     await assert.rejects(() => source.devices(), AccessDeniedError);
+    const everything = { status: 'toutes', questionnaire: null, olderThanDays: null } as const;
+    await assert.rejects(() => source.responses({ siteId: null, campaignId: null }, everything, 0, 20), AccessDeniedError);
+    await assert.rejects(() => source.exportResponses({ siteId: null, campaignId: null }, everything), AccessDeniedError);
+    await assert.rejects(() => source.targetCandidates('camp-2026', 'site-nord'), AccessDeniedError);
+    await assert.rejects(() => source.listUsers(), AccessDeniedError);
+    await assert.rejects(() => source.mappingSettings(), AccessDeniedError);
+    await assert.rejects(() => source.saveMappingSettings({}), AccessDeniedError);
     const queue = await source.protectionQueue(NO_PROTECTION_FILTERS);
     assert.ok(queue.length > 0);
     assert.equal(queue[0]!.priority, 'IMMEDIATE', 'le plus urgent en premier');
     assert.ok(!JSON.stringify(queue).includes('Awa'), 'pas de prénom dans la file');
+  });
+
+  it('Durabilité et traçabilité : mêmes planteurs et mêmes parcelles que l’administrateur, sans enquête à ouvrir', async () => {
+    const admin = createDemoSource();
+    await admin.signIn('admin@demo.test', '');
+    const dura = createDemoSource();
+    await dura.signIn('durabilite@demo.test', '');
+    const { sites, campaigns } = await dura.fieldScope();
+    assert.deepEqual(sites, await admin.listSites());
+    assert.deepEqual(campaigns, await admin.listCampaigns());
+    for (const siteId of [null, 'site-nord', 'site-sud']) {
+      const scope = { siteId, campaignId: 'camp-2026' };
+      const chosen = sites.filter((s) => !siteId || s.id === siteId);
+      const mine = await loadFieldPlanterRows(dura, scope);
+      const theirs = await loadPlanterRows(admin, chosen, scope);
+      assert.ok(mine.length > 0);
+      assert.deepEqual(mine, theirs.map((r) => ({ ...r, openResponseId: null })));
+      assert.deepEqual(await dura.parcelMap(siteId, true), await admin.parcelMap(siteId, true));
+    }
+    await assert.rejects(() => dura.parcelMap('site-autre', true), AccessDeniedError);
+    await assert.rejects(() => dura.planters({ siteId: 'site-autre', campaignId: null }), AccessDeniedError);
   });
 });

@@ -9,7 +9,6 @@ import { PROFILES } from '../src/demo/fixtures';
 
 const id = (email: string) => PROFILES.find((p) => p.email === email)!.id;
 const ADMIN = id('admin@demo.test');
-const DURA = id('durabilite@demo.test');
 const AGENT_N = id('agent.nord@demo.test');
 const AUDITOR = id('auditeur@demo.test');
 const OTHER_ADMIN = id('admin@autre.test');
@@ -113,7 +112,8 @@ describe('Carte des parcelles (027)', () => {
   });
 
   it('refusé aux autres rôles et pour le site d’une autre coopérative', async () => {
-    for (const user of [DURA, AGENT_N, AUDITOR]) await assert.rejects(() => asUser(user, (q) => map(q)), /web_forbidden/);
+    // « Durabilité et traçabilité » reads the map since migration 028: durability_access.rls.test.ts.
+    for (const user of [AGENT_N, AUDITOR]) await assert.rejects(() => asUser(user, (q) => map(q)), /web_forbidden/);
     await assert.rejects(() => asUser(ADMIN, (q) => map(q, 'site-autre')), /web_forbidden/);
     const other = await asUser(OTHER_ADMIN, (q) => map(q));
     assert.deepEqual(other.filter((r) => r.id.startsWith('t7-')).map((r) => r.id), ['t7-autre']);

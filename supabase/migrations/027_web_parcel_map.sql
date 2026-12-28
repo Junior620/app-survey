@@ -2,9 +2,22 @@
 --
 -- LOCAL ONLY until the user says yes: never apply to the production project without that.
 --
--- One read-only function, reserved to an ADMIN of the caller's cooperative (web_require_admin, 021).
+-- One read-only function and its guard, reserved to an ADMIN of the caller's cooperative.
 -- No table, column, policy or trigger changes: the phones already installed are not concerned.
 -- Re-runnable: create or replace. To undo: drop function public.web_parcel_map(text, boolean);
+
+-- Who may read the plots: the administrator. Migration 028 replaces this guard to add
+-- « Durabilité et traçabilité »; running 027 again after it closes that access.
+create or replace function public.web_require_parcel_reader()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.web_require_admin();
+$$;
+revoke all on function public.web_require_parcel_reader() from public, anon, authenticated;
 
 -- The latest active capture of every active plot: same rule as mapping_quality_report (015), so
 -- the number of plots is the same on both. measuredHa is the area computed by the server on the
@@ -18,7 +31,7 @@ security definer
 set search_path = public, extensions
 as $$
 declare
-  v_coop text := public.web_require_admin();
+  v_coop text := public.web_require_parcel_reader();
 begin
   perform public.web_assert_site(p_site);
   return coalesce((

@@ -2,7 +2,7 @@ import { AccessDeniedError, type PortalDataSource } from '../data/dataSource';
 import { buildDashboard, scopeResponses } from '../domain/indicators';
 import { hasPortalAccess, PORTAL_REFUSED_MESSAGE, portalProfileOf, type ResponseFilters, type ResponseRow, type Scope, type Session, type SiteRef } from '../domain/types';
 import { maskPayload } from '../security/masking';
-import { mayAdminister, mayExport, mayProtect, mayReadPlanterName, protectionOnly, sensitiveKeyList } from '../security/sensitiveKeys';
+import { mayAdminister, mayExport, mayProtect, mayReadField, mayReadPlanterName, sensitiveKeyList } from '../security/sensitiveKeys';
 import { createProtectionDemo } from './protectionDemo';
 import { builtInSnapshots } from '../survey/versionRegistry';
 import {
@@ -37,6 +37,7 @@ import {
 } from './fixtures';
 import { parseMappingQualityReport, siteInputError, type AssignedAgent } from '../domain/field';
 import { parseParcelMap } from '../domain/parcels';
+import { buildPlanterRows } from '../domain/planters';
 
 /**
  * Demonstration source: fictional data in memory, same rules as the server functions
@@ -95,15 +96,22 @@ export function createDemoSource(): PortalDataSource {
     if (!me) throw new AccessDeniedError('Session expirée : reconnectez-vous.');
     return me;
   };
-  /** Every page but « Protection de l'enfant »: refused to the protection staff, as on the server. */
+  /** Same as web_profile() on the server: the administrator, and nobody else. */
   const require = () => {
     const p = signedIn();
-    if (protectionOnly(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé aux administrateurs.');
+    if (!mayAdminister(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé aux administrateurs.');
     return p;
   };
   const requireProtection = () => {
     const p = signedIn();
     if (!mayProtect(portalProfileOf(p.role)!)) throw new AccessDeniedError('Réservé à l’équipe de protection de l’enfant.');
+    return p;
+  };
+  /** Planters and plots (migrations 027 and 028); a site must be one of the cooperative. */
+  const requireField = (siteId: string | null) => {
+    const p = signedIn();
+    if (!mayReadField(portalProfileOf(p.role)!)) throw new AccessDeniedError();
+    if (siteId && !sites.some((s) => s.id === siteId && s.cooperativeId === p.cooperativeId)) throw new AccessDeniedError('Site inconnu.');
     return p;
   };
   const protection = createProtectionDemo(DEMO_NOW.toISOString(), (id) => profiles.find((p) => p.id === id)?.fullName ?? null);
@@ -159,9 +167,10 @@ export function createDemoSource(): PortalDataSource {
   };
   const rows = (): ResponseRow[] => {
     const p = require();
-    const siteIds = new Set(visibleSites().map((s) => s.id));
-    const showName = mayReadPlanterName(profileOf());
-    return RESPONSES.filter((r) => r.cooperativeId === p.cooperativeId && siteIds.has(r.siteId)).map((r) => {
+    return responseRows(p.cooperativeId, new Set(visibleSites().map((s) => s.id)), mayReadPlanterName(profileOf()));
+  };
+  const responseRows = (cooperativeId: string, siteIds: ReadonlySet<string>, showName: boolean): ResponseRow[] =>
+    RESPONSES.filter((r) => r.cooperativeId === cooperativeId && siteIds.has(r.siteId)).map((r) => {
       const planter = PLANTERS.find((pl) => pl.id === r.targetId);
       return {
         id: r.id,
@@ -178,7 +187,10 @@ export function createDemoSource(): PortalDataSource {
         receivedAt: r.receivedAt,
       };
     });
-  };
+  const activeSites = (cooperativeId: string): SiteRef[] =>
+    sites.filter((s) => s.status === 'active' && s.cooperativeId === cooperativeId).map(({ id, code, name }) => ({ id, code, name }));
+  const campaignRefs = (cooperativeId: string) =>
+    campaigns.filter((c) => c.cooperativeId === cooperativeId).map(({ id, name, startsOn, endsOn, status }) => ({ id, name, startsOn, endsOn, status }));
   const targetsBySite = (campaignId: string | null) => {
     const map = new Map<string, string[]>();
     for (const t of targets) {
@@ -208,8 +220,7 @@ export function createDemoSource(): PortalDataSource {
       return delay(visibleSites());
     },
     async listCampaigns() {
-      const p = require();
-      return delay(campaigns.filter((c) => c.cooperativeId === p.cooperativeId).map(({ id, name, startsOn, endsOn, status }) => ({ id, name, startsOn, endsOn, status })));
+      return delay(campaignRefs(require().cooperativeId));
     },
     async dashboard(scope) {
       allowedScope(scope);
@@ -443,10 +454,26 @@ export function createDemoSource(): PortalDataSource {
       requireAdmin();
       return delay(parseMappingQualityReport(QUALITY_REPORT));
     },
+    async fieldScope() {
+      const { cooperativeId } = requireField(null);
+      return delay({ sites: activeSites(cooperativeId), campaigns: campaignRefs(cooperativeId) });
+    },
+    async planters(scope) {
+      const { cooperativeId } = requireField(scope.siteId);
+      const chosen = activeSites(cooperativeId).filter((s) => !scope.siteId || s.id === scope.siteId);
+      const annual = responseRows(cooperativeId, new Set(chosen.map((s) => s.id)), false).filter((r) => !scope.campaignId || r.campaignId === scope.campaignId);
+      const lists = chosen.map((s) => ({
+        siteId: s.id,
+        siteName: s.name,
+        candidates: sitePlanters(s.id).map((p) => ({ id: p.id, code: p.code, name: `${p.nom} ${p.prenoms}`, targeted: false })),
+      }));
+      return delay(
+        buildPlanterRows(lists, annual).map(({ id, code, name, siteId, siteName, annual: state, lastReceivedAt, agentName }) => ({ id, code, name, siteId, siteName, annual: state, lastReceivedAt, agentName }))
+      );
+    },
     async parcelMap(siteId, outlines) {
-      const admin = requireAdmin();
-      if (siteId) adminSite(siteId, true);
-      const plots = PARCELS.filter((p) => p.cooperativeId === admin.cooperativeId && (!siteId || p.siteId === siteId));
+      const reader = requireField(siteId);
+      const plots = PARCELS.filter((p) => p.cooperativeId === reader.cooperativeId && (!siteId || p.siteId === siteId));
       return delay(
         parseParcelMap(
           plots.map((p) => {

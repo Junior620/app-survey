@@ -4,7 +4,7 @@ import { cached, useAsync, usePortal } from '../data/portal';
 import type { CampaignRef, PortalProfile, Scope, SiteRef } from '../domain/types';
 import { PROFILE_LABELS } from '../domain/types';
 import { formatDate, formatDateTime } from '../lib/format';
-import { mayAdminister, mayProtect, protectionOnly } from '../security/sensitiveKeys';
+import { mayAdminister, mayProtect, mayReadField, protectionOnly } from '../security/sensitiveKeys';
 import { readScope, scopeQuery } from './urlState';
 import { CalendarRange, FileBarChart, GraduationCap, History, Inbox, LayoutDashboard, LogOut, Map as MapIcon, MapPin, Menu as MenuIcon, ShieldCheck, Smartphone, UserCheck, UserCog, Users } from 'lucide-react';
 import logo from '../assets/scpb-logo.png';
@@ -27,14 +27,16 @@ function navGroups(profile: PortalProfile) {
       { to: '/identites-a-verifier', label: 'Identités à vérifier', end: true, icon: UserCheck },
     ],
   };
-  if (protectionOnly(profile)) return [protection];
+  const planters = { to: '/planteurs', label: 'Planteurs', end: false, icon: Users };
+  const mapping = { to: '/cartographie', label: 'Cartographie GPS', end: false, icon: MapIcon };
+  if (mayProtect(profile) && !mayAdminister(profile)) return [protection, ...(mayReadField(profile) ? [{ title: 'Terrain', links: [planters, mapping] }] : [])];
   return [
     { title: 'Pilotage', links: [{ to: '/', label: 'Accueil', end: true, icon: LayoutDashboard }] },
     {
       title: 'Enquêtes',
       links: [
         { to: '/reponses', label: 'Enquêtes reçues', end: false, icon: Inbox },
-        ...(mayAdminister(profile) ? [{ to: '/planteurs', label: 'Planteurs', end: false, icon: Users }] : []),
+        ...(mayAdminister(profile) ? [planters] : []),
       ],
     },
     ...(mayProtect(profile) ? [protection] : []),
@@ -44,7 +46,7 @@ function navGroups(profile: PortalProfile) {
             title: 'Terrain',
             links: [
               { to: '/sites', label: 'Sites', end: false, icon: MapPin },
-              { to: '/cartographie', label: 'Cartographie GPS', end: false, icon: MapIcon },
+              mapping,
               { to: '/formations', label: 'Formations', end: false, icon: GraduationCap },
             ],
           },
@@ -73,10 +75,19 @@ export function Shell() {
   const mainRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  // The protection staff have no access to sites, campaigns or the dashboard (server rule).
+  // Server rule: the Référent protection reads neither sites nor campaigns; Durabilité et
+  // traçabilité reads them for the planters and the plots, but not the dashboard.
   const limited = !!session && protectionOnly(session.profile);
-  const sites = useAsync(() => (limited ? Promise.resolve([]) : cached('sites', () => source.listSites())), [source, limited]);
-  const campaigns = useAsync(() => (limited ? Promise.resolve([]) : cached('campaigns', () => source.listCampaigns())), [source, limited]);
+  const fieldOnly = !!session && mayReadField(session.profile) && !mayAdminister(session.profile);
+  const fieldScope = () => cached('field-scope', () => source.fieldScope());
+  const sites = useAsync(
+    () => (limited ? Promise.resolve([]) : fieldOnly ? fieldScope().then((s) => s.sites) : cached('sites', () => source.listSites())),
+    [source, limited, fieldOnly]
+  );
+  const campaigns = useAsync(
+    () => (limited ? Promise.resolve([]) : fieldOnly ? fieldScope().then((s) => s.campaigns) : cached('campaigns', () => source.listCampaigns())),
+    [source, limited, fieldOnly]
+  );
   const scope = readScope(params);
 
   // Defaults: the active campaign; a single permitted site is selected directly.
@@ -122,8 +133,8 @@ export function Shell() {
   }, [menuOpen, menuId]);
 
   const freshness = useAsync(
-    () => (scope.campaignId && !limited ? cached(`dash:${scope.siteId}:${scope.campaignId}`, () => source.dashboard(scope)) : Promise.resolve(null)),
-    [source, scope.siteId, scope.campaignId]
+    () => (scope.campaignId && !limited && !fieldOnly ? cached(`dash:${scope.siteId}:${scope.campaignId}`, () => source.dashboard(scope)) : Promise.resolve(null)),
+    [source, scope.siteId, scope.campaignId, limited, fieldOnly]
   );
 
   const value = useMemo(
@@ -151,6 +162,8 @@ export function Shell() {
   const query = scopeQuery(scope);
   const demo = source.kind === 'demo';
   const campaign = campaigns.data?.find((c) => c.id === scope.campaignId);
+  // Child protection does not use the site and campaign of the header: it stays open without them.
+  const scopeError = fieldOnly && !/^\/(planteurs|cartographie)/.test(location.pathname) ? null : (sites.error ?? campaigns.error);
 
   return (
     <ScopeContext.Provider value={value}>
@@ -251,13 +264,15 @@ export function Shell() {
                 </div>
                 <p className="freshness" aria-live="polite">
                   {campaign && <span className="period">Du {formatDate(campaign.startsOn)} au {formatDate(campaign.endsOn)}</span>}
-                  <span>
-                    {freshness.data?.lastReceivedAt
-                      ? `Dernière réception : ${formatDateTime(freshness.data.lastReceivedAt)} (heure du Cameroun)`
-                      : freshness.loading
-                        ? 'Chargement…'
-                        : 'Aucune enquête reçue'}
-                  </span>
+                  {!fieldOnly && (
+                    <span>
+                      {freshness.data?.lastReceivedAt
+                        ? `Dernière réception : ${formatDateTime(freshness.data.lastReceivedAt)} (heure du Cameroun)`
+                        : freshness.loading
+                          ? 'Chargement…'
+                          : 'Aucune enquête reçue'}
+                    </span>
+                  )}
                 </p>
               </>
             )}
@@ -271,10 +286,10 @@ export function Shell() {
             )}
           </header>
           <main id="contenu" ref={mainRef} tabIndex={-1}>
-            {sites.error || campaigns.error ? (
+            {scopeError ? (
               <div className="page">
                 <div className="notice error" role="alert">
-                  {(sites.error ?? campaigns.error)?.message}
+                  {scopeError.message}
                 </div>
               </div>
             ) : (

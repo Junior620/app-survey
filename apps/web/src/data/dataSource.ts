@@ -14,6 +14,7 @@ import type { ActivityLine, AdminUser, AssignmentInput, CooperativeReport, NewUs
 import type { AdminSite, MappingQualityReport, SiteDetail, TrainingData } from '../domain/field';
 import type { DeviceRow } from '../domain/devices';
 import type { MappedParcel } from '../domain/parcels';
+import type { PlanterProgress } from '../domain/planters';
 import type {
   CaseStatus,
   FollowupKind,
@@ -70,11 +71,16 @@ export interface PortalDataSource {
   mappingSettings(): Promise<Record<string, unknown>>;
   saveMappingSettings(settings: Record<string, unknown>): Promise<void>;
   mappingQualityReport(): Promise<MappingQualityReport>;
-  /** Mapped plots (migration 027), of one site or of all; `outlines` false leaves the contours out. */
-  parcelMap(siteId: string | null, outlines: boolean): Promise<MappedParcel[]>;
   trainings(siteId: string): Promise<TrainingData>;
   createTraining(siteId: string, theme: string, siteCooperativeId: string | null): Promise<void>;
   cancelTraining(id: string): Promise<void>;
+
+  // Planters and plots, read-only: ADMIN and RESPONSABLE_DURABILITE (migrations 027 and 028).
+  /** Sites and campaigns of the header, for a profile that may not call listSites/listCampaigns. */
+  fieldScope(): Promise<{ sites: SiteRef[]; campaigns: CampaignRef[] }>;
+  planters(scope: Scope): Promise<PlanterProgress[]>;
+  /** Mapped plots, of one site or of all; `outlines` false leaves the contours out. */
+  parcelMap(siteId: string | null, outlines: boolean): Promise<MappedParcel[]>;
 
   // Phones (migration 023, administrator only).
   devices(): Promise<DeviceRow[]>;
