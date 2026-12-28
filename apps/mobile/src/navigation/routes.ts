@@ -9,13 +9,10 @@ export const Routes = {
   settings: '/(protected)/settings',
 
   agentHome: '/(protected)/(agent)',
-  agentTerrain: '/(protected)/(agent)/terrain',
   agentSync: '/(protected)/(agent)/sync',
   agentPlus: '/(protected)/(agent)/plus',
   agentPlanteurs: '/(protected)/(agent)/planteurs',
-  agentVisites: '/(protected)/(agent)/visites',
   agentFormations: '/(protected)/(agent)/formations',
-  agentLots: '/(protected)/(agent)/lots',
 
   adminHome: '/(protected)/(admin)',
   durabiliteHome: '/(protected)/(durabilite)',

@@ -101,9 +101,6 @@ export function resolveFallback(
       return Routes.protectionDossiers;
 
     default:
-      if (seg.startsWith('s21') || seg.startsWith('s22') || seg.startsWith('s26')) {
-        return Routes.agentHome;
-      }
       return destinationForRole(role);
   }
 }

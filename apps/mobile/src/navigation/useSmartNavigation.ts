@@ -249,10 +249,6 @@ export function useSmartNavigation() {
       navigateTab(Routes.agentPlanteurs);
     },
 
-    openVisites() {
-      navigateTab(Routes.agentVisites);
-    },
-
     async openMapping(siteId?: string | null, opts?: OpenOpts) {
       const sid = siteId ?? useSiteContext.getState().currentSiteId;
       await setCtx({

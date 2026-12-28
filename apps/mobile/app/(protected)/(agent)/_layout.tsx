@@ -87,12 +87,8 @@ function AgentLayoutContent() {
         }}
       />
       {/* Legacy / nested screens — keep reachable, hide from tab bar */}
-      {/* « Terrain » is no longer in the menu: everything starts from Accueil. */}
-      <Tabs.Screen name="terrain" options={{ href: null }} />
       <Tabs.Screen name="formations" options={{ href: null }} />
       <Tabs.Screen name="planteurs" options={{ href: null }} />
-      <Tabs.Screen name="visites" options={{ href: null }} />
-      <Tabs.Screen name="lots" options={{ href: null }} />
     </Tabs>
   );
 }
