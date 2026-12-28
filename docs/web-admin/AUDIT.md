@@ -46,8 +46,8 @@ Colonne « Web » : état **après** ce travail (portail `apps/web`, réservé �
 | Traçabilité | Journal des lectures sensibles et exports | A | OV (local) | – | `web_access_log` (020) | | Lisible par l'admin seulement ; écran web à faire |
 | Formations | Formations, séances, présences | OV | OV | A | session map-kobo en cours | | Non touché ici |
 | Durabilité | Signalements et remédiation (protection de l'enfant) | P 📱 | P | A | `apps/mobile/src/clmrs/*` ; entités envoyées seulement dans `outbox_ingest` | | **P0 règle métier** : `submitWithClmrs.ts:184` crée `'unknown-child'`. Pas de table serveur |
-| Durabilité | Espace Durabilité (mobile) | S | – | – | `app/(protected)/(durabilite)/index.tsx` | | Écran simulé |
-| Audit | Espace Auditeur (mobile) | S | – | – | `app/(protected)/(auditeur)/index.tsx` : export simulé par `setTimeout` | | P2 |
+| Durabilité | Espace Durabilité (mobile) | P 📱 | – | – | `app/(protected)/(durabilite)/recherche.tsx` : planteurs et parcelles reçus sur le téléphone (`src/data/localCopyViews.ts`) | copie locale | Résultats inventés retirés le 28/12/2026. Lecture seule, sans statut de conformité. Pas de recherche de lots : aucun lot sur le téléphone |
+| Audit | Espace Visiteur (mobile, rôle `AUDITEUR`) | P 📱 | – | – | `app/(protected)/(auditeur)/index.tsx` : sites, planteurs et parcelles comptés dans la copie du téléphone (`src/data/localCopyViews.ts`) | copie locale | Chiffres inventés, boutons sans effet et faux export retirés le 28/12/2026. Pas de rapport à télécharger ; portail fermé à ce rôle |
 | Synchronisation | Envoi, réception, conflits | OV 📱 | OV | – | `syncService.ts`, `syncPull.ts` | | – |
 | Administration | Diagnostic | OV 📱 | – | – | `app/(protected)/(admin)/diagnostic.tsx` | | Reste sur le téléphone |
 

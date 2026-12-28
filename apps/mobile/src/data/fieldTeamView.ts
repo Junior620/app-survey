@@ -38,7 +38,8 @@ export type RoleFilter = 'all' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'A
 
 export type ListedUser = { id: string; fullName: string; email: string; role: string; region?: string | null };
 
-const fold = (s: string) =>
+/** Text compared without case nor accents. */
+export const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
