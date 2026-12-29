@@ -63,7 +63,7 @@ export function CooperativesPage() {
         <div className="page-head">
           <div>
             <h1>Coopératives</h1>
-            <p className="sub">Planteurs, agents et formations de chaque coopérative.</p>
+            <p className="sub">Planteurs, agents et formations de chaque coopérative. Les agents sont ceux du site ; les ADG, présents sur tous les sites, ne sont pas comptés.</p>
           </div>
         </div>
 
