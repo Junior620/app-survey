@@ -1,8 +1,7 @@
-import { useCallback } from 'react';
 import { create } from 'zustand';
 import { getDatabase } from './db';
 import { useAuthStore } from '../stores/useAuthStore';
-import { accessFor, canActOnSite, type AccessReason, type ActScope, type FieldAssignment } from './siteAccessRules';
+import { canActOnSite, type FieldAssignment } from './siteAccessRules';
 
 const key = (accountId: string) => `my_sites:${accountId}`;
 const teamKey = (accountId: string) => `field_team:${accountId}`;
@@ -32,19 +31,14 @@ export async function saveFieldTeam(accountId: string, team: FieldAssignment[]):
 /** Normalises the field_team() reply; anything unexpected is dropped. */
 export function parseFieldTeam(raw: unknown): FieldAssignment[] {
   if (!Array.isArray(raw)) return [];
-  return raw.flatMap((r) => {
+  return raw.flatMap((r): FieldAssignment[] => {
     const o = (r ?? {}) as Record<string, unknown>;
-    if (typeof o.profileId !== 'string' || typeof o.siteId !== 'string' || typeof o.secteurId !== 'string') return [];
-    return [
-      {
-        profileId: o.profileId,
-        fullName: typeof o.fullName === 'string' ? o.fullName : 'Agent',
-        siteId: o.siteId,
-        secteurId: o.secteurId,
-        isChef: o.isChef === true,
-        siteCooperativeIds: Array.isArray(o.siteCooperativeIds) ? o.siteCooperativeIds.map(String) : [],
-      },
-    ];
+    if (typeof o.profileId !== 'string') return [];
+    const who = { profileId: o.profileId, fullName: typeof o.fullName === 'string' ? o.fullName : 'Agent' };
+    // An ADG assigned before migration 033 still has a site there: it no longer counts.
+    if (o.isChef === true) return [{ ...who, isChef: true, siteId: null, secteurId: null }];
+    if (typeof o.siteId !== 'string' || typeof o.secteurId !== 'string') return [];
+    return [{ ...who, isChef: false, siteId: o.siteId, secteurId: o.secteurId }];
   });
 }
 
@@ -101,7 +95,8 @@ export function useCanActOnSite(siteId: string | null | undefined): boolean {
   const role = useAuthStore((s) => s.userRole || s.profile?.role || null);
   const assignedSiteIds = useSiteAccess((s) => s.assignedSiteIds);
   const ownSiteIds = useSiteAccess((s) => s.ownSiteIds);
-  return canActOnSite({ role, siteId, assignedSiteIds, siteCreatedByMe: !!siteId && ownSiteIds.includes(siteId) });
+  const isAdg = useMyAssignment()?.isChef === true;
+  return canActOnSite({ role, siteId, assignedSiteIds, siteCreatedByMe: !!siteId && ownSiteIds.includes(siteId), isAdg });
 }
 
 /** Same check outside React (navigation helpers). */
@@ -113,10 +108,11 @@ export function canActOnSiteNow(siteId: string | null | undefined): boolean {
     siteId,
     assignedSiteIds,
     siteCreatedByMe: !!siteId && ownSiteIds.includes(siteId),
+    isAdg: myAssignmentNow()?.isChef === true,
   });
 }
 
-/** The signed-in agent's sector and cooperatives, if the administrator assigned them. */
+/** The signed-in agent's assignment, if the administrator made one. */
 export function useMyAssignment(): FieldAssignment | null {
   const accountId = useAuthStore((s) => s.user?.id ?? null);
   const team = useSiteAccess((s) => s.team);
@@ -128,98 +124,28 @@ export function myAssignmentNow(): FieldAssignment | null {
   return (accountId && useSiteAccess.getState().team?.find((m) => m.profileId === accountId)) || null;
 }
 
-/** The access check for any planter or cooperative, kept current with the stores. */
-export function useAccessChecker(): (scope: ActScope) => AccessReason {
-  const role = useAuthStore((s) => s.userRole || s.profile?.role || null);
-  const assignedSiteIds = useSiteAccess((s) => s.assignedSiteIds);
-  const ownSiteIds = useSiteAccess((s) => s.ownSiteIds);
-  const assignment = useMyAssignment();
-  return useCallback(
-    (scope: ActScope) =>
-      accessFor({
-        role,
-        scope,
-        assignedSiteIds,
-        siteCreatedByMe: !!scope.siteId && ownSiteIds.includes(scope.siteId),
-        assignment,
-      }),
-    [role, assignedSiteIds, ownSiteIds, assignment]
-  );
-}
-
-/** Why the signed-in user may only read this planter or cooperative ('ok' when he can act). */
-export function useAccessReason(scope: ActScope | null | undefined): AccessReason {
-  const check = useAccessChecker();
-  return scope ? check(scope) : 'ok';
-}
-
-/**
- * Trainings: one of a cooperative follows that cooperative; one without cooperative (older ones,
- * or a site list) only the site rule (same as the server, can_act_on_formation).
- */
-export function useTrainingAccess(siteId: string | null | undefined, siteCooperativeId: string | null | undefined): AccessReason {
-  const check = useAccessChecker();
-  const siteOk = useCanActOnSite(siteId);
-  if (siteCooperativeId) return check({ siteId, siteCooperativeId });
-  return siteOk ? 'ok' : 'site';
-}
-
-/** Can the signed-in user record data for this planter (site, sector, cooperative)? */
-export function useCanActOnPlanter(scope: ActScope | null | undefined): boolean {
-  return useAccessReason(scope) === 'ok';
-}
-
-/** Same check outside React. */
-export function accessReasonNow(scope: ActScope): AccessReason {
-  const { userRole, profile } = useAuthStore.getState();
-  const { assignedSiteIds, ownSiteIds } = useSiteAccess.getState();
-  return accessFor({
-    role: userRole || profile?.role || null,
-    scope,
-    assignedSiteIds,
-    siteCreatedByMe: !!scope.siteId && ownSiteIds.includes(scope.siteId),
-    assignment: myAssignmentNow(),
-  });
-}
-
-/** Planter read from this phone's database, then the same check. Unknown planter: the site rule. */
-export async function accessReasonForPlanterNow(planteurId: string | null | undefined, siteId: string | null | undefined): Promise<AccessReason> {
-  if (!planteurId) return accessReasonNow({ siteId });
+/** Same check for a planter, on the site this phone knows for him. Unknown planter: the site given. */
+export async function canActOnPlanterNow(planteurId: string | null | undefined, siteId: string | null | undefined): Promise<boolean> {
+  if (!planteurId) return canActOnSiteNow(siteId);
   const db = await getDatabase();
   const row = await db
-    .getFirstAsync<{ site_id: string; secteur_id: string | null; site_cooperative_id: string | null }>(
-      `SELECT site_id, secteur_id, site_cooperative_id FROM planteurs WHERE id = ?`,
-      [planteurId]
-    )
+    .getFirstAsync<{ site_id: string }>(`SELECT site_id FROM planteurs WHERE id = ?`, [planteurId])
     .catch(() => null);
-  if (!row) return accessReasonNow({ siteId });
-  return accessReasonNow({ siteId: row.site_id, secteurId: row.secteur_id, siteCooperativeId: row.site_cooperative_id });
+  return canActOnSiteNow(row?.site_id ?? siteId);
 }
 
 export const NOT_ASSIGNED_MESSAGE =
   'Vous pouvez consulter ce site, mais vous n’y êtes pas affecté : seules les personnes affectées peuvent y enregistrer des données.';
 
-export const OTHER_SECTOR_MESSAGE =
-  'Vous pouvez consulter ce planteur, mais il est dans un autre secteur que le vôtre : seuls les agents de son secteur peuvent enregistrer pour lui.';
-export const OTHER_COOPERATIVE_MESSAGE =
-  'Vous pouvez consulter, mais vous n’êtes pas affecté à cette coopérative : seuls ses agents peuvent y enregistrer des données.';
-
-/** The « Consultation seule » explanation for a reason. */
-export function readOnlyMessage(reason: AccessReason): string {
-  if (reason === 'sector') return OTHER_SECTOR_MESSAGE;
-  if (reason === 'cooperative') return OTHER_COOPERATIVE_MESSAGE;
-  return NOT_ASSIGNED_MESSAGE;
-}
-
-/** Names of the sectors and cooperatives kept on this phone (for the administrator screens). */
-export async function loadPlaceNames(): Promise<{ sectors: Map<string, string>; cooperatives: Map<string, string> }> {
+/** Names of the sites and sectors kept on this phone (administrator screens, « Mon équipe »). */
+export async function loadPlaceNames(): Promise<{ sites: Map<string, string>; sectors: Map<string, string> }> {
   const db = await getDatabase();
-  const [sectors, coops] = await Promise.all([
+  const [sites, sectors] = await Promise.all([
+    db.getAllAsync<{ id: string; code: string; name: string }>(`SELECT id, code, name FROM sites`).catch(() => []),
     db.getAllAsync<{ id: string; code: string; name: string }>(`SELECT id, code, name FROM secteurs`).catch(() => []),
-    db.getAllAsync<{ id: string; code: string; name: string }>(`SELECT id, code, name FROM site_cooperatives`).catch(() => []),
   ]);
   return {
+    sites: new Map(sites.map((s) => [s.id, s.name || s.code])),
     sectors: new Map(sectors.map((s) => [s.id, s.name || s.code])),
-    cooperatives: new Map(coops.map((c) => [c.id, c.name || c.code])),
   };
 }

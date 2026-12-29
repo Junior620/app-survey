@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
-import { accessReasonNow, useAccessChecker, useTrainingAccess } from '../../src/data/siteAccess';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   AppScreen,
@@ -54,10 +54,8 @@ export default function FormationDetailScreen() {
   const accountId = user?.id || profile?.id || 'local-account';
 
   const [formation, setFormation] = useState<FormationRow | null>(null);
-  /** A training of a cooperative: its agents (or the chef of the sector) act; others read. */
-  const accessReason = useTrainingAccess(siteId || formation?.site_id, formation?.site_cooperative_id);
-  const canAct = accessReason === 'ok';
-  const checkAccess = useAccessChecker();
+  /** The agents of the site (and the ADG) act; others read. */
+  const canAct = useCanActOnSite(siteId || formation?.site_id);
   const [seances, setSeances] = useState<SeanceRow[]>([]);
   const [lieu, setLieu] = useState('');
   /** The session's cooperative, detected from the cooperative opened on the site screen. */
@@ -92,13 +90,11 @@ export default function FormationDetailScreen() {
       const coops = site ? await listSiteCooperatives(site).catch(() => []) : [];
       setCooperatives(coops);
       // The training's own cooperative first; else the one opened on the site screen; else the only one.
-      // (Among the cooperatives the agent works on.)
-      const mine = coops.filter((c) => accessReasonNow({ siteId: site, siteCooperativeId: c.id }) === 'ok');
-      const onlyOne = mine.length === 1 ? mine[0].id : null;
+      const onlyOne = coops.length === 1 ? coops[0].id : null;
       const own = coops.find((c) => c.id === f?.site_cooperative_id)?.id ?? null;
       const detected =
         own ??
-        (askCoop === '1' ? onlyOne : mine.find((c) => c.id === currentCooperativeId)?.id ?? onlyOne);
+        (askCoop === '1' ? onlyOne : coops.find((c) => c.id === currentCooperativeId)?.id ?? onlyOne);
       setSeanceCoopId(detected);
       setChoosingCoop(false);
     } finally {
@@ -135,12 +131,6 @@ export default function FormationDetailScreen() {
 
   const coopLabel = (c: SiteCooperativeListItem) => (c.code ? `${c.code} — ${c.name}` : c.name);
   const seanceCoop = cooperatives.find((c) => c.id === seanceCoopId) ?? null;
-  /** Cooperatives where the agent may hold a session (the training's own one stays). */
-  const coopChoices = cooperatives.filter(
-    (c) =>
-      c.id === formation?.site_cooperative_id ||
-      checkAccess({ siteId: siteId || formation?.site_id, siteCooperativeId: c.id }) === 'ok'
-  );
   /** Once a training has its cooperative, it keeps it: every session gathers that cooperative's planters. */
   const coopLocked = Boolean(formation?.site_cooperative_id) && seanceCoop?.id === formation?.site_cooperative_id;
 
@@ -202,7 +192,7 @@ export default function FormationDetailScreen() {
         }
       />
       <View style={styles.body}>
-        {!canAct ? <ReadOnlySiteBanner reason={accessReason} /> : null}
+        {!canAct ? <ReadOnlySiteBanner /> : null}
         {demoEnabled ? <DemoModeBanner /> : null}
         {loading ? (
           <ActivityIndicator color={colors.vert} />
@@ -273,7 +263,7 @@ export default function FormationDetailScreen() {
                   <Text style={styles.coopKicker}>Coopérative de la formation</Text>
                   <Text style={styles.coopName}>{coopLabel(seanceCoop)}</Text>
                 </View>
-                {coopChoices.length > 1 && !coopLocked ? (
+                {cooperatives.length > 1 && !coopLocked ? (
                   <Pressable onPress={() => setChoosingCoop(true)} hitSlop={8} accessibilityRole="button">
                     <Text style={styles.coopChange}>Changer</Text>
                   </Pressable>
@@ -282,7 +272,7 @@ export default function FormationDetailScreen() {
             ) : (
               <View style={{ marginBottom: spacing.s }}>
                 <Text style={styles.coopKicker}>Dans quelle coopérative se tient la formation ?</Text>
-                {coopChoices.map((c) => (
+                {cooperatives.map((c) => (
                   <Pressable
                     key={c.id}
                     onPress={() => {

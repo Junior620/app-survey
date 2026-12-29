@@ -3,54 +3,53 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useFocusEffect } from 'expo-router';
 import { AppHeader, AppScreen, EmptyState, SemanticIcon } from '../../src/components/common';
 import { colors, radius, spacing, typography } from '../../src/theme';
-import { getDatabase, getSiteById, listSecteursForSite } from '../../src/data';
-import { useMyAssignment, useSiteAccess } from '../../src/data/siteAccess';
-import { sectorTeam } from '../../src/data/siteAccessRules';
-import { teamProgress, type MemberProgress, type TeamCoop } from '../../src/data/teamProgress';
+import { getDatabase } from '../../src/data';
+import { loadPlaceNames, useMyAssignment, useSiteAccess } from '../../src/data/siteAccess';
+import { describeAssignment, type PlaceNames } from '../../src/data/fieldTeamView';
+import { teamProgress, type MemberProgress, type TeamSector } from '../../src/data/teamProgress';
 import { getActiveCampaign } from '../../src/data/repositories/campaignsRepository';
-import { listSiteCooperatives } from '../../src/data/repositories/siteCooperativesRepository';
 import { ANNUAL_EXPLOITATION_QUESTIONNAIRE_ID } from '../../src/survey/annual/exploitationAgricole';
-import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useSmartBack } from '../../src/navigation';
 import { plural } from '../../src/utils/format';
 
 /**
- * « Mon équipe »: the agent chef follows the agents of his sector — their cooperatives, how many
- * of their planters gave consent and have their annual survey finalized, and their last activity.
+ * « Mon équipe »: the ADG follows the agents of every site — how many planters of their sector gave
+ * consent and have their annual survey finalized, and their last activity.
  * Counted on this phone's copy of the cooperative, so as fresh as the last synchronisation.
  */
 export default function EquipeScreen() {
   const { goBack } = useSmartBack();
-  const chef = useMyAssignment();
+  const me = useMyAssignment();
   const team = useSiteAccess((s) => s.team);
-  const { user, profile } = useAuthStore();
-  const accountId = user?.id || profile?.id || 'local-account';
 
   const [loading, setLoading] = useState(true);
   const [members, setMembers] = useState<MemberProgress[]>([]);
-  const [uncovered, setUncovered] = useState<TeamCoop[]>([]);
-  const [place, setPlace] = useState('');
+  const [uncovered, setUncovered] = useState<TeamSector[]>([]);
+  const [names, setNames] = useState<PlaceNames>({ sites: new Map(), sectors: new Map() });
   const [campaignName, setCampaignName] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
       (async () => {
-        if (!chef?.isChef) {
+        if (!me?.isChef) {
           setLoading(false);
           return;
         }
         setLoading(true);
         try {
           const db = await getDatabase();
-          const [coops, sectors, site, campaign, planters, consents, responses] = await Promise.all([
-            listSiteCooperatives(chef.siteId).catch(() => []),
-            listSecteursForSite(accountId, chef.siteId).catch(() => []),
-            getSiteById(accountId, chef.siteId).catch(() => null),
+          const [places, sectors, campaign, planters, consents, responses] = await Promise.all([
+            loadPlaceNames(),
+            db.getAllAsync<{ id: string; name: string; site_name: string }>(
+              `SELECT x.id, COALESCE(NULLIF(x.name, ''), x.code) AS name, COALESCE(NULLIF(s.name, ''), s.code) AS site_name
+               FROM secteurs x JOIN sites s ON s.id = x.site_id
+               WHERE x.status = 'active' AND s.status = 'active' ORDER BY site_name, name`
+            ),
             getActiveCampaign().catch(() => null),
-            db.getAllAsync<{ id: string; secteur_id: string; site_cooperative_id: string | null }>(
-              `SELECT id, secteur_id, site_cooperative_id FROM planteurs WHERE site_id = ? AND status <> 'archived'`,
-              [chef.siteId]
+            db.getAllAsync<{ id: string; secteur_id: string }>(
+              `SELECT p.id, p.secteur_id FROM planteurs p JOIN sites s ON s.id = p.site_id
+               WHERE p.status <> 'archived' AND s.status = 'active'`
             ),
             db.getAllAsync<{ planteur_id: string }>(`SELECT DISTINCT planteur_id FROM survey_consents WHERE status = 'accepted'`),
             db.getAllAsync<{
@@ -62,15 +61,14 @@ export default function EquipeScreen() {
               campaign_id: string | null;
             }>(
               `SELECT account_id, target_id, template_key, business_status, updated_at, campaign_id
-               FROM survey_responses WHERE site_id = ?`,
-              [chef.siteId]
+               FROM survey_responses`
             ),
           ]);
           if (!alive) return;
           const result = teamProgress({
-            members: [chef, ...sectorTeam(team ?? [], chef)],
-            coops: coops.map((c) => ({ id: c.id, name: c.code ? `${c.code} — ${c.name}` : c.name })),
-            planters: planters.map((p) => ({ id: p.id, secteurId: p.secteur_id, siteCooperativeId: p.site_cooperative_id })),
+            members: [me, ...(team ?? []).filter((m) => m.profileId !== me.profileId)],
+            sectors: sectors.map((s) => ({ id: s.id, name: `${s.name} (${s.site_name})` })),
+            planters: planters.map((p) => ({ id: p.id, secteurId: p.secteur_id })),
             consentedPlanterIds: new Set(consents.map((c) => c.planteur_id)),
             responses: responses.map((r) => ({
               accountId: r.account_id,
@@ -84,9 +82,8 @@ export default function EquipeScreen() {
             campaignId: campaign?.id ?? null,
           });
           setMembers(result.members);
-          setUncovered(result.uncoveredCoops);
-          const sector = sectors.find((s) => s.id === chef.secteurId);
-          setPlace([sector?.name || sector?.code, site?.name].filter(Boolean).join(' · '));
+          setUncovered(result.uncoveredSectors);
+          setNames(places);
           setCampaignName(campaign?.name ?? null);
         } finally {
           if (alive) setLoading(false);
@@ -95,19 +92,19 @@ export default function EquipeScreen() {
       return () => {
         alive = false;
       };
-    }, [accountId, chef, team])
+    }, [me, team])
   );
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
-      <AppHeader title="Mon équipe" subtitle={place || undefined} onBack={() => void goBack()} />
+      <AppHeader title="Mon équipe" subtitle="Tous les sites" onBack={() => void goBack()} />
       {loading ? (
         <ActivityIndicator color={colors.vert} style={{ marginTop: spacing.xl }} />
-      ) : !chef?.isChef ? (
+      ) : !me?.isChef ? (
         <EmptyState
           semanticIcon="profile"
-          title="Réservé à l’agent chef"
-          description="L’administrateur désigne l’agent chef d’un secteur ; lui seul suit ici les agents de son secteur."
+          title="Réservé à l’ADG"
+          description="L’administrateur désigne l’ADG ; lui seul suit ici les agents de tous les sites."
         />
       ) : (
         <ScrollView contentContainerStyle={styles.container}>
@@ -116,19 +113,19 @@ export default function EquipeScreen() {
             travail récent des agents.
           </Text>
           {members.length <= 1 ? (
-            <Text style={styles.note}>Aucun autre agent n’est encore affecté à votre secteur.</Text>
+            <Text style={styles.note}>Aucun autre agent n’est encore affecté à un site.</Text>
           ) : null}
           {uncovered.length > 0 && members.length > 1 ? (
             <View style={styles.warning} accessibilityRole="alert">
               <SemanticIcon name="warning" size={18} color={colors.attention} />
               <Text style={styles.warningText}>
                 Sans agent : {uncovered.map((c) => c.name).join(', ')}. Vous seul couvrez{' '}
-                {uncovered.length > 1 ? 'ces coopératives' : 'cette coopérative'}.
+                {uncovered.length > 1 ? 'ces secteurs' : 'ce secteur'}.
               </Text>
             </View>
           ) : null}
           {members.map((m) => (
-            <MemberCard key={m.member.profileId} progress={m} isMe={m.member.profileId === chef.profileId} />
+            <MemberCard key={m.member.profileId} progress={m} place={describeAssignment(m.member, names)} isMe={m.member.profileId === me.profileId} />
           ))}
         </ScrollView>
       )}
@@ -136,19 +133,15 @@ export default function EquipeScreen() {
   );
 }
 
-function MemberCard({ progress, isMe }: { progress: MemberProgress; isMe: boolean }) {
+function MemberCard({ progress, place, isMe }: { progress: MemberProgress; place: string; isMe: boolean }) {
   const { member, planters } = progress;
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <Text style={styles.name}>{isMe ? `${member.fullName} (vous)` : member.fullName}</Text>
-        {member.isChef ? <Text style={styles.tag}>Agent chef</Text> : null}
+        {member.isChef ? <Text style={styles.tag}>ADG</Text> : null}
       </View>
-      <Text style={styles.meta}>
-        {member.isChef
-          ? 'Toutes les coopératives du secteur'
-          : progress.cooperatives.map((c) => c.name).join(', ') || 'Aucune coopérative'}
-      </Text>
+      <Text style={styles.meta}>{member.isChef ? 'Tous les sites' : place}</Text>
       <Text style={styles.meta}>{plural(planters, 'planteur')}</Text>
       <Bar label="Consentement recueilli" done={progress.consented} total={planters} />
       <Bar label="Enquête annuelle finalisée" done={progress.annualDone} total={planters} />

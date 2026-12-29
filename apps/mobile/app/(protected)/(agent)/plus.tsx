@@ -36,7 +36,7 @@ export default function PlusScreen() {
           {
             id: 'team',
             title: 'Mon équipe',
-            subtitle: 'Avancement des agents de votre secteur',
+            subtitle: 'Avancement des agents de tous les sites',
             icon: 'profile' as const,
             available: true,
             onPress: () => router.push('/(protected)/equipe' as never),

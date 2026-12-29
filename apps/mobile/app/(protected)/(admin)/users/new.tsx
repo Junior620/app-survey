@@ -15,6 +15,7 @@ import { ADMIN_MANAGED_ROLES, createUserAccount, fetchFieldTeam, saveAgentAssign
 import {
   AgentAssignmentPicker,
   assignmentDraftError,
+  assignmentInput,
   EMPTY_ASSIGNMENT,
   type AssignmentDraft,
 } from '../../../../src/components/admin/AgentAssignmentPicker';
@@ -48,7 +49,7 @@ export default function AdminUserCreateScreen() {
   const siteScoped = role === 'AGENT_TERRAIN' || role === 'RESPONSABLE_SITE';
   /** Does the server know sectors and cooperatives of agents (migration 025)? Else: sites only. */
   const [assignmentSupported, setAssignmentSupported] = useState(true);
-  /** A field agent gets one site, one sector, and either « Agent chef » or his cooperatives. */
+  /** A field agent is ADG (every site), or gets one site and one sector. */
   const isFieldAgent = role === 'AGENT_TERRAIN' && assignmentSupported;
   const [assignment, setAssignment] = useState<AssignmentDraft>(EMPTY_ASSIGNMENT);
 
@@ -97,14 +98,9 @@ export default function AdminUserCreateScreen() {
         const coop = created.cooperativeId ?? myProfile?.cooperativeId;
         try {
           if (!coop) throw new Error('Coopérative inconnue.');
-          await setUserSites(created.id, coop, isFieldAgent && assignment.siteId ? [assignment.siteId] : [...siteIds]);
-          if (isFieldAgent && assignment.secteurId) {
-            await saveAgentAssignment(created.id, {
-              secteurId: assignment.secteurId,
-              isChef: assignment.isChef,
-              siteCooperativeIds: assignment.coopIds,
-            });
-          }
+          await setUserSites(created.id, coop, isFieldAgent ? (!assignment.isChef && assignment.siteId ? [assignment.siteId] : []) : [...siteIds]);
+          const chosen = isFieldAgent ? assignmentInput(assignment) : null;
+          if (chosen) await saveAgentAssignment(created.id, chosen);
         } catch (siteError: unknown) {
           haptics.notificationError();
           Alert.alert(

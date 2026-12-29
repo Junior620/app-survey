@@ -292,7 +292,6 @@ function SiteDetailPanel({
                   <span className="mini-main">
                     <b>{c.name}</b> {c.code && <span className="tag">{c.code}</span>}
                     <span className="muted">{c.status === 'archived' ? 'Retirée' : `${formatNumber(c.planters)} planteur${c.planters > 1 ? 's' : ''}`}</span>
-                    {c.status !== 'archived' && c.agents && <AgentsLine agents={c.agents} empty="Aucun agent affecté" />}
                   </span>
                   {!archived && c.status !== 'archived' && (
                     <span className="mini-actions">
@@ -635,15 +634,14 @@ function ConfirmDialog({ confirm, onClose, onError }: { confirm: Confirm; onClos
   );
 }
 
-/** Who records there (migration 025): the agent chef first, then the agents; set in « Comptes ». */
+/** Agents whose usual sector it is; set in « Comptes ». The ADG is on every site: not repeated here. */
 function AgentsLine({ agents, empty }: { agents: AssignedAgent[]; empty: string }) {
   if (agents.length === 0) return <span className="agents-line none">{empty}</span>;
   return (
     <span className="agents-line">
       {agents.map((a) => (
-        <span key={a.id} className={a.isChef ? 'badge olive' : 'badge'}>
+        <span key={a.id} className="badge">
           {a.fullName}
-          {a.isChef ? ' (chef)' : ''}
         </span>
       ))}
     </span>

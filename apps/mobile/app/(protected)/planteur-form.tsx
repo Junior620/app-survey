@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Alert, Pressable, Platform, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
@@ -20,7 +20,7 @@ import { colors, radius, spacing, typography } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { useDemoModeStore } from '../../src/stores/useDemoModeStore';
 import { useSiteContext } from '../../src/stores/useSiteContext';
-import { accessReasonNow, myAssignmentNow, readOnlyMessage, useAccessChecker } from '../../src/data/siteAccess';
+import { myAssignmentNow, NOT_ASSIGNED_MESSAGE, useCanActOnSite } from '../../src/data/siteAccess';
 import {
   createParcelle,
   createPlanteur,
@@ -73,10 +73,6 @@ export default function PlanteurFormScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ siteId?: string; planteurId?: string; mode?: string }>();
   const isEdit = params.mode === 'edit' || !!params.planteurId;
-  /** An assigned agent records only in his sector and cooperatives (migration 025). */
-  const checkAccess = useAccessChecker();
-  /** Cooperative of the planter when the form opened (kept in the choices when editing). */
-  const originalCoopRef = useRef<string | null>(null);
 
   const { user, profile } = useAuthStore();
   const demoEnabled = useDemoModeStore((s) => s.enabled);
@@ -205,7 +201,6 @@ export default function PlanteurFormScreen() {
             setCooperatives(coops);
             // A cooperative removed since then counts as none: the agent picks a new one.
             const ownCoop = coops.some((c) => c.id === p.siteCooperativeId) ? p.siteCooperativeId : null;
-            originalCoopRef.current = ownCoop;
             setSiteCoopId(ownCoop);
             baselineRef.current = JSON.stringify({
               code: p.code,
@@ -256,12 +251,9 @@ export default function PlanteurFormScreen() {
             setSecteurId(defaultSecteur);
             defaultSecteurApplied.current = true;
           }
-          // ...and in the cooperative opened from the site screen, if he works on it.
-          const actable = coops.filter(
-            (c) => accessReasonNow({ siteId: siteIdParam, secteurId: defaultSecteur, siteCooperativeId: c.id }) === 'ok'
-          );
+          // ...and in the cooperative opened from the site screen.
           const openedCoop =
-            actable.find((c) => c.id === currentCooperativeId)?.id ?? (actable.length === 1 ? actable[0].id : null);
+            coops.find((c) => c.id === currentCooperativeId)?.id ?? (coops.length === 1 ? coops[0].id : null);
           setSiteCoopId(openedCoop);
           setSiteLabel(site ? `${site.name} (${site.code})` : siteIdParam);
           setLoading(false);
@@ -308,16 +300,7 @@ export default function PlanteurFormScreen() {
     return d;
   };
 
-  /** Cooperatives the agent may record in (all of them for the admin or an unassigned agent). */
-  const coopChoices = useMemo(
-    () =>
-      cooperatives.filter(
-        (c) =>
-          c.id === originalCoopRef.current ||
-          checkAccess({ siteId, secteurId: secteurIdState, siteCooperativeId: c.id }) === 'ok'
-      ),
-    [cooperatives, checkAccess, siteId, secteurIdState]
-  );
+  const canAct = useCanActOnSite(siteId);
 
   const onSave = async () => {
     if (!siteId) {
@@ -361,9 +344,8 @@ export default function PlanteurFormScreen() {
       Alert.alert('Coopérative requise', 'Choisissez la coopérative du planteur.');
       return;
     }
-    const access = checkAccess({ siteId, secteurId: secteurIdState, siteCooperativeId: siteCoopId });
-    if (access !== 'ok') {
-      Alert.alert('Consultation seule', readOnlyMessage(access));
+    if (!canAct) {
+      Alert.alert('Consultation seule', NOT_ASSIGNED_MESSAGE);
       return;
     }
     const d = await checkDupes(finalCode);
@@ -500,13 +482,10 @@ export default function PlanteurFormScreen() {
           <>
             <Text style={styles.ctx}>Site : {siteLabel || siteId || 'non sélectionné'}</Text>
 
-            {cooperatives.length > 0 && coopChoices.length === 0 ? (
-              <Text style={styles.ctx}>Aucune coopérative de ce site ne vous est affectée : demandez à l’administrateur.</Text>
-            ) : null}
-            {coopChoices.length > 0 ? (
+            {cooperatives.length > 0 ? (
               <>
                 <Text style={styles.label}>Coopérative *</Text>
-                {coopChoices.map((c) => (
+                {cooperatives.map((c) => (
                   <Pressable
                     key={c.id}
                     onPress={() => setSiteCoopId(c.id)}

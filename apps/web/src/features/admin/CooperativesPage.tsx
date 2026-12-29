@@ -13,7 +13,7 @@ const COLUMNS: Array<{ key: CooperativeSort; label: string; number?: boolean }> 
   { key: 'locality', label: 'Localité' },
   { key: 'siteName', label: 'Site / Station' },
   { key: 'planters', label: 'Planteurs', number: true },
-  { key: 'agents', label: 'Agents', number: true },
+  { key: 'agents', label: 'Agents du site', number: true },
   { key: 'trainings', label: 'Formations', number: true },
 ];
 
@@ -133,7 +133,7 @@ export function CooperativesPage() {
                       <td className="wrap" data-label="Localité">{r.locality || <span className="muted">Non renseignée</span>}</td>
                       <td className="wrap" data-label="Site / Station">{r.siteName}</td>
                       <td className="num right" data-label="Planteurs">{formatNumber(r.planters)}</td>
-                      <td className="num right" data-label="Agents">{formatNumber(r.agents)}</td>
+                      <td className="num right" data-label="Agents du site">{formatNumber(r.agents)}</td>
                       <td className="num right" data-label="Formations">{formatNumber(r.trainings)}</td>
                     </tr>
                   ))}

@@ -37,38 +37,37 @@ export type AdminUser = {
   role: string;
   region: string | null;
   siteIds: string[];
-  /** Field agents (migration 025): sector, chef or cooperatives; null when not assigned yet. */
+  /** Field agents (migration 033): ADG, or site and sector; null when not assigned yet. */
   assignment?: UserAssignment | null;
   createdAt: string;
 };
 
-// --- Field agents: sector and cooperatives (migration 025) ---------------------------------
+// --- Field agents: ADG, or agent of one site (migrations 025 and 033) -----------------------
 
 export type UserAssignment = {
-  siteId: string;
-  siteName: string | null;
-  secteurId: string;
-  secteurName: string | null;
-  /** Agent chef: every cooperative of the site (also those added later) and the team follow-up. */
+  /** ADG (« isChef » is the server's older name): every site, also those created later. No site of his own. */
   isChef: boolean;
-  /** Cooperatives he works on (all active ones of the site for a chef). */
-  cooperatives: Array<{ id: string; name: string }>;
+  /** Agent: the site where he records, on every cooperative. */
+  siteId: string | null;
+  siteName: string | null;
+  /** Agent: his usual sector, proposed first; it does not limit him. */
+  secteurId: string | null;
+  secteurName: string | null;
 };
 
-export type AssignmentInput = { secteurId: string; isChef: boolean; siteCooperativeIds: string[] };
+export type AssignmentInput = { isChef: true } | { isChef: false; secteurId: string };
 
-/** Same checks as agent_assignment_save, in the order of the form. */
-export function assignmentInputError(input: { siteId: string; secteurId: string; isChef: boolean; siteCooperativeIds: string[] }): string | null {
-  if (!input.siteId) return 'Choisissez le site de l’agent.';
+/** Same checks as agent_assignment_set, in the order of the form. */
+export function assignmentInputError(input: { isChef: boolean; siteId: string; secteurId: string }): string | null {
+  if (input.isChef) return null;
+  if (!input.siteId) return 'Choisissez le site de l’agent, ou « ADG ».';
   if (!input.secteurId) return 'Choisissez le secteur de l’agent.';
-  if (!input.isChef && input.siteCooperativeIds.length === 0) return 'Cochez au moins une coopérative, ou choisissez « Agent chef ».';
   return null;
 }
 
-/** « Secteur 1 · Agent chef » or « Secteur 1 · Coop A, Coop B ». */
+/** « ADG · Tous les sites » or « Nord · Secteur 1 ». */
 export function assignmentLabel(a: UserAssignment): string {
-  const who = a.isChef ? 'Agent chef' : a.cooperatives.map((c) => c.name).join(', ') || 'Aucune coopérative';
-  return `${a.secteurName || 'Secteur'} · ${who}`;
+  return a.isChef ? 'ADG · Tous les sites' : `${a.siteName || 'Site'} · ${a.secteurName || 'Secteur'}`;
 }
 
 export type UserInput = { fullName: string; role: string; region: string; siteIds: string[] };
@@ -140,7 +139,7 @@ export function matchesUser(user: AdminUser, search: string): boolean {
   const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const q = fold(search.trim());
   if (!q) return true;
-  const assignment = user.assignment ? `${user.assignment.secteurName ?? ''} ${user.assignment.cooperatives.map((c) => c.name).join(' ')}` : '';
+  const assignment = user.assignment ? assignmentLabel(user.assignment) : '';
   return fold(`${user.fullName} ${displayLogin(user.email)} ${user.region ?? ''} ${assignment}`).includes(q);
 }
 

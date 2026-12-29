@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
-import { accessReasonNow, useAccessChecker, useTrainingAccess } from '../../src/data/siteAccess';
+import { useCanActOnSite } from '../../src/data/siteAccess';
 import { useLocalSearchParams, useRouter, useFocusEffect, useSegments } from 'expo-router';
 import {
   AppScreen,
@@ -68,10 +68,8 @@ export default function FormationsScreen() {
   const currentCooperativeId = useSiteContext((s) => s.currentCooperativeId);
   const currentSiteId = useSiteContext((s) => s.currentSiteId);
   const siteId = siteIdParam || currentSiteId || undefined;
-  /** From a cooperative: only its agents (or the chef of the sector) add trainings; else the site rule. */
-  const checkAccess = useAccessChecker();
-  const accessReason = useTrainingAccess(siteId, coopFilter);
-  const canAct = accessReason === 'ok';
+  /** The agents of the site (and the ADG) add trainings; others read. */
+  const canAct = useCanActOnSite(siteId);
   const { user, profile, userRole } = useAuthStore();
   /** Participation rates are for the administrator only. */
   const isAdmin = (userRole || profile?.role) === 'ADMIN';
@@ -124,13 +122,11 @@ export default function FormationsScreen() {
       setRows(data);
       setRates(r);
       setCooperatives(coops);
-      // New training: the cooperative opened (or the only one); from the site menu the agent chooses,
-      // among the cooperatives he works on.
-      const mine = coops.filter((c) => accessReasonNow({ siteId, siteCooperativeId: c.id }) === 'ok');
-      const onlyOne = mine.length === 1 ? mine[0]!.id : null;
-      const opened = mine.find((c) => c.id === (coopFilter ?? currentCooperativeId))?.id ?? null;
+      // New training: the cooperative opened (or the only one); from the site menu the agent chooses.
+      const onlyOne = coops.length === 1 ? coops[0]!.id : null;
+      const opened = coops.find((c) => c.id === (coopFilter ?? currentCooperativeId))?.id ?? null;
       setNewCoopId((prev) =>
-        prev && mine.some((c) => c.id === prev) ? prev : askCoop === '1' ? onlyOne : opened ?? onlyOne
+        prev && coops.some((c) => c.id === prev) ? prev : askCoop === '1' ? onlyOne : opened ?? onlyOne
       );
     } finally {
       loadedRef.current = true;
@@ -143,9 +139,6 @@ export default function FormationsScreen() {
       load();
     }, [load])
   );
-
-  /** Cooperatives where the agent may add a training. */
-  const coopChoices = cooperatives.filter((c) => checkAccess({ siteId, siteCooperativeId: c.id }) === 'ok');
 
   const filtered = rows.filter((r) => (filter === 'all' ? true : trainingPhase(r.status) === filter));
 
@@ -205,7 +198,7 @@ export default function FormationsScreen() {
         }
       />
       <View style={styles.body}>
-        {siteId && !canAct ? <ReadOnlySiteBanner reason={accessReason} /> : null}
+        {siteId && !canAct ? <ReadOnlySiteBanner /> : null}
         {demoEnabled ? <DemoModeBanner /> : null}
         {!siteId ? (
           <Text style={styles.note}>{t('training.selectSiteHint')}</Text>
@@ -220,10 +213,7 @@ export default function FormationsScreen() {
               onSelect={setTheme}
               options={THEMES.map((th) => ({ value: th, label: th }))}
             />
-            {cooperatives.length > 0 && coopChoices.length === 0 ? (
-              <Text style={styles.note}>Aucune coopérative de ce site ne vous est affectée : demandez à l’administrateur.</Text>
-            ) : null}
-            {coopChoices.length > 0 ? (
+            {cooperatives.length > 0 ? (
               <>
                 <Text style={styles.label}>Coopérative *</Text>
                 <DropdownSelect
@@ -231,7 +221,7 @@ export default function FormationsScreen() {
                   placeholder="Choisir la coopérative"
                   value={newCoopId}
                   onSelect={setNewCoopId}
-                  options={coopChoices.map((c) => ({ value: c.id, label: c.name }))}
+                  options={cooperatives.map((c) => ({ value: c.id, label: c.name }))}
                 />
               </>
             ) : null}

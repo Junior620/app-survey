@@ -14,7 +14,7 @@ import type {
 import { destinationForRole } from './roleHome';
 import { useAuthStore } from '../stores/useAuthStore';
 import { Alert } from 'react-native';
-import { accessReasonForPlanterNow, canActOnSiteNow, NOT_ASSIGNED_MESSAGE, readOnlyMessage } from '../data/siteAccess';
+import { canActOnPlanterNow, canActOnSiteNow, NOT_ASSIGNED_MESSAGE } from '../data/siteAccess';
 import { hasValidAcceptedConsent } from '../data/repositories/surveyConsentsRepository';
 import { CONSENT_POLICY } from '../survey/consentPolicy';
 
@@ -78,11 +78,10 @@ export function useSmartNavigation() {
     return true;
   };
 
-  /** Same for a planter: his site, and for an assigned agent his sector and cooperative (025). */
+  /** Same for a planter: his site. */
   const refuseForPlanter = async (planteurId: string | null | undefined, siteId: string | null | undefined): Promise<boolean> => {
-    const reason = await accessReasonForPlanterNow(planteurId, siteId);
-    if (reason === 'ok') return false;
-    Alert.alert('Consultation seule', readOnlyMessage(reason));
+    if (await canActOnPlanterNow(planteurId, siteId)) return false;
+    Alert.alert('Consultation seule', NOT_ASSIGNED_MESSAGE);
     return true;
   };
 

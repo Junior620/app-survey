@@ -7,7 +7,7 @@ import type { AdminSite, Training } from './field';
 
 const site = (id: string, status = 'active'): AdminSite => ({ id, code: id, name: `Site ${id}`, locality: ` Ville ${id} `, status, planters: 0, agents: 0, sectors: 0, cooperatives: 0, trainings: 0 });
 const training = (siteCooperativeId: string | null, status = 'submitted') => ({ siteCooperativeId, status }) as Training;
-const agent = (id: string) => ({ id, fullName: id, isChef: false });
+const agent = (id: string) => ({ id, fullName: id });
 
 describe('Tableau des coopératives', () => {
   it('compte planteurs, agents et formations de chaque coopérative', () => {

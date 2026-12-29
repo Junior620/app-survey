@@ -173,14 +173,16 @@ export function UsersPage() {
                       <td>
                         {u.assignment ? (
                           <span className="assignment">
-                            <span>
-                              {u.assignment.secteurName || 'Secteur'}
-                              <span className="muted"> · {u.assignment.siteName ?? siteName(u.assignment.siteId)}</span>
-                            </span>
                             {u.assignment.isChef ? (
-                              <span className="badge olive">Agent chef</span>
+                              <>
+                                <span className="badge olive">ADG</span>
+                                <span className="muted">Tous les sites</span>
+                              </>
                             ) : (
-                              <span className="muted">{u.assignment.cooperatives.map((c) => c.name).join(', ') || 'Aucune coopérative'}</span>
+                              <>
+                                <span>{u.assignment.siteName || 'Site'}</span>
+                                <span className="muted">{u.assignment.secteurName || 'Secteur'}</span>
+                              </>
                             )}
                           </span>
                         ) : roleUsesSites(u.role) ? (
@@ -269,13 +271,10 @@ function UserDialog({
   const [role, setRole] = useState(user?.role ?? 'AGENT_TERRAIN');
   const [region, setRegion] = useState(user?.region ?? '');
   const [siteIds, setSiteIds] = useState<Set<string>>(new Set(user?.siteIds ?? []));
-  // Field agent (migration 025): one site, one sector, then « Agent chef » or his cooperatives.
+  // Field agent (migration 033): ADG on every site, or agent of one site with his usual sector.
   const [aSite, setASite] = useState(user?.assignment?.siteId ?? (user?.siteIds.length === 1 ? user.siteIds[0]! : ''));
   const [aSector, setASector] = useState(user?.assignment?.secteurId ?? '');
-  const [aChef, setAChef] = useState(user?.assignment?.isChef ?? false);
-  const [aCoops, setACoops] = useState<Set<string>>(
-    new Set(user?.assignment && !user.assignment.isChef ? user.assignment.cooperatives.map((c) => c.id) : [])
-  );
+  const [aAdg, setAAdg] = useState(user?.assignment?.isChef ?? false);
   const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -300,10 +299,8 @@ function UserDialog({
   const roles = ASSIGNABLE_ROLES.includes(role as never) ? ASSIGNABLE_ROLES : [role, ...ASSIGNABLE_ROLES];
   const scoped = roleUsesSites(role);
   const fieldAgent = role === 'AGENT_TERRAIN';
-  const detail = useAsync(fieldAgent && aSite ? () => source.siteDetail(aSite) : null, [source, fieldAgent, aSite]);
+  const detail = useAsync(fieldAgent && !aAdg && aSite ? () => source.siteDetail(aSite) : null, [source, fieldAgent, aAdg, aSite]);
   const siteSectors = useMemo(() => (detail.data?.sectors ?? []).filter((x) => x.status === 'active'), [detail.data]);
-  const siteCoops = (detail.data?.cooperatives ?? []).filter((c) => c.status === 'active');
-  const otherChef = siteSectors.find((x) => x.id === aSector)?.agents?.find((a) => a.isChef && a.id !== user?.id) ?? null;
   // A site with a single sector: chosen at once.
   useEffect(() => {
     if (!aSector && siteSectors.length === 1) setASector(siteSectors[0]!.id);
@@ -312,17 +309,16 @@ function UserDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     // Sites only matter for agents and site managers; the others keep theirs (as on the phone).
-    // A field agent works on the site of his sector only.
+    // An agent works on the site of his sector only; an ADG on all of them, without a list.
     const input = {
       fullName,
       role,
       region,
-      siteIds: fieldAgent ? (aSite ? [aSite] : []) : scoped ? [...siteIds] : (user?.siteIds ?? []),
+      siteIds: fieldAgent && !aAdg ? (aSite ? [aSite] : []) : scoped && !fieldAgent ? [...siteIds] : (user?.siteIds ?? []),
     };
-    const coopIds = siteCoops.filter((c) => aCoops.has(c.id)).map((c) => c.id);
     const problem =
       (user ? userInputError(input) : newUserInputError({ ...input, login, password })) ??
-      (fieldAgent ? assignmentInputError({ siteId: aSite, secteurId: aSector, isChef: aChef, siteCooperativeIds: coopIds }) : null);
+      (fieldAgent ? assignmentInputError({ isChef: aAdg, siteId: aSite, secteurId: aSector }) : null);
     if (problem) {
       setError(problem);
       return;
@@ -336,9 +332,9 @@ function UserDialog({
         : `Compte de ${saved.fullName} créé. Donnez-lui son identifiant « ${displayLogin(saved.email)} » et son mot de passe.`;
       if (fieldAgent) {
         try {
-          await source.saveAssignment(saved.id, { secteurId: aSector, isChef: aChef, siteCooperativeIds: aChef ? [] : coopIds });
+          await source.saveAssignment(saved.id, aAdg ? { isChef: true } : { isChef: false, secteurId: aSector });
         } catch (e) {
-          onSaved(`${done} Mais son secteur et ses coopératives n'ont pas été enregistrés : ${(e as Error).message}`, 'error');
+          onSaved(`${done} Mais son affectation n'a pas été enregistrée : ${(e as Error).message}`, 'error');
           return;
         }
       }
@@ -434,92 +430,61 @@ function UserDialog({
         </div>
         {fieldAgent ? (
           <>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor={ids.aSite}>Site</label>
-                <select
-                  id={ids.aSite}
-                  value={aSite}
-                  onChange={(e) => {
-                    setASite(e.target.value);
-                    setASector('');
-                    setACoops(new Set());
-                  }}
-                >
-                  <option value="">Choisir le site</option>
-                  {sites.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor={ids.aSector}>Secteur</label>
-                <select id={ids.aSector} value={aSector} onChange={(e) => setASector(e.target.value)} disabled={!aSite || siteSectors.length === 0}>
-                  <option value="">{!aSite ? 'Choisir d’abord le site' : detail.loading ? 'Chargement…' : siteSectors.length === 0 ? 'Aucun secteur' : 'Choisir le secteur'}</option>
-                  {siteSectors.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.code ? `${x.code} — ${x.name}` : x.name}
-                    </option>
-                  ))}
-                </select>
-                {aSite && !detail.loading && siteSectors.length === 0 && (
-                  <small className="help">Ce site n'a pas encore de secteur : ajoutez-en un dans Sites, « Gérer ».</small>
-                )}
-              </div>
-            </div>
-            {aSector && (
-              <fieldset className="field checks">
-                <legend>Fonction</legend>
-                <label className="check top">
-                  <input type="radio" name="fonction" checked={aChef} onChange={() => setAChef(true)} />
-                  <span>
-                    Agent chef
-                    <small className="help block">Toutes les coopératives du site, même celles ajoutées plus tard, et le suivi des agents du secteur.</small>
-                  </span>
-                </label>
-                {aChef && otherChef && <p className="help warn">{otherChef.fullName} est déjà agent chef de ce secteur.</p>}
-                <label className="check top">
-                  <input type="radio" name="fonction" checked={!aChef} onChange={() => setAChef(false)} />
-                  <span>
-                    Agent
-                    <small className="help block">Seulement les coopératives cochées ; les autres en consultation.</small>
-                  </span>
-                </label>
-              </fieldset>
-            )}
-            {aSector && !aChef && (
-              <fieldset className="field checks">
-                <legend>Coopératives de l'agent</legend>
-                {siteCoops.length === 0 ? (
-                  <p className="muted">Aucune coopérative sur ce site.</p>
-                ) : (
-                  siteCoops.map((c) => {
-                    const others = (c.agents ?? []).filter((a) => !a.isChef && a.id !== user?.id);
-                    return (
-                      <label key={c.id} className="check top">
-                        <input
-                          type="checkbox"
-                          checked={aCoops.has(c.id)}
-                          onChange={(e) =>
-                            setACoops((prev) => {
-                              const next = new Set(prev);
-                              if (e.target.checked) next.add(c.id);
-                              else next.delete(c.id);
-                              return next;
-                            })
-                          }
-                        />
-                        <span>
-                          {c.name}
-                          {others.length > 0 && <small className="help block">Déjà : {others.map((a) => a.fullName).join(', ')}</small>}
-                        </span>
-                      </label>
-                    );
-                  })
-                )}
-              </fieldset>
+            <fieldset className="field checks">
+              <legend>Fonction</legend>
+              <label className="check top">
+                <input type="radio" name="fonction" checked={aAdg} onChange={() => setAAdg(true)} />
+                <span>
+                  ADG
+                  <small className="help block">Enregistre et modifie dans tous les sites et toutes les coopératives, même ceux ajoutés plus tard. Suit tous les agents.</small>
+                </span>
+              </label>
+              <label className="check top">
+                <input type="radio" name="fonction" checked={!aAdg} onChange={() => setAAdg(false)} />
+                <span>
+                  Agent
+                  <small className="help block">Enregistre et modifie dans son site seulement, pour toutes ses coopératives. Les autres sites en consultation.</small>
+                </span>
+              </label>
+            </fieldset>
+            {!aAdg && (
+              <>
+                <div className="field-row">
+                  <div className="field">
+                    <label htmlFor={ids.aSite}>Site</label>
+                    <select
+                      id={ids.aSite}
+                      value={aSite}
+                      onChange={(e) => {
+                        setASite(e.target.value);
+                        setASector('');
+                      }}
+                    >
+                      <option value="">Choisir le site</option>
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor={ids.aSector}>Secteur habituel</label>
+                    <select id={ids.aSector} value={aSector} onChange={(e) => setASector(e.target.value)} disabled={!aSite || siteSectors.length === 0}>
+                      <option value="">{!aSite ? 'Choisir d’abord le site' : detail.loading ? 'Chargement…' : siteSectors.length === 0 ? 'Aucun secteur' : 'Choisir le secteur'}</option>
+                      {siteSectors.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.code ? `${x.code} — ${x.name}` : x.name}
+                        </option>
+                      ))}
+                    </select>
+                    {aSite && !detail.loading && siteSectors.length === 0 && (
+                      <small className="help">Ce site n'a pas encore de secteur : ajoutez-en un dans Sites, « Gérer ».</small>
+                    )}
+                  </div>
+                </div>
+                <p className="help">Le secteur habituel est proposé en premier pour un nouveau planteur. Il ne limite pas l'agent.</p>
+              </>
             )}
           </>
         ) : scoped ? (
