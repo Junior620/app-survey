@@ -24,7 +24,7 @@ export type CooperativeOverview = {
 
 type SiteParts = { site: AdminSite; detail: SiteDetail; formations: TrainingData['formations'] };
 
-/** Active cooperatives of active sites. An agent working for two cooperatives counts in both. */
+/** Active cooperatives of active sites. An agent works on every cooperative of his site (033): he counts in each. */
 export function cooperativeOverview(parts: SiteParts[]): CooperativeOverview {
   const result: CooperativeOverview = { rows: [], plantersWithout: 0, siteWideTrainings: 0 };
   for (const { site, detail, formations } of parts) {
