@@ -24,6 +24,7 @@ import {
 import {
   AgentAssignmentPicker,
   assignmentDraftError,
+  assignmentInput,
   EMPTY_ASSIGNMENT,
   type AssignmentDraft,
 } from '../../../../src/components/admin/AgentAssignmentPicker';
@@ -58,7 +59,7 @@ export default function AdminUserDetailScreen() {
   const [siteIds, setSiteIds] = useState<Set<string>>(new Set());
   /** Agents only see and share the data of their assigned sites. */
   const siteScoped = role === 'AGENT_TERRAIN' || role === 'RESPONSABLE_SITE';
-  /** Field agent: one site, one sector, « Agent chef » or his cooperatives (when the server knows it). */
+  /** Field agent: ADG (every site), or one site and one sector (when the server knows it). */
   const [assignment, setAssignment] = useState<AssignmentDraft>(EMPTY_ASSIGNMENT);
   const [assignmentSupported, setAssignmentSupported] = useState(false);
   const [assignmentError, setAssignmentError] = useState<string | undefined>();
@@ -98,7 +99,7 @@ export default function AdminUserDetailScreen() {
           const current = team?.find((m) => m.profileId === id);
           setAssignment(
             current
-              ? { siteId: current.siteId, secteurId: current.secteurId, isChef: current.isChef, coopIds: current.siteCooperativeIds }
+              ? { siteId: current.siteId, secteurId: current.secteurId, isChef: current.isChef }
               : { ...EMPTY_ASSIGNMENT, siteId: assigned.length === 1 ? assigned[0]! : null }
           );
           setMissing(false);
@@ -137,13 +138,10 @@ export default function AdminUserDetailScreen() {
         role,
         region: region.trim() || null,
       });
-      if (withAssignment && assignment.secteurId) {
-        // The server also keeps the agent on the site of his sector only.
-        await saveAgentAssignment(id, {
-          secteurId: assignment.secteurId,
-          isChef: assignment.isChef,
-          siteCooperativeIds: assignment.coopIds,
-        });
+      const chosen = withAssignment ? assignmentInput(assignment) : null;
+      if (chosen) {
+        // The server also keeps an agent on the site of his sector only.
+        await saveAgentAssignment(id, chosen);
       } else if (siteScoped && cooperativeId) {
         await setUserSites(id, cooperativeId, [...siteIds]);
       }

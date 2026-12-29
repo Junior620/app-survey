@@ -1,37 +1,27 @@
 import type { FieldAssignment } from './siteAccessRules';
 
 /**
- * What the administrator screens of the phone show about the field agents (migration 025):
- * who records on a cooperative or a sector, the assignment of an account, the accounts list.
- * Pure: names come from this phone's copy of the sites, sectors and cooperatives.
+ * What the administrator screens of the phone show about the field agents (migrations 025 and 033):
+ * who works on a sector, the assignment of an account, the accounts list.
+ * Pure: names come from this phone's copy of the sites and sectors.
  */
 
-const chefFirst = (a: FieldAssignment, b: FieldAssignment) =>
-  Number(b.isChef) - Number(a.isChef) || a.fullName.localeCompare(b.fullName, 'fr');
-
-/** Agents who record for a cooperative: the chefs of its site and its own agents. */
-export function agentsOfCooperative(team: readonly FieldAssignment[], siteId: string, cooperativeId: string): FieldAssignment[] {
-  return team.filter((m) => m.siteId === siteId && (m.isChef || m.siteCooperativeIds.includes(cooperativeId))).sort(chefFirst);
-}
-
-/** Agents of a sector, chef first. */
+/** Agents of a sector. The ADG is on every one: he is not repeated there. */
 export function agentsOfSector(team: readonly FieldAssignment[], secteurId: string): FieldAssignment[] {
-  return team.filter((m) => m.secteurId === secteurId).sort(chefFirst);
+  return team.filter((m) => m.secteurId === secteurId).sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr'));
 }
 
-/** « Marie (chef), Paul » — or the text for nobody. */
+/** « Marie, Paul » — or the text for nobody. */
 export function agentNames(agents: readonly FieldAssignment[], nobody = 'Aucun agent affecté'): string {
-  return agents.length === 0 ? nobody : agents.map((a) => (a.isChef ? `${a.fullName} (chef)` : a.fullName)).join(', ');
+  return agents.length === 0 ? nobody : agents.map((a) => a.fullName).join(', ');
 }
 
-export type PlaceNames = { sectors: ReadonlyMap<string, string>; cooperatives: ReadonlyMap<string, string> };
+export type PlaceNames = { sites: ReadonlyMap<string, string>; sectors: ReadonlyMap<string, string> };
 
-/** « Secteur principal · Agent chef » or « Secteur principal · Coop A, Coop B ». */
+/** « ADG · Tous les sites » or « Nkongsamba · Secteur principal ». */
 export function describeAssignment(member: FieldAssignment, names: PlaceNames): string {
-  const sector = names.sectors.get(member.secteurId) ?? 'Secteur';
-  if (member.isChef) return `${sector} · Agent chef`;
-  const coops = member.siteCooperativeIds.map((id) => names.cooperatives.get(id) ?? 'Coopérative inconnue');
-  return `${sector} · ${coops.join(', ') || 'Aucune coopérative'}`;
+  if (member.isChef) return 'ADG · Tous les sites';
+  return `${names.sites.get(member.siteId) ?? 'Site'} · ${names.sectors.get(member.secteurId) ?? 'Secteur'}`;
 }
 
 export type RoleFilter = 'all' | 'AGENT_TERRAIN' | 'RESPONSABLE_DURABILITE' | 'AUDITEUR' | 'ADMIN' | 'unassigned';

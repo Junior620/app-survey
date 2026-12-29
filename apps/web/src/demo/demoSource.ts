@@ -58,32 +58,28 @@ export function createDemoSource(): PortalDataSource {
   const siteCoops = SITE_COOPS.map((c) => ({ ...c }));
   const sectors = SECTORS.map((x) => ({ ...x }));
   const trainings = TRAININGS.map((t) => ({ ...t, presentIds: [...t.presentIds] }));
-  // Agents by sector and cooperatives (migration 025): the agent of site Nord works on sector 1, cooperative A.
-  type DemoAssignment = { siteId: string; secteurId: string; isChef: boolean; coopIds: string[] };
+  // Field agents (migration 033): the agent of site Nord has sector 1 as usual sector. ADG: no sector.
+  type DemoAssignment = { secteurId: string | null; isChef: boolean };
   const assignments = new Map<string, DemoAssignment>();
   const agentNord = PROFILES.find((p) => p.email === 'agent.nord@demo.test');
-  if (agentNord) assignments.set(agentNord.id, { siteId: 'site-nord', secteurId: 'sec-n-1', isChef: false, coopIds: ['sc-nord-a'] });
+  if (agentNord) assignments.set(agentNord.id, { secteurId: 'sec-n-1', isChef: false });
   const assignmentOf = (profileId: string): UserAssignment | null => {
     const a = assignments.get(profileId);
     if (!a) return null;
     const sector = sectors.find((x) => x.id === a.secteurId);
     return {
-      siteId: a.siteId,
-      siteName: sites.find((s) => s.id === a.siteId)?.name ?? null,
+      isChef: a.isChef,
+      siteId: sector?.siteId ?? null,
+      siteName: sites.find((s) => s.id === sector?.siteId)?.name ?? null,
       secteurId: a.secteurId,
       secteurName: sector?.name ?? null,
-      isChef: a.isChef,
-      cooperatives: siteCoops
-        .filter((c) => c.siteId === a.siteId && c.status === 'active' && (a.isChef || a.coopIds.includes(c.id)))
-        .map((c) => ({ id: c.id, name: c.name }))
-        .sort((x, y) => x.name.localeCompare(y.name, 'fr')),
     };
   };
-  const agentsWhere = (match: (a: DemoAssignment) => boolean): AssignedAgent[] =>
+  const agentsOf = (secteurIds: string[]): AssignedAgent[] =>
     [...assignments.entries()]
-      .filter(([, a]) => match(a))
-      .map(([id, a]) => ({ id, fullName: profiles.find((p) => p.id === id)?.fullName ?? id, isChef: a.isChef }))
-      .sort((x, y) => Number(y.isChef) - Number(x.isChef) || x.fullName.localeCompare(y.fullName, 'fr'));
+      .filter(([, a]) => a.secteurId !== null && secteurIds.includes(a.secteurId))
+      .map(([id]) => ({ id, fullName: profiles.find((p) => p.id === id)?.fullName ?? id }))
+      .sort((x, y) => x.fullName.localeCompare(y.fullName, 'fr'));
   let mapping: Record<string, unknown> = {};
   let nextId = 100;
   const sensitive = new Map(sensitiveKeyList(builtInSnapshots()).map((e) => [e.key, e.category]));
@@ -307,19 +303,14 @@ export function createDemoSource(): PortalDataSource {
       const admin = requireAdmin();
       const p = profiles.find((x) => x.id === userId && x.cooperativeId === admin.cooperativeId);
       if (!p) throw new AccessDeniedError('Compte hors de votre coopérative.');
-      if (!input) {
-        assignments.delete(p.id);
+      if (p.role !== 'AGENT_TERRAIN') throw new Error('Seul un agent de terrain reçoit une affectation.');
+      if (input.isChef) {
+        assignments.set(p.id, { secteurId: null, isChef: true });
         return delay(undefined);
       }
-      if (p.role !== 'AGENT_TERRAIN') throw new Error('Seul un agent de terrain est affecté à un secteur.');
       const sector = sectors.find((x) => x.id === input.secteurId && x.status === 'active' && sites.some((s) => s.id === x.siteId && s.cooperativeId === admin.cooperativeId));
       if (!sector) throw new Error('Secteur inconnu.');
-      const coopIds = [...new Set(input.siteCooperativeIds)];
-      if (coopIds.some((id) => !siteCoops.some((c) => c.id === id && c.siteId === sector.siteId && c.status === 'active'))) {
-        throw new Error('Coopérative inconnue sur ce site.');
-      }
-      if (!input.isChef && coopIds.length === 0) throw new Error('Choisissez au moins une coopérative pour cet agent.');
-      assignments.set(p.id, { siteId: sector.siteId, secteurId: sector.id, isChef: input.isChef, coopIds: input.isChef ? [] : coopIds });
+      assignments.set(p.id, { secteurId: sector.id, isChef: false });
       p.sites = [sector.siteId];
       return delay(undefined);
     },
@@ -405,12 +396,12 @@ export function createDemoSource(): PortalDataSource {
           .map((c) => ({
             ...c,
             planters: sitePlanters(siteId).filter((p) => PLANTER_SITE_COOP[p.id] === c.id).length,
-            agents: agentsWhere((a) => a.siteId === siteId && (a.isChef || a.coopIds.includes(c.id))),
+            agents: agentsOf(sectors.filter((x) => x.siteId === siteId).map((x) => x.id)),
           }))
           .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
         sectors: sectors
           .filter((x) => x.siteId === siteId)
-          .map((x) => ({ ...x, agents: agentsWhere((a) => a.secteurId === x.id) }))
+          .map((x) => ({ ...x, agents: agentsOf([x.id]) }))
           .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived') || a.name.localeCompare(b.name, 'fr')),
         plantersWithoutCooperative: sitePlanters(siteId).filter((p) => !active.has(PLANTER_SITE_COOP[p.id] ?? '')).length,
       });

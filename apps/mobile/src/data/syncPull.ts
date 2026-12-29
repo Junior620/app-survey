@@ -995,7 +995,7 @@ export async function pullRemoteChanges(
     /* Kept from the last sync. */
   }
 
-  // Sector and cooperatives of the field agents (migration 025): rights, and the chef's team.
+  // Assignments of the field agents (migrations 025 and 033): rights, and the ADG's team.
   // A server without that migration answers an error: nothing is saved, the site rule stays.
   try {
     const { data: team, error: teamErr } = await client.rpc('field_team');

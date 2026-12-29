@@ -51,9 +51,9 @@ export default function AdminUsersListScreen() {
   const [items, setItems] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  /** Sector and cooperatives of the field agents (null: the server does not know them yet). */
+  /** Assignments of the field agents (null: the server does not know them yet). */
   const [team, setTeam] = useState<FieldAssignment[] | null>(null);
-  const [names, setNames] = useState<PlaceNames>({ sectors: new Map(), cooperatives: new Map() });
+  const [names, setNames] = useState<PlaceNames>({ sites: new Map(), sectors: new Map() });
   const [role, setRole] = useState<RoleFilter>('all');
   const [search, setSearch] = useState('');
 
@@ -80,7 +80,7 @@ export default function AdminUsersListScreen() {
       const [list, fieldTeam, placeNames] = await Promise.all([
         listUsers(),
         fetchFieldTeam().catch(() => null),
-        loadPlaceNames().catch(() => ({ sectors: new Map<string, string>(), cooperatives: new Map<string, string>() })),
+        loadPlaceNames().catch(() => ({ sites: new Map<string, string>(), sectors: new Map<string, string>() })),
       ]);
       setItems(list);
       setTeam(fieldTeam);
@@ -168,8 +168,8 @@ export default function AdminUsersListScreen() {
                   <SemanticIcon name="warning" size={18} color={colors.attention} />
                   <Text style={styles.warningText}>
                     {withoutSector > 1
-                      ? `${withoutSector} agents de terrain sans secteur : ils gardent seulement la règle de leur site. Touchez pour les voir.`
-                      : '1 agent de terrain sans secteur : il garde seulement la règle de son site. Touchez pour le voir.'}
+                      ? `${withoutSector} agents de terrain sans affectation complète : choisissez ADG, ou leur site et leur secteur. Touchez pour les voir.`
+                      : '1 agent de terrain sans affectation complète : choisissez ADG, ou son site et son secteur. Touchez pour le voir.'}
                   </Text>
                 </Pressable>
               ) : null}
@@ -179,7 +179,7 @@ export default function AdminUsersListScreen() {
                   style={styles.searchInput}
                   value={search}
                   onChangeText={setSearch}
-                  placeholder="Rechercher (nom, identifiant, secteur, coopérative)"
+                  placeholder="Rechercher (nom, identifiant, site, secteur, ADG)"
                   placeholderTextColor={colors.horsLigne}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -192,7 +192,7 @@ export default function AdminUsersListScreen() {
                 ) : null}
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-                {[...ROLE_TABS, ...(role === 'unassigned' ? [{ value: 'unassigned' as const, label: 'Sans secteur' }] : [])].map((tab) => {
+                {[...ROLE_TABS, ...(role === 'unassigned' ? [{ value: 'unassigned' as const, label: 'À affecter' }] : [])].map((tab) => {
                   const on = role === tab.value;
                   const count =
                     tab.value === 'all'

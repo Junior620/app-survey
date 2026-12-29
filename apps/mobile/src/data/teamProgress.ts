@@ -1,7 +1,7 @@
 import type { FieldAssignment } from './siteAccessRules';
 
-/** What the chef's « Mon équipe » screen counts, from this phone's copy of the cooperative. */
-export type TeamPlanter = { id: string; secteurId: string; siteCooperativeId: string | null };
+/** What the ADG's « Mon équipe » screen counts, from this phone's copy of every site. */
+export type TeamPlanter = { id: string; secteurId: string };
 export type TeamResponse = {
   accountId: string;
   targetId: string | null;
@@ -10,13 +10,11 @@ export type TeamResponse = {
   updatedAt: string;
   campaignId: string | null;
 };
-export type TeamCoop = { id: string; name: string };
+export type TeamSector = { id: string; name: string };
 
 export type MemberProgress = {
   member: FieldAssignment;
-  /** Cooperatives the member works on (all of them for the chef). */
-  cooperatives: TeamCoop[];
-  /** Planters of the sector in those cooperatives. */
+  /** Planters of his usual sector (of every site for an ADG). */
   planters: number;
   /** ...whose consent was taken (accepted). */
   consented: number;
@@ -30,13 +28,13 @@ export type MemberProgress = {
 
 export function teamProgress(input: {
   members: readonly FieldAssignment[];
-  coops: readonly TeamCoop[];
+  sectors: readonly TeamSector[];
   planters: readonly TeamPlanter[];
   consentedPlanterIds: ReadonlySet<string>;
   responses: readonly TeamResponse[];
   annualTemplateKey: string;
   campaignId: string | null;
-}): { members: MemberProgress[]; uncoveredCoops: TeamCoop[] } {
+}): { members: MemberProgress[]; uncoveredSectors: TeamSector[] } {
   const inCampaign = (r: TeamResponse) => !input.campaignId || r.campaignId === input.campaignId;
   const annualDone = new Set(
     input.responses
@@ -45,16 +43,11 @@ export function teamProgress(input: {
   );
 
   const members = input.members.map((member) => {
-    const cooperatives = member.isChef ? [...input.coops] : input.coops.filter((c) => member.siteCooperativeIds.includes(c.id));
-    const coopIds = new Set(cooperatives.map((c) => c.id));
-    const mine = input.planters.filter(
-      (p) => p.secteurId === member.secteurId && (member.isChef || (p.siteCooperativeId != null && coopIds.has(p.siteCooperativeId)))
-    );
+    const mine = input.planters.filter((p) => member.isChef || p.secteurId === member.secteurId);
     const own = input.responses.filter((r) => r.accountId === member.profileId);
     const last = own.reduce<string | null>((max, r) => (max == null || r.updatedAt > max ? r.updatedAt : max), null);
     return {
       member,
-      cooperatives,
       planters: mine.length,
       consented: mine.filter((p) => input.consentedPlanterIds.has(p.id)).length,
       annualDone: mine.filter((p) => annualDone.has(p.id)).length,
@@ -63,8 +56,7 @@ export function teamProgress(input: {
     };
   });
 
-  // Cooperatives no (non chef) agent works on: only the chef covers them.
-  const covered = new Set(input.members.filter((m) => !m.isChef).flatMap((m) => m.siteCooperativeIds));
-  const uncoveredCoops = input.coops.filter((c) => !covered.has(c.id));
-  return { members, uncoveredCoops };
+  // Sectors with no agent: only the ADG covers them.
+  const covered = new Set(input.members.map((m) => m.secteurId));
+  return { members, uncoveredSectors: input.sectors.filter((s) => !covered.has(s.id)) };
 }

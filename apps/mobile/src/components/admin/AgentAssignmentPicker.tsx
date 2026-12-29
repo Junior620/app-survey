@@ -4,31 +4,36 @@ import type { SiteListItem } from '@appsurvey/shared';
 import { colors, spacing, typography } from '../../theme';
 import { haptics } from '../../utils/haptics';
 import { listSecteursForSite, type SecteurListItem } from '../../data/repositories/secteursRepository';
-import { listSiteCooperatives, type SiteCooperativeListItem } from '../../data/repositories/siteCooperativesRepository';
+import type { AgentAssignmentInput } from '../../data/adminUsers';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { DropdownSelect } from '../common/DropdownSelect';
 
-/** What the administrator chooses for a field agent: one site, one sector, chef or cooperatives. */
+/** What the administrator chooses for a field agent: ADG, or one site and one sector. */
 export type AssignmentDraft = {
   siteId: string | null;
   secteurId: string | null;
   isChef: boolean;
-  coopIds: string[];
 };
 
-export const EMPTY_ASSIGNMENT: AssignmentDraft = { siteId: null, secteurId: null, isChef: false, coopIds: [] };
+export const EMPTY_ASSIGNMENT: AssignmentDraft = { siteId: null, secteurId: null, isChef: false };
 
 /** Why the choice cannot be saved yet, or null. */
 export function assignmentDraftError(draft: AssignmentDraft): string | null {
-  if (!draft.siteId) return 'Choisissez le site de l’agent.';
+  if (draft.isChef) return null;
+  if (!draft.siteId) return 'Choisissez le site de l’agent, ou « ADG ».';
   if (!draft.secteurId) return 'Choisissez le secteur de l’agent.';
-  if (!draft.isChef && draft.coopIds.length === 0) return 'Choisissez au moins une coopérative, ou « Agent chef ».';
   return null;
 }
 
+/** The choice as the server takes it, or null while it is not complete. */
+export function assignmentInput(draft: AssignmentDraft): AgentAssignmentInput | null {
+  if (draft.isChef) return { isChef: true };
+  return draft.secteurId ? { isChef: false, secteurId: draft.secteurId } : null;
+}
+
 /**
- * Site → sector → « Agent chef » (every cooperative of the site, also those added later, and the
- * follow-up of the sector's agents) or « Agent » with the cooperatives he works on.
+ * « ADG » (every site, also those added later, and the follow-up of all the agents) or « Agent »
+ * with his site, where he works on every cooperative, and his usual sector.
  */
 export function AgentAssignmentPicker({
   sites,
@@ -44,23 +49,17 @@ export function AgentAssignmentPicker({
   const { user, profile } = useAuthStore();
   const accountId = user?.id || profile?.id || 'local-account';
   const [sectors, setSectors] = useState<SecteurListItem[]>([]);
-  const [coops, setCoops] = useState<SiteCooperativeListItem[]>([]);
 
   useEffect(() => {
     let alive = true;
-    if (!value.siteId) {
+    if (value.isChef || !value.siteId) {
       setSectors([]);
-      setCoops([]);
       return;
     }
-    void Promise.all([
-      listSecteursForSite(accountId, value.siteId).catch(() => [] as SecteurListItem[]),
-      listSiteCooperatives(value.siteId).catch(() => [] as SiteCooperativeListItem[]),
-    ]).then(([s, c]) => {
+    void listSecteursForSite(accountId, value.siteId).catch(() => [] as SecteurListItem[]).then((s) => {
       if (!alive) return;
       const active = s.filter((x) => x.status === 'active');
       setSectors(active);
-      setCoops(c);
       // A site with a single sector: chosen at once.
       if (!value.secteurId && active.length === 1) onChange({ ...value, secteurId: active[0]!.id });
     });
@@ -68,7 +67,7 @@ export function AgentAssignmentPicker({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, value.siteId]);
+  }, [accountId, value.siteId, value.isChef]);
 
   const chip = (key: string, label: string, on: boolean, onPress: () => void, sub?: string) => (
     <Pressable
@@ -88,75 +87,56 @@ export function AgentAssignmentPicker({
 
   return (
     <View style={styles.box}>
-      <Text style={styles.title}>Site de l’agent</Text>
-      {sites.length === 0 ? (
-        <Text style={styles.hint}>Aucun site sur cet appareil. Créez un site ou synchronisez d’abord.</Text>
-      ) : (
-        <DropdownSelect
-          title="Site de l’agent"
-          placeholder="Choisir le site"
-          value={value.siteId}
-          onSelect={(siteId) => {
-            if (siteId !== value.siteId) onChange({ siteId, secteurId: null, isChef: value.isChef, coopIds: [] });
-          }}
-          options={sites.map((site) => ({ value: site.id, label: `${site.code} — ${site.name}` }))}
-        />
+      <Text style={styles.title}>Fonction</Text>
+      {chip(
+        'adg',
+        'ADG',
+        value.isChef,
+        () => onChange({ ...value, isChef: true }),
+        'Tous les sites et toutes les coopératives, même ceux ajoutés plus tard, et le suivi de tous les agents.'
+      )}
+      {chip(
+        'agent',
+        'Agent',
+        !value.isChef,
+        () => onChange({ ...value, isChef: false }),
+        'Toutes les coopératives de son site ; les autres sites en consultation.'
       )}
 
-      {value.siteId ? (
+      {!value.isChef ? (
         <>
-          <Text style={styles.title}>Secteur</Text>
+          <Text style={styles.title}>Site de l’agent</Text>
+          {sites.length === 0 ? (
+            <Text style={styles.hint}>Aucun site sur cet appareil. Créez un site ou synchronisez d’abord.</Text>
+          ) : (
+            <DropdownSelect
+              title="Site de l’agent"
+              placeholder="Choisir le site"
+              value={value.siteId}
+              onSelect={(siteId) => {
+                if (siteId !== value.siteId) onChange({ ...value, siteId, secteurId: null });
+              }}
+              options={sites.map((site) => ({ value: site.id, label: `${site.code} — ${site.name}` }))}
+            />
+          )}
+        </>
+      ) : null}
+
+      {!value.isChef && value.siteId ? (
+        <>
+          <Text style={styles.title}>Secteur habituel</Text>
           {sectors.length === 0 ? (
             <Text style={styles.hint}>Ce site n’a pas encore de secteur : ajoutez-en un dans « Secteurs » du site.</Text>
           ) : (
             <DropdownSelect
-              title="Secteur de l’agent"
+              title="Secteur habituel de l’agent"
               placeholder="Choisir le secteur"
               value={value.secteurId}
               onSelect={(secteurId) => onChange({ ...value, secteurId })}
               options={sectors.map((s) => ({ value: s.id, label: s.code ? `${s.code} — ${s.name}` : s.name }))}
             />
           )}
-        </>
-      ) : null}
-
-      {value.secteurId ? (
-        <>
-          <Text style={styles.title}>Fonction</Text>
-          {chip(
-            'chef',
-            'Agent chef',
-            value.isChef,
-            () => onChange({ ...value, isChef: true, coopIds: [] }),
-            'Toutes les coopératives du site, même celles ajoutées plus tard, et le suivi des agents du secteur.'
-          )}
-          {chip(
-            'agent',
-            'Agent',
-            !value.isChef,
-            () => onChange({ ...value, isChef: false }),
-            'Seulement les coopératives choisies ci-dessous ; les autres en consultation.'
-          )}
-          {!value.isChef ? (
-            <>
-              <Text style={styles.title}>Coopératives de l’agent</Text>
-              {coops.length === 0 ? (
-                <Text style={styles.hint}>Aucune coopérative sur ce site : ajoutez-les d’abord.</Text>
-              ) : (
-                <DropdownSelect
-                  multiple
-                  title="Coopératives de l’agent"
-                  placeholder="Choisir une ou plusieurs coopératives"
-                  selected={value.coopIds}
-                  onChangeMulti={(coopIds) => onChange({ ...value, coopIds })}
-                  counterText={(n) =>
-                    n === 0 ? 'Cochez une ou plusieurs coopératives' : n === 1 ? '1 coopérative choisie' : `${n} coopératives choisies`
-                  }
-                  options={coops.map((c) => ({ value: c.id, label: c.code ? `${c.code} — ${c.name}` : c.name }))}
-                />
-              )}
-            </>
-          ) : null}
+          <Text style={styles.hint}>Proposé en premier pour un nouveau planteur. Il ne limite pas l’agent.</Text>
         </>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}

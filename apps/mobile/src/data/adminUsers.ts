@@ -313,14 +313,14 @@ export async function setUserSites(userId: string, cooperativeId: string, siteId
   }
 }
 
-/** Sector and cooperatives of a field agent; null removes the assignment (migration 025). */
-export type AgentAssignmentInput = { secteurId: string; isChef: boolean; siteCooperativeIds: string[] } | null;
+/** ADG (every site), or agent of the site of a sector (migration 033). */
+export type AgentAssignmentInput = { isChef: true } | { isChef: false; secteurId: string };
 
 /** The server's message without its code, or a plain one when the server is not updated yet. */
 export function assignmentErrorMessage(error: { message?: string; code?: string } | null | undefined): string {
   const message = error?.message ?? '';
-  if (error?.code === 'PGRST202' || /agent_assignment_save|could not find the function/i.test(message)) {
-    return 'Le serveur n’est pas encore à jour pour les secteurs : l’affectation sera possible après sa mise à jour.';
+  if (error?.code === 'PGRST202' || /agent_assignment_set|could not find the function/i.test(message)) {
+    return 'Le serveur n’est pas encore à jour pour les affectations : l’affectation sera possible après sa mise à jour.';
   }
   if (/web_forbidden/.test(message)) return 'Réservé à l’administrateur de la coopérative.';
   if (/Secteur inconnu/.test(message)) return 'Secteur inconnu du serveur : synchronisez d’abord, puis réessayez.';
@@ -328,16 +328,14 @@ export function assignmentErrorMessage(error: { message?: string; code?: string 
 }
 
 /**
- * Saves the agent's sector, chef flag and cooperatives through agent_assignment_save (the server
- * also sets his site). The team kept on this phone is refreshed right after.
+ * Saves the assignment through agent_assignment_set (the server also sets the agent's site). The team kept on this phone is refreshed right after.
  */
 export async function saveAgentAssignment(userId: string, assignment: AgentAssignmentInput): Promise<void> {
   const client = requireClient();
-  const { error } = await client.rpc('agent_assignment_save', {
+  const { error } = await client.rpc('agent_assignment_set', {
     p_profile: userId,
-    p_secteur: assignment?.secteurId ?? null,
-    p_chef: assignment?.isChef ?? false,
-    p_site_coops: assignment?.isChef ? [] : assignment?.siteCooperativeIds ?? [],
+    p_adg: assignment.isChef,
+    p_secteur: assignment.isChef ? null : assignment.secteurId,
   });
   if (error) throw new Error(assignmentErrorMessage(error));
   try {

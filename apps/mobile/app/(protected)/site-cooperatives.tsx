@@ -9,10 +9,8 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { useAccessChecker, useCanActOnSite, useMyAssignment, useSiteAccess } from '../../src/data/siteAccess';
-import { fetchFieldTeam } from '../../src/data/adminUsers';
+import { useCanActOnSite, useMyAssignment } from '../../src/data/siteAccess';
 import { nextSiteCooperativeCode } from '../../src/data/repositories/codesRepository';
-import { agentNames, agentsOfCooperative } from '../../src/data/fieldTeamView';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   ActionMenu,
@@ -55,20 +53,9 @@ export default function SiteCooperativesScreen() {
   const setCurrentCooperativeId = useSiteContext((s) => s.setCurrentCooperativeId);
   const siteId = params.siteId || currentSiteId || '';
   const canAct = useCanActOnSite(siteId);
-  /** Assigned agent on this site: his cooperatives first, the others in consultation only. */
   const myAssignment = useMyAssignment();
-  const assignedHere = myAssignment && myAssignment.siteId === siteId ? myAssignment : null;
-  const checkAccess = useAccessChecker();
-  const isMine = (cooperativeId: string) => checkAccess({ siteId, siteCooperativeId: cooperativeId }) === 'ok';
   const accountId = user?.id || profile?.id || 'local-account';
   const isAdmin = (userRole || profile?.role) === 'ADMIN';
-  /** The administrator sees who records on each cooperative (migration 025). */
-  const team = useSiteAccess((s) => s.team);
-  useFocusEffect(
-    useCallback(() => {
-      if (isAdmin) void fetchFieldTeam().catch(() => null);
-    }, [isAdmin])
-  );
 
   const [siteName, setSiteName] = useState('');
   const [rows, setRows] = useState<SiteCooperativeListItem[]>([]);
@@ -95,18 +82,18 @@ export default function SiteCooperativesScreen() {
           {
             key: 'users',
             label: 'Affecter les agents',
-            hint: 'Secteur, agent chef ou coopératives de chaque agent',
+            hint: 'ADG, ou site et secteur de chaque agent',
             icon: 'profile' as const,
             onPress: () => router.push('/(protected)/(admin)/users' as never),
           },
         ]
       : []),
-    ...(assignedHere?.isChef
+    ...(myAssignment?.isChef
       ? [
           {
             key: 'team',
             label: 'Mon équipe',
-            hint: 'Avancement des agents de votre secteur',
+            hint: 'Avancement des agents de tous les sites',
             icon: 'profile' as const,
             onPress: () => router.push({ pathname: Routes.equipe } as never),
           },
@@ -322,7 +309,7 @@ export default function SiteCooperativesScreen() {
       ) : (
         <FlatList
           contentContainerStyle={styles.body}
-          data={assignedHere ? [...rows].sort((a, b) => Number(isMine(b.id)) - Number(isMine(a.id))) : rows}
+          data={rows}
           keyExtractor={(i) => i.id}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={header}
@@ -352,23 +339,6 @@ export default function SiteCooperativesScreen() {
                   {item.code ? `${item.code} — ${item.name}` : item.name}
                 </Text>
                 <Text style={styles.meta}>{plural(item.planteurCount, 'planteur')}</Text>
-                {isAdmin && team ? (
-                  <Text
-                    style={[styles.access, agentsOfCooperative(team, siteId, item.id).length === 0 && styles.accessNone]}
-                    numberOfLines={2}
-                  >
-                    Agents : {agentNames(agentsOfCooperative(team, siteId, item.id))}
-                  </Text>
-                ) : null}
-                {assignedHere ? (
-                  isMine(item.id) ? (
-                    <Text style={[styles.access, styles.accessMine]}>
-                      {assignedHere.isChef ? 'Votre secteur (agent chef)' : 'Votre coopérative'}
-                    </Text>
-                  ) : (
-                    <Text style={styles.access}>Consultation seule</Text>
-                  )
-                ) : null}
               </Pressable>
               {isAdmin ? (
                 <>
@@ -392,9 +362,6 @@ export default function SiteCooperativesScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: spacing.m, paddingBottom: spacing.xxl },
-  access: { ...typography.presets.labelSmall, color: colors.texteSecondaire, marginTop: 2 },
-  accessMine: { color: colors.vertFonce, fontFamily: typography.fontFamily.semibold },
-  accessNone: { color: colors.attentionFonce },
   form: { marginBottom: spacing.m },
   section: {
     ...typography.presets.labelLarge,
