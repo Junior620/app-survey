@@ -349,6 +349,9 @@ details[open] > summary::before { transform: rotate(90deg); }
 .panel-tabs { padding: 8px 20px 0; margin-bottom: 0; }
 .panel-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 16px 20px; }
 .panel-tools .spacer { flex: 1; }
+.site-filter { flex: 0 1 260px; }
+.site-filter label { display: flex; align-items: center; gap: 6px; }
+.site-filter label .icon { width: 16px; height: 16px; }
 .search.filled { position: relative; flex: 0 1 420px; }
 .search.filled input {
   width: 100%; min-height: 44px; padding: 0 12px 0 40px; border: 1px solid transparent; border-radius: 8px;
@@ -598,7 +601,7 @@ td .dd-sub { display: block; color: var(--ink-2); font-size: 0.875rem; }
   .kpi-icon { width: 36px; height: 36px; margin-bottom: 8px; }
   .kpi-value { font-size: 1.625rem; }
   .panel-tabs, .panel-tools, .panel-foot { padding-inline: 16px; }
-  .search.filled { flex-basis: 100%; }
+  .search.filled, .site-filter { flex-basis: 100%; }
   .field.inline { flex-basis: 100%; }
   .field.inline select { flex: 1; }
   .panel-tools .spacer { display: none; }
