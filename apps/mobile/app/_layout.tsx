@@ -22,6 +22,7 @@ import { useWorkContextStore } from '../src/stores/useWorkContextStore';
 import { i18n } from '../src/i18n';
 import '../src/clmrs/persistence/rulePacksRepository';
 import { defineBackgroundWalkTask } from '../src/mapping/backgroundWalk';
+import { startUpdateDownloads } from '../src/updates/appUpdates';
 
 // Background GPS task of the walked contour: defined at load, so a restarted app still has it.
 defineBackgroundWalkTask();
@@ -59,6 +60,9 @@ export default function RootLayout() {
       console.warn('[RootLayout] Auth initialization error:', err);
     });
   }, [hydrateLocale, hydrateWorkCtx, hydrateDemo, initializeAuth]);
+
+  // Downloads only: the new version starts at the next launch, never in the middle of an entry.
+  useEffect(() => startUpdateDownloads(), []);
 
   useEffect(() => {
     if ((fontsLoaded || fontError) && localeHydrated) {

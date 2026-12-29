@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
-import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppScreen, AppHeader } from '../../../src/components/common';
 import { colors, spacing, typography, shadows } from '../../../src/theme';
@@ -12,6 +11,7 @@ import { SCHEMA_VERSION } from '../../../src/data/migrations';
 import { probeLocalDatabase } from '../../../src/data/adminDashboard';
 import { getLastPullSummary } from '../../../src/data/syncPull';
 import { ATTACHMENTS_BUCKET } from '../../../src/data/syncConstants';
+import { appVersionLabel } from '../../../src/updates/appVersion';
 import { isRealSupabaseClient } from '@appsurvey/shared';
 import { supabaseClient } from '../../../src/services/authService';
 import { useSmartBack } from '../../../src/navigation';
@@ -74,10 +74,7 @@ export default function AdminDiagnosticScreen() {
             storageValue = 'Non configuré';
           }
 
-          const appVersion =
-            Constants.nativeAppVersion ||
-            Constants.expoConfig?.version ||
-            'Version inconnue';
+          const appVersion = appVersionLabel() ?? 'Version inconnue';
 
           const next: DiagRow[] = [
             {
