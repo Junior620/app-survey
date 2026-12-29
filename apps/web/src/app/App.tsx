@@ -12,6 +12,7 @@ import { CampaignsPage } from '../features/admin/CampaignsPage';
 import { ActivityPage } from '../features/admin/ActivityPage';
 import { ReportsPage } from '../features/admin/ReportsPage';
 import { SitesPage } from '../features/admin/SitesPage';
+import { CooperativesPage } from '../features/admin/CooperativesPage';
 import { MappingPage } from '../features/mapping/MappingPage';
 import { TrainingsPage } from '../features/admin/TrainingsPage';
 import { DevicesPage } from '../features/admin/DevicesPage';
@@ -103,6 +104,7 @@ export function App() {
         <Route path="journal" element={<ActivityPage />} />
         <Route path="rapports" element={<ReportsPage />} />
         <Route path="sites" element={<SitesPage />} />
+        <Route path="cooperatives" element={<CooperativesPage />} />
         <Route path="formations" element={<TrainingsPage />} />
         <Route path="appareils" element={<DevicesPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

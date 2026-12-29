@@ -6,7 +6,7 @@ import { PROFILE_LABELS } from '../domain/types';
 import { formatDate, formatDateTime } from '../lib/format';
 import { mayAdminister, mayProtect, mayReadField, protectionOnly } from '../security/sensitiveKeys';
 import { readScope, scopeQuery } from './urlState';
-import { CalendarRange, FileBarChart, GraduationCap, History, Inbox, LayoutDashboard, LogOut, Map as MapIcon, MapPin, Menu as MenuIcon, ShieldCheck, Smartphone, UserCheck, UserCog, Users } from 'lucide-react';
+import { Building2, CalendarRange, FileBarChart, GraduationCap, History, Inbox, LayoutDashboard, LogOut, Map as MapIcon, MapPin, Menu as MenuIcon, ShieldCheck, Smartphone, UserCheck, UserCog, Users } from 'lucide-react';
 import logo from '../assets/scpb-logo.png';
 
 type ScopeState = { scope: Scope; sites: SiteRef[]; campaigns: CampaignRef[]; /** Reloads sites and campaigns after an administration change. */ refresh: () => void };
@@ -43,6 +43,7 @@ function navGroups(profile: PortalProfile) {
       title: 'Terrain',
       links: [
         { to: '/sites', label: 'Sites', end: false, icon: MapPin },
+        { to: '/cooperatives', label: 'Coopératives', end: false, icon: Building2 },
         mapping,
         { to: '/formations', label: 'Formations', end: false, icon: GraduationCap },
       ],
