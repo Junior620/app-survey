@@ -3,6 +3,15 @@
     "name": "SCPB Survey",
     "slug": "scpb-survey",
     "version": "1.0.0",
+    "runtimeVersion": "8",
+    "updates": {
+      "url": "https://u.expo.dev/209ad70f-194d-4ecd-9ef4-c572ddd36b58",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      },
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/branding/scpb-icon.png",
     "splash": {
@@ -61,7 +70,7 @@
     ],
     "android": {
       "package": "com.scpb.survey",
-      "versionCode": 7,
+      "versionCode": 8,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "permissions": [

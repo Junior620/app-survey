@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { isRealSupabaseClient } from '@appsurvey/shared';
 import { supabaseClient } from '../services/authService';
 import { newId } from './db';
+import { installedBuild, runningVersion } from '../updates/appVersion';
 import { countPendingOutbox } from './repositories/outboxRepository';
 import { useFieldCases } from '../protectionCases/device';
 
@@ -50,8 +51,8 @@ export function deviceInfo(): Record<string, string | null> {
     osVersion: Platform.Version == null ? null : String(Platform.Version),
     brand: constants.Brand ?? constants.Manufacturer ?? null,
     model: constants.Model ?? Constants.deviceName ?? null,
-    appVersion: Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? null,
-    buildNumber: Constants.nativeBuildVersion ?? null,
+    appVersion: runningVersion(),
+    buildNumber: installedBuild(),
   };
 }
 
