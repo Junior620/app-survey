@@ -50,6 +50,23 @@ export function planterSexCode(value: unknown): 'M' | 'F' | null {
   return null;
 }
 
+/** Year of birth on 4 digits giving an age between 10 and 110, or null. */
+export function parseBirthYear(value: string, thisYear = new Date().getFullYear()): number | null {
+  const t = value.trim();
+  if (!/^\d{4}$/.test(t)) return null;
+  const age = thisYear - Number(t);
+  return age >= 10 && age <= 110 ? Number(t) : null;
+}
+
+/**
+ * National identity card number typed by the agent, cleaned (capitals, no space, dot or dash), or
+ * null when it does not look like one: 6 to 30 letters and digits, with at least one digit.
+ */
+export function cleanIdNumber(value: string): string | null {
+  const t = value.replace(/[\s.\-/]/g, '').toUpperCase();
+  return /^[A-Z0-9]{6,30}$/.test(t) && /\d/.test(t) ? t : null;
+}
+
 /**
  * Phone number typed by the agent, cleaned (spaces, dots and dashes removed, « + » kept in
  * front), or null when it does not look like a phone number (8 to 15 digits).

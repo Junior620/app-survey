@@ -83,6 +83,8 @@ export default function SurveyConsentScreen() {
   const [otherPhone, setOtherPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  /** A photo is kept for this consent (optional): taken now, before, or at registration. */
+  const [photoKept, setPhotoKept] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const padRef = useRef<SignaturePadHandle>(null);
@@ -184,6 +186,7 @@ export default function SurveyConsentScreen() {
           const planter = await getPlanteurById(accountId, params.planteurId);
           planterSignedRef.current = await hasPlanterSignature(params.planteurId).catch(() => false);
           planterPhotoRef.current = await hasPlanterPhoto(params.planteurId).catch(() => false);
+          if (alive) setPhotoKept(found.snapshot.hasPhoto || planterPhotoRef.current);
           const registered = planter ? `${planter.prenoms} ${planter.nom}`.trim() || planter.code : '';
           if (alive) {
             setPlanterName(registered || null);
@@ -367,6 +370,7 @@ export default function SurveyConsentScreen() {
         caption: 'consent-photo',
         accessLevel: 'restricted_protection',
       });
+      setPhotoKept(true);
       moveTo(nextConsentStep('photo') ?? 'recap');
     } catch (e) {
       fail(e);
@@ -473,12 +477,14 @@ export default function SurveyConsentScreen() {
               onTake={() => void takePhoto()}
               onUse={() => void usePhoto()}
               onRetake={() => void takePhoto()}
+              onSkip={() => moveTo(nextConsentStep('photo') ?? 'recap')}
               busy={busy}
             />
           ) : null}
           {step === 'recap' ? (
             <ConsentReviewStep
               respondentName={respondent}
+              hasPhoto={photoKept}
               onStart={startSurvey}
               startLabel={planterMode ? t('consent.finishPlanter') : undefined}
               busy={busy}

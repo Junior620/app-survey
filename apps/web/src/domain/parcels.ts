@@ -121,6 +121,18 @@ export function outlineOf(geometry: ParcelGeometry): LatLng[][][] {
   return polygons.map((rings) => rings.map((ring) => ring.map(flip)));
 }
 
+/** Each outline (then its holes) as [latitude, longitude] points, without the last one, equal to the first. */
+export function verticesOf(geometry: ParcelGeometry): Array<{ hole: boolean; points: LatLng[] }> {
+  if (geometry.type === 'Point') return [{ hole: false, points: [flip(geometry.coordinates)] }];
+  return outlineOf(geometry).flatMap((rings) =>
+    rings.map((ring, i) => {
+      const [first, last] = [ring[0]!, ring[ring.length - 1]!];
+      const closed = ring.length > 1 && first[0] === last[0] && first[1] === last[1];
+      return { hole: i > 0, points: closed ? ring.slice(0, -1) : ring };
+    })
+  );
+}
+
 export function boundsOf(geometries: ParcelGeometry[]): LatLngBounds | null {
   let [s, w, n, e] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const g of geometries) {

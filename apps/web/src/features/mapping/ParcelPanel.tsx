@@ -1,8 +1,9 @@
 import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
-import { RotateCw, Search, X } from 'lucide-react';
+import { Check, Copy, Download, RotateCw, Search, X } from 'lucide-react';
 import type { AsyncState } from '../../data/portal';
-import { matchesParcel, summarizeParcels, type MappedParcel } from '../../domain/parcels';
+import { matchesParcel, summarizeParcels, verticesOf, type MappedParcel, type ParcelGeometry } from '../../domain/parcels';
 import { formatDateTime, formatHa, formatNumber } from '../../lib/format';
+import { coordinate, download, exportName, parcelPointsCsv, parcelsGeoJson } from '../../lib/parcelExport';
 
 const ParcelMap = lazy(() => import('./ParcelMap'));
 
@@ -19,7 +20,95 @@ function areaOf(p: MappedParcel): string {
   return p.measuredHa == null ? 'Surface non calculée' : formatHa(p.measuredHa);
 }
 
-export function ParcelPanel({ parcels, siteLabel, many }: { parcels: AsyncState<MappedParcel[]>; siteLabel: string; many: boolean }) {
+/** Files for a mapping software (GeoJSON) or a spreadsheet (one line per point). */
+function ExportButtons({ parcels, label, small }: { parcels: MappedParcel[]; label: string | null; small?: boolean }) {
+  const style = `button ghost${small ? ' small' : ''}`;
+  const none = parcels.length === 0;
+  return (
+    <>
+      <button type="button" className={style} disabled={none} onClick={() => download(parcelsGeoJson(parcels), 'application/geo+json', exportName(label, 'geojson'))}>
+        <Download className="icon" aria-hidden="true" /> GeoJSON (SIG)
+      </button>
+      <button type="button" className={style} disabled={none} onClick={() => download(parcelPointsCsv(parcels), 'text/csv;charset=utf-8', exportName(label, 'csv'))}>
+        <Download className="icon" aria-hidden="true" /> Coordonnées (CSV)
+      </button>
+    </>
+  );
+}
+
+/** Every point of the outline, in the order it was walked. */
+function Coordinates({ geometry }: { geometry: ParcelGeometry }) {
+  const [copied, setCopied] = useState<'ok' | 'error' | null>(null);
+  const traces = verticesOf(geometry);
+  const count = traces.reduce((n, t) => n + t.points.length, 0);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(traces.map((t) => t.points.map(([lat, lng]) => `${coordinate(lat)}, ${coordinate(lng)}`).join('\n')).join('\n\n'));
+      setCopied('ok');
+    } catch {
+      setCopied('error');
+    }
+  };
+  return (
+    <details className="parcel-coords">
+      <summary>{geometry.type === 'Point' ? 'Coordonnées du point GPS' : `Coordonnées du contour (${formatNumber(count)} points)`}</summary>
+      <div className="parcel-coords-table">
+        <table aria-label="Coordonnées de la parcelle">
+          <thead>
+            <tr>
+              <th scope="col">Point</th>
+              <th scope="col" className="right">
+                Latitude
+              </th>
+              <th scope="col" className="right">
+                Longitude
+              </th>
+            </tr>
+          </thead>
+          {traces.map((t, i) => (
+            <tbody key={i}>
+              {traces.length > 1 && (
+                <tr>
+                  <th scope="rowgroup" colSpan={3}>
+                    {t.hole ? 'Trou' : 'Contour'} {i + 1}
+                  </th>
+                </tr>
+              )}
+              {t.points.map(([lat, lng], n) => (
+                <tr key={n}>
+                  <td className="num">{n + 1}</td>
+                  <td className="num right">{coordinate(lat)}</td>
+                  <td className="num right">{coordinate(lng)}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="parcel-coords-foot">
+        <span className="muted">Degrés décimaux, WGS 84</span>
+        <button type="button" className="button ghost small" onClick={() => void copy()}>
+          {copied === 'ok' ? <Check className="icon" aria-hidden="true" /> : <Copy className="icon" aria-hidden="true" />}
+          <span role="status">{copied === 'ok' ? 'Copié' : copied === 'error' ? 'Copie refusée' : 'Copier'}</span>
+        </button>
+      </p>
+    </details>
+  );
+}
+
+export function ParcelPanel({
+  parcels,
+  siteLabel,
+  siteChosen,
+  many,
+  canExport,
+}: {
+  parcels: AsyncState<MappedParcel[]>;
+  siteLabel: string;
+  siteChosen: boolean;
+  many: boolean;
+  canExport: boolean;
+}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const searchId = useId();
@@ -30,6 +119,7 @@ export function ParcelPanel({ parcels, siteLabel, many }: { parcels: AsyncState<
   const missing = all.length - onMap.length;
   const found = useMemo(() => all.filter((p) => matchesParcel(p, search)), [all, search]);
   const toCorrect = onMap.filter((p) => p.kind === 'contour' && !p.valid).length;
+  const exportable = useMemo(() => found.filter((p) => p.geometry), [found]);
   const selected = all.find((p) => p.id === selectedId) ?? null;
 
   const pickInList = (id: string) => {
@@ -79,6 +169,15 @@ export function ParcelPanel({ parcels, siteLabel, many }: { parcels: AsyncState<
               </li>
             )}
           </ul>
+          {canExport && (
+            <div className="parcel-export" role="group" aria-label="Exporter les parcelles">
+              <ExportButtons parcels={exportable} label={siteChosen ? siteLabel : null} />
+              <span className="muted">
+                {formatNumber(exportable.length)} {exportable.length > 1 ? 'parcelles' : 'parcelle'}
+                {search.trim() ? ', selon la recherche' : ''}
+              </span>
+            </div>
+          )}
           <div className="parcel-map">
             <div className="parcel-map-main">
               <div ref={frame} className="parcel-map-frame">
@@ -117,6 +216,12 @@ export function ParcelPanel({ parcels, siteLabel, many }: { parcels: AsyncState<
                       <dt>Relevé le</dt>
                       <dd>{formatDateTime(selected.capturedAt)}</dd>
                     </dl>
+                    {selected.geometry && <Coordinates key={selected.id} geometry={selected.geometry} />}
+                    {canExport && selected.geometry && (
+                      <div className="parcel-card-export" role="group" aria-label="Exporter cette parcelle">
+                        <ExportButtons parcels={[selected]} label={selected.code ?? selected.planterCode} small />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -13,7 +13,7 @@ import {
 } from '../../domain/field';
 import { summarizeParcels } from '../../domain/parcels';
 import { formatDate, formatDateTime, formatNumber, formatTime } from '../../lib/format';
-import { mayAdminister } from '../../security/sensitiveKeys';
+import { mayAdminister, mayExport } from '../../security/sensitiveKeys';
 import { ParcelPanel } from './ParcelPanel';
 
 const ha = (v: number) => `${formatNumber(v, 2)} ha`;
@@ -71,7 +71,7 @@ export function MappingPage() {
             </li>
           ))}
         </ul>
-        <ParcelPanel parcels={parcels} siteLabel={siteLabel} many={!scope.siteId && sites.length > 1} />
+        <ParcelPanel parcels={parcels} siteLabel={siteLabel} siteChosen={!!scope.siteId} many={!scope.siteId && sites.length > 1} canExport={!!session && mayExport(session.profile)} />
         {admin && (
           <div className="admin-cols wide-side">
             <QualityPanel report={report} />

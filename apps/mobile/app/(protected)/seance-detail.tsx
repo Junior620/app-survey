@@ -320,6 +320,13 @@ export default function SeanceDetailScreen() {
   };
 
   const onClose = async () => {
+    if (photos.length === 0) {
+      Alert.alert('Photo obligatoire', 'Prenez au moins une photo de la séance avant d’enregistrer la formation.', [
+        { text: 'Annuler', style: 'cancel' },
+        { text: t('training.takePhoto'), onPress: () => void takePhoto() },
+      ]);
+      return;
+    }
     Alert.alert(
       'Enregistrer la formation',
       'Enregistrer la formation ? Ensuite, on ne pourra plus ajouter de présents ni de photos.',
@@ -328,8 +335,12 @@ export default function SeanceDetailScreen() {
       {
         text: 'Enregistrer',
         onPress: async () => {
-          await closeSeance(accountId, seanceId!, null);
-          haptics.notificationSuccess();
+          try {
+            await closeSeance(accountId, seanceId!, null);
+            haptics.notificationSuccess();
+          } catch (e: unknown) {
+            Alert.alert('Formation non enregistrée', e instanceof Error ? e.message : 'Réessayez.');
+          }
           await load();
         },
       },
@@ -430,10 +441,11 @@ export default function SeanceDetailScreen() {
             </View>
 
             {!closed || photos.length > 0 ? (
-              <Text style={styles.section}>{closed ? 'Photos' : 'Photos (facultatif)'}</Text>
+              <Text style={styles.section}>{closed ? 'Photos' : 'Photo de la séance (obligatoire)'}</Text>
             ) : null}
             {closed ? null : (
               <Text style={styles.hint}>
+                {photos.length === 0 ? 'Au moins une photo est demandée pour enregistrer la formation. ' : ''}
                 Une photographie de groupe ne constitue pas une preuve individuelle de présence.
               </Text>
             )}

@@ -763,11 +763,14 @@ export async function setParcellePosition(
   });
 }
 
-/** Adds or changes the planter's phone number only, keeping everything else (sent like any edit). */
-export async function setPlanteurTelephone(
+/**
+ * Adds what is missing on an imported planter (phone, CNI, year of birth), keeping everything else
+ * (sent like any edit). The age follows the year of birth when it was not known.
+ */
+export async function completePlanteur(
   accountId: string,
   planteurId: string,
-  telephone: string | null
+  added: { telephone?: string; idDocumentNumber?: string; anneeNaissance?: number }
 ): Promise<PlanteurDetail> {
   const p = await getPlanteurById(accountId, planteurId);
   if (!p) throw new Error('Planteur introuvable');
@@ -775,7 +778,10 @@ export async function setPlanteurTelephone(
     code: p.code,
     nom: p.nom,
     prenoms: p.prenoms,
-    telephone,
+    telephone: added.telephone ?? p.telephone,
     secteurId: p.secteurId,
+    idDocumentNumber: added.idDocumentNumber,
+    anneeNaissance: added.anneeNaissance,
+    age: added.anneeNaissance != null && p.age == null ? new Date().getFullYear() - added.anneeNaissance : undefined,
   });
 }

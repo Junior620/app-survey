@@ -9,9 +9,11 @@ export function ConsentReviewStep({
   respondentName,
   onStart,
   startLabel,
+  hasPhoto,
   busy,
 }: {
   respondentName: string;
+  hasPhoto: boolean;
   onStart: () => void;
   /** Defaults to "start the survey". */
   startLabel?: string;
@@ -24,7 +26,7 @@ export function ConsentReviewStep({
       <Text style={styles.meta}>{t('consent.recapIdentity')}</Text>
       <Text style={styles.meta}>{t('consent.recapContact')}</Text>
       {CONSENT_POLICY.requiresSignature ? <Text style={styles.meta}>{t('consent.recapSignature')}</Text> : null}
-      {CONSENT_POLICY.requiresPhoto ? <Text style={styles.meta}>{t('consent.recapPhoto')}</Text> : null}
+      <Text style={styles.meta}>{t(hasPhoto ? 'consent.recapPhoto' : 'consent.recapNoPhoto')}</Text>
       <Text style={styles.meta}>
         {t('consent.recapVersion', {
           version: CONSENT_POLICY.version,
