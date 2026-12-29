@@ -10,6 +10,7 @@ export type CooperativeRow = {
   /** Locality of the site: a cooperative has none of its own. */
   locality: string;
   planters: number;
+  /** Agents of the site, who work on all its cooperatives (migration 033). The ADG are left out. */
   agents: number;
   /** Trainings given for this cooperative, cancelled ones left out. */
   trainings: number;
@@ -24,7 +25,7 @@ export type CooperativeOverview = {
 
 type SiteParts = { site: AdminSite; detail: SiteDetail; formations: TrainingData['formations'] };
 
-/** Active cooperatives of active sites. An agent working for two cooperatives counts in both. */
+/** Active cooperatives of active sites. The cooperatives of one site share the same agents. */
 export function cooperativeOverview(parts: SiteParts[]): CooperativeOverview {
   const result: CooperativeOverview = { rows: [], plantersWithout: 0, siteWideTrainings: 0 };
   for (const { site, detail, formations } of parts) {
