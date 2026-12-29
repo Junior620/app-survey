@@ -11,7 +11,9 @@ import {
 export const CONSENT_POLICY = {
   requiresConsent: true,
   requiresSignature: true,
-  requiresPhoto: true,
+  /** The photo is offered at the end, never required: the planter may refuse it. */
+  asksPhoto: true,
+  requiresPhoto: false,
   /**
    * Phone numbers are asked when the planter is registered: the consent no longer asks them
    * again. The planter's registered number is copied into the consent when it is valid.
@@ -87,7 +89,7 @@ export function consentFlowSteps(): Array<'intro' | 'decision' | 'contact' | 'si
   ];
   if (CONSENT_POLICY.requiresContactStep) steps.push('contact');
   if (CONSENT_POLICY.requiresSignature) steps.push('signature');
-  if (CONSENT_POLICY.requiresPhoto) steps.push('photo');
+  if (CONSENT_POLICY.asksPhoto) steps.push('photo');
   steps.push('recap');
   return steps;
 }

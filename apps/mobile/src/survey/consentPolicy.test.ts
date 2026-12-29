@@ -7,6 +7,7 @@ import {
   PLANTER_CONSENT_SCOPE,
   consentListPhase,
   EMPTY_CONSENT,
+  nextConsentStep,
   resolveConsentStep,
   type ConsentSnapshot,
 } from './consentPolicy';
@@ -91,11 +92,19 @@ describe('consent sequence', () => {
     assert.equal(consentListPhase(snapshot, 'todo'), 'declined');
   });
 
-  it('case E: missing photo resumes at photo, not at the beginning', () => {
+  it('case E: the photo is offered after the signature but never blocks', () => {
     const snapshot = snap({ ...ready, hasPhoto: false });
-    assert.equal(resolveConsentStep(snapshot), 'photo');
+    assert.equal(nextConsentStep('signature'), 'photo');
+    assert.equal(nextConsentStep('photo'), 'recap');
+    assert.equal(resolveConsentStep(snapshot), 'ready');
+    assert.equal(canStartSurvey(snapshot), true);
+    assert.equal(consentListPhase(snapshot, 'todo'), 'todo');
+  });
+
+  it('a missing signature still blocks, with or without a photo', () => {
+    const snapshot = snap({ ...ready, hasSignature: false });
+    assert.equal(resolveConsentStep(snapshot), 'signature');
     assert.equal(canStartSurvey(snapshot), false);
-    assert.equal(consentListPhase(snapshot, 'todo'), 'consent_pending');
   });
 
   it('does not treat a saved yes as a refusal', () => {

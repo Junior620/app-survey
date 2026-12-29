@@ -327,6 +327,12 @@ export async function closeSeance(accountId: string, seanceId: string, comment: 
       [seanceId]
     );
     if (!row) throw new Error('Séance introuvable');
+    // No training is submitted without a photo of the session.
+    const photo = await tx.getFirstAsync<{ id: string }>(
+      `SELECT id FROM attachments WHERE entity_type = 'seance' AND entity_id = ? LIMIT 1`,
+      [seanceId]
+    );
+    if (!photo) throw new Error('Prenez une photo de la séance avant d’enregistrer la formation.');
     const revision = row.revision + 1;
     await tx.runAsync(
       `UPDATE seances SET status = 'closed', ends_at = ?, comment = ?, updated_at = ?, revision = ?

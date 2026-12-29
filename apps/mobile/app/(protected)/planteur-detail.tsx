@@ -66,11 +66,74 @@ import { SURVEY_HUBS } from '../../src/survey/surveyHubCategories';
 import { planterTasks, type PlanterTask, type TaskState } from '../../src/survey/planterTasks';
 import { listTrainingsForPlanteur, type PlanterTraining } from '../../src/data/repositories/formationsRepository';
 import { getPlanterPhotoUri, savePlanterPhoto } from '../../src/data/repositories/planterSignatureRepository';
-import { cleanPhoneNumber } from '../../src/data/planteurCode';
-import { setPlanteurTelephone } from '../../src/data/repositories/planteursRepository';
+import { cleanIdNumber, cleanPhoneNumber, parseBirthYear } from '../../src/data/planteurCode';
+import { completePlanteur } from '../../src/data/repositories/planteursRepository';
 import { decimalFr, formatHectares, plural, statusLabel } from '../../src/utils/format';
 
 const HUB_ORDER: string[] = SURVEY_HUBS.map((h) => h.id);
+
+/** What the agent can add on an imported planter, one window for the three. */
+type MissingInfo = 'phone' | 'birthYear' | 'cni';
+const MISSING_INFO: Record<
+  MissingInfo,
+  {
+    add: string;
+    title: string;
+    label: string;
+    placeholder: string;
+    save: string;
+    error: string;
+    icon: 'phone' | 'calendar' | 'document';
+    keyboard: 'phone-pad' | 'number-pad' | 'default';
+    maxLength?: number;
+    read: (typed: string) => Parameters<typeof completePlanteur>[2] | null;
+  }
+> = {
+  phone: {
+    add: 'Ajouter un numéro de téléphone',
+    title: 'Numéro de téléphone',
+    label: 'Téléphone',
+    placeholder: '6 77 12 34 56',
+    save: 'Enregistrer le numéro',
+    error: 'Numéro incomplet : tapez 8 à 15 chiffres, par exemple 6 77 12 34 56.',
+    icon: 'phone',
+    keyboard: 'phone-pad',
+    read: (typed) => {
+      const telephone = cleanPhoneNumber(typed);
+      return telephone ? { telephone } : null;
+    },
+  },
+  birthYear: {
+    add: 'Ajouter son année de naissance',
+    title: 'Année de naissance',
+    label: 'Année de naissance',
+    placeholder: 'ex. 1978',
+    save: 'Enregistrer l’année',
+    error: 'Tapez l’année sur 4 chiffres, par exemple 1978.',
+    icon: 'calendar',
+    keyboard: 'number-pad',
+    maxLength: 4,
+    read: (typed) => {
+      const anneeNaissance = parseBirthYear(typed);
+      return anneeNaissance ? { anneeNaissance } : null;
+    },
+  },
+  cni: {
+    add: 'Ajouter le numéro de CNI',
+    title: 'Numéro de CNI',
+    label: 'Numéro de CNI',
+    placeholder: 'Numéro écrit sur la carte',
+    save: 'Enregistrer la CNI',
+    error: 'Numéro incomplet : tapez au moins 6 lettres et chiffres, comme sur la carte.',
+    icon: 'document',
+    keyboard: 'default',
+    maxLength: 40,
+    read: (typed) => {
+      const idDocumentNumber = cleanIdNumber(typed);
+      return idDocumentNumber ? { idDocumentNumber } : null;
+    },
+  },
+};
 
 const STATE_LABEL: Record<TaskState, string> = {
   done: 'Fait',
@@ -113,10 +176,10 @@ export default function PlanteurDetailScreen() {
   /** Photo taken when the planter was registered, or later from this page. */
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
-  /** « Ajouter un numéro » window: the number being typed, null when closed. */
-  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [savingPhone, setSavingPhone] = useState(false);
+  /** « Ajouter… » window: which information and what is being typed, null when closed. */
+  const [draft, setDraft] = useState<{ info: MissingInfo; text: string } | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
   /** The planter's mapped plots, shown together on one map. */
   const [mapPlots, setMapPlots] = useState<MapPlot[]>([]);
   const [touchingMap, setTouchingMap] = useState(false);
@@ -306,25 +369,40 @@ export default function PlanteurDetailScreen() {
       { text: 'Prendre une photo', onPress: () => void takeProfilePhoto() },
     ]);
 
-  const savePhone = async () => {
-    if (!planteur || phoneDraft == null) return;
-    const phone = cleanPhoneNumber(phoneDraft);
-    if (!phone) {
-      setPhoneError('Numéro incomplet : tapez 8 à 15 chiffres, par exemple 6 77 12 34 56.');
+  const saveDraft = async () => {
+    if (!planteur || !draft || savingDraft) return;
+    const added = MISSING_INFO[draft.info].read(draft.text);
+    if (!added) {
+      setDraftError(MISSING_INFO[draft.info].error);
       return;
     }
-    setSavingPhone(true);
+    setSavingDraft(true);
     try {
-      setPlanteur(await setPlanteurTelephone(accountId, planteur.id, phone));
-      setPhoneDraft(null);
-      setPhoneError(null);
+      setPlanteur(await completePlanteur(accountId, planteur.id, added));
+      setDraft(null);
+      setDraftError(null);
       haptics.notificationSuccess();
     } catch (e) {
-      setPhoneError(e instanceof Error ? e.message : 'Numéro non enregistré, réessayez.');
+      setDraftError(e instanceof Error ? e.message : 'Information non enregistrée, réessayez.');
     } finally {
-      setSavingPhone(false);
+      setSavingDraft(false);
     }
   };
+
+  /** Shown in place of a missing information, on the agent's own site only. */
+  const addButton = (info: MissingInfo) => (
+    <Pressable
+      onPress={() => {
+        setDraftError(null);
+        setDraft({ info, text: '' });
+      }}
+      style={styles.addPhone}
+      accessibilityRole="button"
+    >
+      <SemanticIcon name={MISSING_INFO[info].icon} size={18} color={colors.vert} />
+      <Text style={[styles.addLink, styles.addRowLabel]}>{MISSING_INFO[info].add}</Text>
+    </Pressable>
+  );
 
   return (
     <AppScreen padding={0} backgroundColor={colors.fond}>
@@ -419,17 +497,7 @@ export default function PlanteurDetailScreen() {
                   {t('producerHub.phone')} : {planteur.telephone}
                 </Text>
               ) : canAct ? (
-                <Pressable
-                  onPress={() => {
-                    setPhoneError(null);
-                    setPhoneDraft('');
-                  }}
-                  style={styles.addPhone}
-                  accessibilityRole="button"
-                >
-                  <SemanticIcon name="phone" size={18} color={colors.vert} />
-                  <Text style={[styles.addLink, styles.addRowLabel]}>Ajouter un numéro de téléphone</Text>
-                </Pressable>
+                addButton('phone')
               ) : (
                 <Text style={styles.meta}>{t('producerHub.phone')} : —</Text>
               )}
@@ -437,8 +505,14 @@ export default function PlanteurDetailScreen() {
               {planteur.villageNom ? <Text style={styles.meta}>Village : {planteur.villageNom}</Text> : null}
               {planteur.anneeNaissance ? (
                 <Text style={styles.meta}>Année de naissance : {planteur.anneeNaissance}</Text>
+              ) : canAct ? (
+                addButton('birthYear')
               ) : null}
-              {planteur.idDocumentNumber ? <Text style={styles.meta}>CNI : {planteur.idDocumentNumber}</Text> : null}
+              {planteur.idDocumentNumber ? (
+                <Text style={styles.meta}>CNI : {planteur.idDocumentNumber}</Text>
+              ) : canAct ? (
+                addButton('cni')
+              ) : null}
               <Text style={styles.meta}>
                 {t('producerHub.status')} : {statusLabel('planteur', planteur.status)}
               </Text>
@@ -697,29 +771,37 @@ export default function PlanteurDetailScreen() {
           void takeHouseholdPosition();
         }}
       />
-      <Modal visible={phoneDraft != null} transparent animationType="fade" onRequestClose={() => setPhoneDraft(null)}>
-        <View style={styles.phoneBackdrop}>
-          <View style={styles.phoneSheet}>
-            <Text style={styles.profileLabel}>Numéro de téléphone</Text>
-            {planteur ? <Text style={styles.meta}>{planterDisplayName(planteur)}</Text> : null}
-            <FormTextField
-              label="Téléphone"
-              value={phoneDraft ?? ''}
-              onChangeText={(text) => {
-                setPhoneDraft(text);
-                setPhoneError(null);
-              }}
-              keyboardType="phone-pad"
-              autoFocus
-              placeholder="6 77 12 34 56"
-              error={phoneError ?? undefined}
-              returnKeyType="done"
-              onSubmitEditing={() => void savePhone()}
-            />
-            <PrimaryButton title="Enregistrer le numéro" onPress={() => void savePhone()} loading={savingPhone} />
-            <TertiaryButton title="Annuler" onPress={() => setPhoneDraft(null)} />
+      <Modal visible={draft != null} transparent animationType="fade" onRequestClose={() => setDraft(null)}>
+        {draft ? (
+          <View style={styles.phoneBackdrop}>
+            <View style={styles.phoneSheet}>
+              <Text style={styles.profileLabel}>{MISSING_INFO[draft.info].title}</Text>
+              {planteur ? <Text style={styles.meta}>{planterDisplayName(planteur)}</Text> : null}
+              <FormTextField
+                label={MISSING_INFO[draft.info].label}
+                value={draft.text}
+                onChangeText={(text) => {
+                  setDraft({ info: draft.info, text });
+                  setDraftError(null);
+                }}
+                keyboardType={MISSING_INFO[draft.info].keyboard}
+                autoCapitalize={draft.info === 'cni' ? 'characters' : 'none'}
+                autoCorrect={false}
+                maxLength={MISSING_INFO[draft.info].maxLength}
+                autoFocus
+                placeholder={MISSING_INFO[draft.info].placeholder}
+                error={draftError ?? undefined}
+                returnKeyType="done"
+                onSubmitEditing={() => void saveDraft()}
+              />
+              {isAdmin ? null : (
+                <Text style={styles.hint}>Vérifiez avant d’enregistrer : ensuite, seul l’administrateur peut corriger.</Text>
+              )}
+              <PrimaryButton title={MISSING_INFO[draft.info].save} onPress={() => void saveDraft()} loading={savingDraft} />
+              <TertiaryButton title="Annuler" onPress={() => setDraft(null)} />
+            </View>
           </View>
-        </View>
+        ) : null}
       </Modal>
     </AppScreen>
   );

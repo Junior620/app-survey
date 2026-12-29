@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix, planterSexCode, cleanPhoneNumber } from './planteurCode';
+import { nextParcelleIndex, nextPlanteurCode, parcelleCode, parcelleName, planteurCodePrefix, planterSexCode, cleanPhoneNumber, cleanIdNumber, parseBirthYear } from './planteurCode';
 
 test('the first planter of a site gets number 0001', () => {
   assert.equal(nextPlanteurCode('NKG', []), 'NKG-0001');
@@ -45,4 +45,22 @@ test('numéro de téléphone : espaces retirés, + gardé, trop court refusé', 
   assert.equal(cleanPhoneNumber('00237 677 12 34 56'), '+237677123456');
   assert.equal(cleanPhoneNumber('1234'), null);
   assert.equal(cleanPhoneNumber(''), null);
+});
+
+test('numéro de CNI : nettoyé, trop court ou sans chiffre refusé', () => {
+  assert.equal(cleanIdNumber('123 456 789'), '123456789');
+  assert.equal(cleanIdNumber('aa-1234.5678'), 'AA12345678');
+  assert.equal(cleanIdNumber('12345'), null);
+  assert.equal(cleanIdNumber('INCONNU'), null);
+  assert.equal(cleanIdNumber('12345678?'), null);
+  assert.equal(cleanIdNumber(''), null);
+});
+
+test('année de naissance : 4 chiffres, âge de 10 à 110 ans', () => {
+  assert.equal(parseBirthYear(' 1978 ', 2026), 1978);
+  assert.equal(parseBirthYear('2016', 2026), 2016);
+  assert.equal(parseBirthYear('2017', 2026), null);
+  assert.equal(parseBirthYear('1915', 2026), null);
+  assert.equal(parseBirthYear('78', 2026), null);
+  assert.equal(parseBirthYear('', 2026), null);
 });

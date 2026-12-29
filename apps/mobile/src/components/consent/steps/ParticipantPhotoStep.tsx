@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { PrimaryButton, SecondaryButton } from '../../common';
+import { PrimaryButton, SecondaryButton, TertiaryButton } from '../../common';
 import { colors, radius, spacing, typography } from '../../../theme';
 
 export function ParticipantPhotoStep({
@@ -9,12 +9,15 @@ export function ParticipantPhotoStep({
   onTake,
   onUse,
   onRetake,
+  onSkip,
   busy,
 }: {
   photoUri: string | null;
   onTake: () => void;
   onUse: () => void;
   onRetake: () => void;
+  /** The photo is optional: goes on without one. */
+  onSkip: () => void;
   busy?: boolean;
 }) {
   const { t } = useTranslation();
@@ -34,6 +37,7 @@ export function ParticipantPhotoStep({
       ) : (
         <PrimaryButton title={t('consent.takePhoto')} onPress={onTake} disabled={busy} />
       )}
+      <TertiaryButton title={t('consent.skipPhoto')} onPress={onSkip} disabled={busy} />
     </View>
   );
 }

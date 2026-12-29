@@ -714,6 +714,16 @@ td .dd-sub { display: block; color: var(--ink-2); font-size: 0.875rem; }
   position: absolute; left: 12px; bottom: 44px; z-index: 1; width: min(320px, calc(100% - 24px)); padding: 8px 8px 16px 16px;
   background: var(--paper); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
+.parcel-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 20px 16px; }
+.parcel-card { max-height: calc(100% - 56px); overflow-y: auto; }
+.parcel-card-export { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.parcel-coords { margin-top: 12px; border-top: 1px solid var(--rule); }
+.parcel-coords summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
+.parcel-coords-table { max-height: 190px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 8px; }
+.parcel-coords-table table { width: 100%; font-size: 0.875rem; }
+.parcel-coords-table th, .parcel-coords-table td { padding: 5px 10px; }
+.parcel-coords-table thead th { position: sticky; top: 0; background: var(--paper); }
+.parcel-coords-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; font-size: 0.875rem; }
 .parcel-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .parcel-card h3 { overflow-wrap: anywhere; }
 .parcel-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 0.9375rem; }
@@ -736,7 +746,7 @@ td .dd-sub { display: block; color: var(--ink-2); font-size: 0.875rem; }
 }
 @media (max-width: 600px) {
   .parcel-map-frame { height: 440px; }
-  .parcel-card { position: static; width: auto; border-radius: 0; box-shadow: none; }
+  .parcel-card { position: static; width: auto; max-height: none; border-radius: 0; box-shadow: none; }
 }
 
 /* Child protection: counters, zones, plan, visits (migration 029) ---------------------------------- */

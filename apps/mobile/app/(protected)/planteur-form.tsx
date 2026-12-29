@@ -46,6 +46,7 @@ import {
 import { haptics } from '../../src/utils/haptics';
 import { PLANTER_EDUCATION_LEVELS } from '../../src/survey/household/planterRespondent';
 import { promptUnsavedExit, useSmartBack } from '../../src/navigation';
+import { parseBirthYear } from '../../src/data/planteurCode';
 import { nextSecteurCode } from '../../src/data/repositories/codesRepository';
 import { plural } from '../../src/utils/format';
 
@@ -55,15 +56,6 @@ function parseAge(raw: string): number | null {
   if (!t) return null;
   const n = Number(t);
   return Number.isInteger(n) && n >= 10 && n <= 110 ? n : null;
-}
-
-/** Year of birth giving an age between 10 and 110, or null. */
-function parseBirthYear(raw: string): number | null {
-  const t = raw.trim();
-  if (!/^\d{4}$/.test(t)) return null;
-  const year = Number(t);
-  const age = new Date().getFullYear() - year;
-  return age >= 10 && age <= 110 ? year : null;
 }
 
 /** Highest plot count the form accepts (P1…P20). */
@@ -610,7 +602,7 @@ export default function PlanteurFormScreen() {
                     text="Photo enregistrée. Elle vaut pour le consentement de toutes les enquêtes."
                   />
                 ) : (
-                  <Text style={styles.hint}>Facultatif ici : sans photo, elle sera prise au consentement.</Text>
+                  <Text style={styles.hint}>Facultatif : elle pourra aussi être prise au consentement.</Text>
                 )}
                 <SecondaryButton
                   title={alreadyPhoto ? 'Prendre une nouvelle photo' : 'Prendre la photo'}
