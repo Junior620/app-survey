@@ -32,7 +32,7 @@ pas et n'y sont pas affichés : la campagne en cours cacherait un ancien cas enc
 | Pilotage | Accueil | `/` | ✔ |
 | Enquêtes | Enquêtes reçues | `/reponses` → `/reponses/:id` | ✔ |
 | Terrain | Planteurs | `/planteurs` | ✔ |
-| Terrain | Coopératives (administrateur : filtre par site, planteurs, agents et formations ; aucune fonction serveur nouvelle) | `/cooperatives` | ✔ |
+| Terrain | Coopératives (administrateur : filtre par site, planteurs, agents du site sans les ADG, formations ; aucune fonction serveur nouvelle) | `/cooperatives` | ✔ |
 | Terrain | Cartographie GPS (carte satellite, contrôles, réglages) | `/cartographie` | ✔ |
 | Durabilité | Signalements, remédiation | — | attend une table serveur (non affichée) |
 | Administration | Comptes, sites, campagnes, modèles, journal | — | étape 2 (non affichée) |
