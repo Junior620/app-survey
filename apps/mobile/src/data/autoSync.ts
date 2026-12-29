@@ -13,6 +13,7 @@ import {
 import { listUnresolvedConflicts } from './syncConflicts';
 import { setOutboxSyncListener } from './syncSignal';
 import { reportDevice } from './deviceReport';
+import { refreshSyncReminders } from '../reminders/syncReminders';
 import { syncFieldCases } from '../protectionCases/service';
 
 /**
@@ -42,6 +43,12 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let inFlight = false;
 let rerunAfter = false;
 let pendingAccountId: string | null = null;
+
+/** Another account on the same phone: the previous one's messages and dates are not its own. */
+function followAccount(accountId: string): void {
+  if (pendingAccountId && pendingAccountId !== accountId) useSyncStatusStore.getState().reset();
+  pendingAccountId = accountId;
+}
 
 async function countPending(accountId: string): Promise<number> {
   const db = await getDatabase();
@@ -75,6 +82,7 @@ async function refreshUiCounts(accountId: string): Promise<number> {
     errorCount,
     conflictCount: conflicts.length,
   });
+  void refreshSyncReminders(accountId, pending);
   return pending;
 }
 
@@ -85,7 +93,7 @@ async function refreshUiCounts(accountId: string): Promise<number> {
  */
 export function requestAutoSync(accountId: string): void {
   if (!accountId || accountId === 'local-account') return;
-  pendingAccountId = accountId;
+  followAccount(accountId);
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
@@ -96,7 +104,7 @@ export function requestAutoSync(accountId: string): void {
 /** Start periodic connectivity refresh + auto-sync while the app is in foreground. */
 export function startAutoSyncPolling(accountId: string): () => void {
   if (!accountId || accountId === 'local-account') return () => undefined;
-  pendingAccountId = accountId;
+  followAccount(accountId);
   stopAutoSyncPolling();
   void flushAutoSync();
   pollTimer = setInterval(() => {

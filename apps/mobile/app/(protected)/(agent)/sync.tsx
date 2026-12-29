@@ -27,6 +27,7 @@ import {
   runManualSync,
   resolveCooperativeId,
 } from '../../../src/data/syncService';
+import { ReminderPermissionNotice } from '../../../src/reminders/ReminderPermissionNotice';
 
 export default function AgentSyncScreen() {
   const { t } = useTranslation();
@@ -206,6 +207,8 @@ export default function AgentSyncScreen() {
         ) : null}
 
         {byHand ? <Text style={styles.note}>{t('sync.autoNote')}</Text> : null}
+
+        <ReminderPermissionNotice />
 
         <TertiaryButton title={t('sync.queueDetail')} onPress={() => router.push('/(protected)/s50-file-sync')} />
       </ScrollView>

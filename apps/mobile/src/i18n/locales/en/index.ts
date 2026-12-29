@@ -487,6 +487,19 @@ export const en = {
       'Nothing is sent automatically: review your work, then tap « Sync ». Colleagues’ data arrives on its own when the network is available.',
     attempts: 'attempts {{count}}',
   },
+  reminders: {
+    channel: 'Sync reminders',
+    title: 'Work not sent',
+    mine: 'You have not synced yet. Connect to the internet, then tap « Sync now ».',
+    other: 'Another account left unsent work on this phone. That person must sign in here again to send it.',
+    askTitle: 'Evening reminders',
+    askBody:
+      'If work is still waiting to be sent, the app can remind you at 7, 8 and 9 pm. Allow notifications to receive these reminders.',
+    allow: 'Allow',
+    later: 'Later',
+    off: 'Evening reminders are off: the phone will not tell you when work is still waiting to be sent.',
+    turnOn: 'Turn on reminders',
+  },
   admin: {
     title: 'Administration',
     hello: 'Hello, {{name}}',

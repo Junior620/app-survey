@@ -19,15 +19,20 @@ type SyncStatusState = {
   markResult: (result: FullSyncResult, pendingAfter: number) => void;
   markSkippedOffline: () => void;
   markError: (message: string) => void;
+  reset: () => void;
 };
 
-export const useSyncStatusStore = create<SyncStatusState>((set) => ({
-  phase: 'idle',
+const EMPTY = {
+  phase: 'idle' as SyncUiPhase,
   pendingCount: 0,
   errorCount: 0,
   conflictCount: 0,
   lastSuccessAt: null,
   lastMessage: null,
+};
+
+export const useSyncStatusStore = create<SyncStatusState>((set) => ({
+  ...EMPTY,
 
   setCounts: ({ pendingCount, errorCount, conflictCount }) =>
     set((s) => ({
@@ -70,6 +75,8 @@ export const useSyncStatusStore = create<SyncStatusState>((set) => ({
 
   markError: (message) =>
     set({ phase: 'error', lastMessage: message, errorCount: 1 }),
+
+  reset: () => set(EMPTY),
 }));
 
 export function formatLastSyncLabel(iso: string | null): string {
