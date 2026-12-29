@@ -2,7 +2,7 @@
   "expo": {
     "name": "SCPB Survey",
     "slug": "scpb-survey",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "runtimeVersion": "8",
     "updates": {
       "url": "https://u.expo.dev/209ad70f-194d-4ecd-9ef4-c572ddd36b58",
