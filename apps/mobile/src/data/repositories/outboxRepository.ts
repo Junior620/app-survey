@@ -81,6 +81,16 @@ export async function countPendingOutbox(accountId: string): Promise<number> {
   return row?.c ?? 0;
 }
 
+/** Work kept for other accounts of this phone (accountSwitch): only they can send it. */
+export async function countOthersPendingOutbox(accountId: string): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ c: number }>(
+    `SELECT COUNT(*) as c FROM sync_outbox WHERE account_id <> ? AND transfer_status = 'pending'`,
+    [accountId]
+  );
+  return row?.c ?? 0;
+}
+
 function mapOutbox(r: Record<string, unknown>): SyncOutboxItem {
   return {
     id: String(r.id),

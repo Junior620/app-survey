@@ -487,6 +487,19 @@ export const fr = {
       'Rien n’est envoyé automatiquement : vérifiez votre travail, puis touchez « Synchroniser ». Les données des collègues arrivent toutes seules quand le réseau est là.',
     attempts: 'tentatives {{count}}',
   },
+  reminders: {
+    channel: 'Rappels de synchronisation',
+    title: 'Travail non envoyé',
+    mine: 'Vous n’avez pas encore synchronisé. Connectez-vous à internet, puis touchez « Synchroniser ».',
+    other: 'Un autre compte a laissé du travail non envoyé sur ce téléphone. Il doit s’y reconnecter pour l’envoyer.',
+    askTitle: 'Rappels du soir',
+    askBody:
+      'S’il reste du travail à envoyer, l’application peut vous le rappeler à 19 h, 20 h et 21 h. Autorisez les notifications pour recevoir ces rappels.',
+    allow: 'Autoriser',
+    later: 'Plus tard',
+    off: 'Les rappels du soir sont désactivés : le téléphone ne vous préviendra pas s’il reste du travail à envoyer.',
+    turnOn: 'Activer les rappels',
+  },
   admin: {
     title: 'Administration',
     hello: 'Bonjour, {{name}}',

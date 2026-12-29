@@ -4,6 +4,7 @@ import { Stack, useRouter, usePathname } from 'expo-router';
 import { colors } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/useAuthStore';
 import { requestAutoSync, startAutoSyncPolling } from '../../src/data/autoSync';
+import { SyncReminderHost } from '../../src/reminders/SyncReminderHost';
 import { useSiteAccess } from '../../src/data/siteAccess';
 
 export default function ProtectedLayout() {
@@ -52,53 +53,56 @@ export default function ProtectedLayout() {
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.fond },
-        animation: 'slide_from_right',
-      }}
-    >
-      <Stack.Screen name="s05-session-check" />
-      <Stack.Screen name="s06-offline-access" />
-      <Stack.Screen name="s07-access-denied" />
-      <Stack.Screen name="settings" />
-      <Stack.Screen name="(agent)" />
-      <Stack.Screen name="(durabilite)" />
-      <Stack.Screen name="(admin)" />
-      <Stack.Screen name="(auditeur)" />
-      <Stack.Screen name="site-dashboard" />
-      <Stack.Screen name="site-cooperatives" />
-      <Stack.Screen name="cooperative-planteurs" />
-      <Stack.Screen name="equipe" />
-      <Stack.Screen name="site-form" />
-      <Stack.Screen name="secteurs" />
-      <Stack.Screen name="nouveau-planteur" />
-      <Stack.Screen name="planteur-form" />
-      <Stack.Screen name="planteur-detail" />
-      <Stack.Screen name="planteur-enquetes" />
-      <Stack.Screen name="planteur-categorie" />
-      <Stack.Screen name="parcelle-form" />
-      <Stack.Screen name="formations" />
-      <Stack.Screen name="formation-detail" />
-      <Stack.Screen name="seance-detail" />
-      <Stack.Screen name="mapping-info" />
-      <Stack.Screen name="parcelle-mapping" />
-      <Stack.Screen name="parcelles-carte" />
-      <Stack.Screen name="cartes-hors-ligne" />
-      <Stack.Screen name="geo-capture" />
-      <Stack.Screen name="map-feature-form" />
-      <Stack.Screen name="infrastructures" />
-      <Stack.Screen name="enquetes-disponibles" />
-      <Stack.Screen name="survey-consent" />
-      <Stack.Screen name="survey-run" />
-      <Stack.Screen name="s50-file-sync" />
-      <Stack.Screen name="s51-resolution-conflits" />
-      <Stack.Screen name="protection-dossiers" />
-      <Stack.Screen name="protection-dossier" />
-      <Stack.Screen name="protection-saisie" />
-      <Stack.Screen name="protection-urgence" />
-    </Stack>
+    <>
+      <SyncReminderHost />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.fond },
+          animation: 'slide_from_right',
+        }}
+      >
+        <Stack.Screen name="s05-session-check" />
+        <Stack.Screen name="s06-offline-access" />
+        <Stack.Screen name="s07-access-denied" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="(agent)" />
+        <Stack.Screen name="(durabilite)" />
+        <Stack.Screen name="(admin)" />
+        <Stack.Screen name="(auditeur)" />
+        <Stack.Screen name="site-dashboard" />
+        <Stack.Screen name="site-cooperatives" />
+        <Stack.Screen name="cooperative-planteurs" />
+        <Stack.Screen name="equipe" />
+        <Stack.Screen name="site-form" />
+        <Stack.Screen name="secteurs" />
+        <Stack.Screen name="nouveau-planteur" />
+        <Stack.Screen name="planteur-form" />
+        <Stack.Screen name="planteur-detail" />
+        <Stack.Screen name="planteur-enquetes" />
+        <Stack.Screen name="planteur-categorie" />
+        <Stack.Screen name="parcelle-form" />
+        <Stack.Screen name="formations" />
+        <Stack.Screen name="formation-detail" />
+        <Stack.Screen name="seance-detail" />
+        <Stack.Screen name="mapping-info" />
+        <Stack.Screen name="parcelle-mapping" />
+        <Stack.Screen name="parcelles-carte" />
+        <Stack.Screen name="cartes-hors-ligne" />
+        <Stack.Screen name="geo-capture" />
+        <Stack.Screen name="map-feature-form" />
+        <Stack.Screen name="infrastructures" />
+        <Stack.Screen name="enquetes-disponibles" />
+        <Stack.Screen name="survey-consent" />
+        <Stack.Screen name="survey-run" />
+        <Stack.Screen name="s50-file-sync" />
+        <Stack.Screen name="s51-resolution-conflits" />
+        <Stack.Screen name="protection-dossiers" />
+        <Stack.Screen name="protection-dossier" />
+        <Stack.Screen name="protection-saisie" />
+        <Stack.Screen name="protection-urgence" />
+      </Stack>
+    </>
   );
 }
 
